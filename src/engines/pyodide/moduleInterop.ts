@@ -398,7 +398,7 @@ export async function moduleToPython(
       return value.value;
     case DataType.INTEGER:
       // Module signatures only traffic in NUMBER for every other engine too
-      // (see wasm/moduleInterop.ts's identical TODO) - kept lossy, just for
+      // (see wasm/moduleInterop.ts) - kept lossy, just for
       // switch exhaustiveness over DataType.
       return Number(value.value);
     case DataType.BOOLEAN:
