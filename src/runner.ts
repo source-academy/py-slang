@@ -1,4 +1,5 @@
 import { ErrorType } from "@sourceacademy/conductor/common";
+import type { StmtNS } from "./ast-types";
 import { Context } from "./engines/cse/context";
 import { Control } from "./engines/cse/control";
 import { runCSEMachine } from "./engines/cse/interpreter";
@@ -8,6 +9,7 @@ import { parse } from "./parser";
 import { analyze } from "./resolver/analysis";
 import { RunError } from "./errors/run";
 import { VARIANT_GROUPS } from "./stdlib/groups";
+import type { Group } from "./stdlib/utils";
 
 export { RunError } from "./errors/run";
 export { VARIANT_GROUPS } from "./stdlib/groups";
@@ -15,6 +17,15 @@ export { VARIANT_GROUPS } from "./stdlib/groups";
 export interface RunOptions {
   /** Maximum execution steps; -1 means unlimited. */
   stepLimit?: number;
+}
+
+interface RunSession {
+  context: Context;
+  groups: Group[];
+  variant: number;
+  stepLimit: number;
+  output: string[];
+  errors: string[];
 }
 
 function makeMemoryStreams(onOutput: (s: string) => void, onError: (s: string) => void) {
@@ -47,111 +58,128 @@ export async function runCode(
   variant: number,
   options: RunOptions = {},
 ): Promise<string> {
-  const { stepLimit = -1 } = options;
+  const session = createSession(variant, options.stepLimit ?? -1);
+  await loadPrelude(session);
+  await runProgram(session, code.endsWith("\n") ? code : code + "\n");
+  return session.output.join("");
+}
 
+function createSession(variant: number, stepLimit: number): RunSession {
   const groups = VARIANT_GROUPS[variant];
   if (!groups) throw new RunError("parse", `Invalid variant: ${variant}. Expected 1–4.`);
-
-  const script = code.endsWith("\n") ? code : code + "\n";
-
   const context = new Context();
   for (const group of groups) {
     for (const [name, value] of group.builtins) {
       context.nativeStorage.builtins.set(name, value);
     }
   }
+  return { context, groups, variant, stepLimit, output: [], errors: [] };
+}
 
+async function loadPrelude({ context, groups, variant, stepLimit }: RunSession): Promise<void> {
   const preludeText = groups.map(g => g.prelude ?? "").join("\n");
-  if (preludeText.trim()) {
-    const preludeErrors: string[] = [];
-    context.streams = makeMemoryStreams(
-      () => {},
-      e => preludeErrors.push(e),
-    );
-    try {
-      const preludeAst = parse(preludeText + "\n");
+  if (!preludeText.trim()) return;
+  const errors: string[] = [];
+  const script = preludeText + "\n";
+  await withStreams(
+    context,
+    () => {},
+    error => errors.push(error),
+    async () => {
       await runCSEMachine(
-        preludeText + "\n",
+        script,
         context,
-        new Control(preludeAst),
+        new Control(parse(script)),
         new Stash(),
         stepLimit,
         1024,
         variant,
       );
-    } finally {
-      await destroyStreams(context);
-    }
-    if (context.errors.length > 0 || preludeErrors.length > 0) {
-      throw new RunError(
-        "runtime",
-        preludeErrors.join("\n") ||
-          context.errors.map(e => e.message).join("\n") ||
-          "Prelude failed",
-      );
+    },
+  );
+  if (context.errors.length > 0 || errors.length > 0) {
+    throw new RunError("runtime", runtimeMessage(context, errors, "Prelude failed"));
+  }
+}
+
+async function runProgram(session: RunSession, script: string): Promise<void> {
+  await withStreams(
+    session.context,
+    output => session.output.push(output),
+    error => session.errors.push(error),
+    async () => {
+      const ast = await parseAndValidate(session, script);
+      await executeProgram(session, script, ast);
+    },
+  );
+}
+
+async function parseAndValidate(session: RunSession, script: string): Promise<StmtNS.FileInput> {
+  const { context, groups, variant, errors } = session;
+  let ast: StmtNS.FileInput;
+  try {
+    ast = parse(script);
+  } catch (error) {
+    throw new RunError("parse", messageOf(error));
+  }
+  const analysisErrors = analyze(
+    ast,
+    script,
+    variant,
+    groups,
+    Object.keys(context.runtime.environments[0].head),
+  );
+  if (analysisErrors.length > 0) {
+    await Promise.all(
+      analysisErrors.map(error => displayError(context, error, ErrorType.EVALUATOR_SYNTAX)),
+    );
+    throw new RunError("analysis", errors.join("\n"));
+  }
+  return ast;
+}
+
+async function executeProgram(
+  { context, variant, stepLimit, errors, output }: RunSession,
+  script: string,
+  ast: StmtNS.FileInput,
+): Promise<void> {
+  context.control = new Control(ast);
+  context.stash = new Stash();
+  try {
+    await runCSEMachine(script, context, context.control, context.stash, stepLimit, 1024, variant);
+  } catch (error) {
+    // Runtime errors can be both recorded in the context and thrown.
+    if (context.errors.length === 0) {
+      throw new RunError("runtime", messageOf(error), output.join(""));
     }
   }
+  if (context.errors.length > 0 || errors.length > 0) {
+    throw new RunError(
+      "runtime",
+      runtimeMessage(context, errors, "Unknown runtime error"),
+      output.join(""),
+    );
+  }
+}
 
-  const output: string[] = [];
-  const errors: string[] = [];
-
+async function withStreams(
+  context: Context,
+  onOutput: (output: string) => void,
+  onError: (error: string) => void,
+  run: () => Promise<void>,
+): Promise<void> {
+  context.streams = makeMemoryStreams(onOutput, onError);
   try {
-    context.streams = makeMemoryStreams(
-      s => output.push(s),
-      e => errors.push(e),
-    );
-
-    let ast;
-    try {
-      ast = parse(script);
-    } catch (e: unknown) {
-      throw new RunError("parse", String((e as { message?: string })?.message ?? e));
-    }
-
-    const analysisErrors = analyze(
-      ast,
-      script,
-      variant,
-      groups,
-      Object.keys(context.runtime.environments[0].head),
-    );
-    if (analysisErrors.length > 0) {
-      await Promise.all(
-        analysisErrors.map(e => displayError(context, e, ErrorType.EVALUATOR_SYNTAX)),
-      );
-      throw new RunError("analysis", errors.join("\n"));
-    }
-
-    const control = new Control(ast);
-    const stash = new Stash();
-    context.control = control;
-    context.stash = stash;
-
-    try {
-      await runCSEMachine(script, context, control, stash, stepLimit, 1024, variant);
-    } catch (e: unknown) {
-      // Runtime errors can be both recorded in the context and thrown.
-      if (context.errors.length === 0) {
-        throw new RunError(
-          "runtime",
-          String((e as { message?: string })?.message ?? e),
-          output.join(""),
-        );
-      }
-    }
-
-    if (context.errors.length > 0 || errors.length > 0) {
-      throw new RunError(
-        "runtime",
-        errors.join("\n") ||
-          context.errors.map(e => e.message).join("\n") ||
-          "Unknown runtime error",
-        output.join(""),
-      );
-    }
+    await run();
   } finally {
     await destroyStreams(context);
   }
+}
 
-  return output.join("");
+function runtimeMessage(context: Context, errors: string[], fallback: string): string {
+  return errors.join("\n") || context.errors.map(error => error.message).join("\n") || fallback;
+}
+
+function messageOf(error: unknown): string {
+  return String((error as { message?: unknown })?.message ?? error);
 }

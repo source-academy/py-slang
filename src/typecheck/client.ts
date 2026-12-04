@@ -21,6 +21,14 @@ export interface WorkerLike {
 
 export type WorkerFactory = () => WorkerLike;
 
+interface PendingCheck {
+  version: number;
+  latest?: LspDiagnostic[];
+  flushing: boolean;
+  resolve(diagnostics: LspDiagnostic[]): void;
+  reject(error: Error): void;
+}
+
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
 export function fileUri(name: string): string {
@@ -36,18 +44,7 @@ export class PyrightClient {
   >();
   private readonly versions = new Map<string, number>();
 
-  private readonly waiting = new Map<
-    string,
-    {
-      version: number;
-
-      latest?: LspDiagnostic[];
-
-      flushing: boolean;
-      resolve(diagnostics: LspDiagnostic[]): void;
-      reject(error: Error): void;
-    }
-  >();
+  private readonly waiting = new Map<string, PendingCheck>();
 
   private analyzing = false;
   private readonly workers: WorkerLike[] = [];
@@ -106,7 +103,17 @@ export class PyrightClient {
     const version = (this.versions.get(uri) ?? 0) + 1;
     this.versions.set(uri, version);
 
-    const answer = new Promise<LspDiagnostic[]>((resolve, reject) => {
+    const answer = this.waitForDiagnostics(uri, version, timeoutMs);
+    this.openDocument(uri, version, text);
+    return answer;
+  }
+
+  private waitForDiagnostics(
+    uri: string,
+    version: number,
+    timeoutMs: number,
+  ): Promise<LspDiagnostic[]> {
+    return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(uri);
         reject(new Error(`the type checker did not answer within ${timeoutMs} ms`));
@@ -126,18 +133,18 @@ export class PyrightClient {
         },
       });
     });
+  }
 
+  private openDocument(uri: string, version: number, text: string): void {
     if (version === 1) {
       this.notify("pyright/createFile", { uri });
     } else {
       // Reopening avoids the language server's debounce on changes.
-
       this.notify("textDocument/didClose", { textDocument: { uri } });
     }
     this.notify("textDocument/didOpen", {
       textDocument: { uri, languageId: "python", version, text },
     });
-    return answer;
   }
 
   private send(message: Message): void {
@@ -163,71 +170,85 @@ export class PyrightClient {
       return;
     }
     const message = parsed.data;
+    this.dispatch(message);
+  }
+
+  private dispatch(message: Message): void {
     if (message.type === "browser/newWorker") {
-      const request = workerRequestSchema.safeParse(message);
-      if (!request.success) {
-        this.fail(new Error("the type checker sent an invalid worker request"));
-        return;
-      }
+      return this.startBackgroundWorker(message);
+    }
+    switch (message.method) {
+      case "pyright/beginProgress":
+        return this.updateProgress(true);
+      case "pyright/endProgress":
+        return this.updateProgress(false);
+      case "textDocument/publishDiagnostics":
+        return this.receiveDiagnostics(message.params);
+    }
+    if (message.id === undefined) return;
+    if (message.method === undefined) this.completeRequest(message);
+    else this.answerRequest(message);
+  }
 
-      const background = this.createWorker();
-      background.onerror = event =>
-        this.fail(new Error(`the type checker's background worker failed: ${String(event)}`));
-      this.workers.push(background);
-      background.postMessage(
-        {
-          type: "browser/boot",
-          mode: "background",
-          port: request.data.port,
-          initialData: request.data.initialData,
-        },
-        [request.data.port],
-      );
+  private startBackgroundWorker(message: Message): void {
+    const request = workerRequestSchema.safeParse(message);
+    if (!request.success) {
+      this.fail(new Error("the type checker sent an invalid worker request"));
       return;
     }
-    if (message.method === "pyright/beginProgress") {
-      this.analyzing = true;
-      return;
-    }
-    if (message.method === "pyright/endProgress") {
-      this.analyzing = false;
+    const background = this.createWorker();
+    background.onerror = event =>
+      this.fail(new Error(`the type checker's background worker failed: ${String(event)}`));
+    this.workers.push(background);
+    background.postMessage(
+      {
+        type: "browser/boot",
+        mode: "background",
+        port: request.data.port,
+        initialData: request.data.initialData,
+      },
+      [request.data.port],
+    );
+  }
+
+  private updateProgress(analyzing: boolean): void {
+    this.analyzing = analyzing;
+    if (!analyzing) {
       for (const waiting of [...this.waiting.entries()]) this.flush(...waiting);
-      return;
     }
-    if (message.method === "textDocument/publishDiagnostics") {
-      const publication = publicationSchema.safeParse(message.params);
-      if (!publication.success) {
-        this.fail(new Error("the type checker sent invalid diagnostics"));
-        return;
-      }
-      this.published(publication.data);
-      return;
-    }
-    if (message.id !== undefined && message.method === undefined) {
-      if (typeof message.id !== "number") return;
+  }
 
-      const pending = this.pending.get(message.id);
-      this.pending.delete(message.id);
-      if (message.error) pending?.reject(new Error(JSON.stringify(message.error)));
-      else pending?.resolve(message.result);
+  private receiveDiagnostics(params: unknown): void {
+    const publication = publicationSchema.safeParse(params);
+    if (!publication.success) {
+      this.fail(new Error("the type checker sent invalid diagnostics"));
       return;
     }
-    if (message.id !== undefined && message.method !== undefined) {
-      const configuration = configurationSchema.safeParse(message.params);
-      if (message.method === "workspace/configuration" && !configuration.success) {
-        this.send({
-          id: message.id,
-          error: { code: -32602, message: "Invalid workspace/configuration parameters" },
-        });
-        return;
-      }
-      const items = configuration.success ? configuration.data?.items : undefined;
+    this.published(publication.data);
+  }
+
+  private completeRequest(message: Message): void {
+    if (typeof message.id !== "number") return;
+    const pending = this.pending.get(message.id);
+    this.pending.delete(message.id);
+    if (message.error) pending?.reject(new Error(JSON.stringify(message.error)));
+    else pending?.resolve(message.result);
+  }
+
+  private answerRequest(message: Message): void {
+    if (message.method !== "workspace/configuration") {
+      this.send({ id: message.id, result: null });
+      return;
+    }
+    const configuration = configurationSchema.safeParse(message.params);
+    if (!configuration.success) {
       this.send({
         id: message.id,
-        result: message.method === "workspace/configuration" ? (items ?? []).map(() => ({})) : null,
+        error: { code: -32602, message: "Invalid workspace/configuration parameters" },
       });
       return;
     }
+    this.send({ id: message.id, result: (configuration.data?.items ?? []).map(() => ({})) });
   }
 
   // Publications can repeat per version; accept the latest after progress ends and a response barrier.
@@ -238,10 +259,7 @@ export class PyrightClient {
     this.flush(uri, waiting);
   }
 
-  private flush(
-    uri: string,
-    waiting: { latest?: LspDiagnostic[]; flushing: boolean; resolve(d: LspDiagnostic[]): void },
-  ): void {
+  private flush(uri: string, waiting: PendingCheck): void {
     if (this.analyzing || waiting.latest === undefined || waiting.flushing) return;
     waiting.flushing = true;
     const answered = () => {
