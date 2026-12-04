@@ -1,3 +1,4 @@
+import { CHAPTER_GROUPS } from "../stdlib/groups";
 import { BasicEvaluator, IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
 import type { PyodideInterface } from "pyodide";
@@ -20,20 +21,6 @@ import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
-
-/** Same per-chapter stdlib surface as every other engine (PyCseEvaluator.ts,
- * py2js's PY2JS_GROUPS) — used here so the Resolver recognizes names like
- * `print`/`pair`/`length` as valid for the chapter. Doubles as the source
- * for which `sourceacademy-sicp` submodules get bridged into pyodide (see
- * SICP_MODULE_BY_GROUP below) — one table drives both, so the names the
- * Resolver accepts and the names actually bound in pyodide can't drift
- * apart from each other. */
-const CHAPTER_GROUPS: Record<number, Group[]> = {
-  1: [misc, math],
-  2: [misc, math, linkedList],
-  3: [misc, math, linkedList, list, pairmutator, stream],
-  4: [misc, math, linkedList, list, pairmutator, stream, parserGroup],
-};
 
 /** The `sourceacademy-sicp` (python/) submodule backing each stdlib group —
  * see that package's own `__init__.py` docstring, which documents this same

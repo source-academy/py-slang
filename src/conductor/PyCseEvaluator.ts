@@ -1,3 +1,4 @@
+import { VARIANT_GROUPS } from "../stdlib/groups";
 import type { CseTraceEnd } from "@sourceacademy/common-cse-machine";
 import { CSE_DIRECTORY_ID } from "@sourceacademy/common-cse-machine";
 import { DATA_VISUALIZER_DIRECTORY_ID } from "@sourceacademy/common-data-visualizer";
@@ -20,14 +21,6 @@ import {
 import { parse } from "../parser/parser-adapter";
 import { StaticTypeErrors } from "../typecheck/errors";
 import { analyze } from "../resolver/analysis";
-import dataVisualizer from "../stdlib/dataVisualizer";
-import linkedList from "../stdlib/linked-list";
-import list from "../stdlib/list";
-import math from "../stdlib/math";
-import misc from "../stdlib/misc";
-import pairmutator from "../stdlib/pairmutator";
-import parser from "../stdlib/parser";
-import stream from "../stdlib/stream";
 import { Group } from "../stdlib/utils";
 import { PythonDataVisualizerRunnerPlugin } from "./dataVisualizer/PyDataVisualizerRunnerPlugin";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
@@ -238,33 +231,24 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
 
 export class PyCseEvaluator1 extends PyCseEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 1, [misc, math]);
+    super(conductor, 1, VARIANT_GROUPS[1]);
   }
 }
 
 export class PyCseEvaluator2 extends PyCseEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 2, [misc, math, linkedList, dataVisualizer]);
+    super(conductor, 2, VARIANT_GROUPS[2]);
   }
 }
 
 export class PyCseEvaluator3 extends PyCseEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 3, [misc, math, linkedList, list, pairmutator, stream, dataVisualizer]);
+    super(conductor, 3, VARIANT_GROUPS[3]);
   }
 }
 
 /** The groups of Python §4 (Python §4 Typed has them too). */
-export const CSE_GROUPS_4: Group[] = [
-  misc,
-  math,
-  linkedList,
-  list,
-  pairmutator,
-  stream,
-  parser,
-  dataVisualizer,
-];
+export const CSE_GROUPS_4 = VARIANT_GROUPS[4];
 
 export class PyCseEvaluator4 extends PyCseEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {

@@ -10,39 +10,16 @@
 import { ErrorType } from "@sourceacademy/conductor/common";
 import { Context } from "./engines/cse/context";
 import { Control } from "./engines/cse/control";
+import { runCSEMachine } from "./engines/cse/interpreter";
 import { Stash } from "./engines/cse/stash";
 import { destroyStreams, displayError } from "./engines/cse/streams";
 import { parse } from "./parser";
 import { analyze } from "./resolver/analysis";
-import { collectSnapshots } from "./conductor/plugins/PyCseMachinePlugin";
-import misc from "./stdlib/misc";
-import math from "./stdlib/math";
-import linkedList from "./stdlib/linked-list";
-import list from "./stdlib/list";
-import pairmutator from "./stdlib/pairmutator";
-import stream from "./stdlib/stream";
-import parser from "./stdlib/parser";
-import dataVisualizer from "./stdlib/dataVisualizer";
-import type { Group } from "./stdlib/utils";
+import { RunError } from "./errors/run";
+import { VARIANT_GROUPS } from "./stdlib/groups";
 
-export const VARIANT_GROUPS: Record<number, Group[]> = {
-  1: [misc, math],
-  2: [misc, math, linkedList, dataVisualizer],
-  3: [misc, math, linkedList, list, pairmutator, stream, dataVisualizer],
-  4: [misc, math, linkedList, list, pairmutator, stream, parser, dataVisualizer],
-};
-
-export class RunError extends Error {
-  constructor(
-    public readonly kind: "parse" | "analysis" | "runtime",
-    message: string,
-    /** What the program printed before a runtime error, so callers can still show it. */
-    public readonly output: string = "",
-  ) {
-    super(message);
-    this.name = "RunError";
-  }
-}
+export { RunError } from "./errors/run";
+export { VARIANT_GROUPS } from "./stdlib/groups";
 
 export interface RunOptions {
   /** Hard step limit (-1 = unlimited). Default: -1. */
@@ -114,14 +91,14 @@ export async function runCode(
     );
     try {
       const preludeAst = parse(preludeText + "\n");
-      await collectSnapshots(
+      await runCSEMachine(
+        preludeText + "\n",
         context,
         new Control(preludeAst),
         new Stash(),
         stepLimit,
+        1024,
         variant,
-        preludeText + "\n",
-        0,
       );
     } finally {
       await destroyStreams(context);
@@ -172,14 +149,9 @@ export async function runCode(
     context.stash = stash;
 
     try {
-      await collectSnapshots(context, control, stash, stepLimit, variant, script, 0);
+      await runCSEMachine(script, context, control, stash, stepLimit, 1024, variant);
     } catch (e: unknown) {
-      // handleRuntimeError (src/engines/cse/error.ts) both records the error on
-      // context.errors *and* throws it, so a runtime error escapes right past the
-      // context.errors check below instead of being converted to a RunError by it. If
-      // handleRuntimeError already recorded it, fall through to that check, which builds a
-      // proper message from context.errors; otherwise (a genuinely unrecorded throw) wrap
-      // the escaping value directly, same as the parse()-error catch above.
+      // Runtime errors can be both recorded in the context and thrown.
       if (context.errors.length === 0) {
         throw new RunError(
           "runtime",

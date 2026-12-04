@@ -1,3 +1,4 @@
+import { VARIANT_GROUPS } from "../stdlib/groups";
 import { DATA_VISUALIZER_DIRECTORY_ID } from "@sourceacademy/common-data-visualizer";
 import { BasicEvaluator, IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
@@ -9,14 +10,6 @@ import { PVMLBoxType } from "../engines/pvml/types";
 import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE } from "../errors";
 import { parse } from "../parser/parser-adapter";
 import { analyzeWithEnvironments } from "../resolver";
-import dataVisualizer from "../stdlib/dataVisualizer";
-import linkedList from "../stdlib/linked-list";
-import list from "../stdlib/list";
-import math from "../stdlib/math";
-import misc from "../stdlib/misc";
-import pairmutator from "../stdlib/pairmutator";
-import parser from "../stdlib/parser";
-import stream from "../stdlib/stream";
 import { Group } from "../stdlib/utils";
 import { PvmlDataVisualizerRunnerPlugin } from "./dataVisualizer/PvmlDataVisualizerRunnerPlugin";
 import { EvaluatorError } from "./errors";
@@ -224,34 +217,25 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
 
 export class PyPvmlEvaluator1 extends PyPvmlEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 1, [misc, math]);
+    super(conductor, 1, VARIANT_GROUPS[1]);
   }
 }
 
 export class PyPvmlEvaluator2 extends PyPvmlEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 2, [misc, math, linkedList, dataVisualizer]);
+    super(conductor, 2, VARIANT_GROUPS[2]);
   }
 }
 
 export class PyPvmlEvaluator3 extends PyPvmlEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 3, [misc, math, linkedList, list, pairmutator, stream, dataVisualizer]);
+    super(conductor, 3, VARIANT_GROUPS[3]);
   }
 }
 
 export class PyPvmlEvaluator4 extends PyPvmlEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
-    super(conductor, 4, [
-      misc,
-      math,
-      linkedList,
-      list,
-      pairmutator,
-      stream,
-      parser,
-      dataVisualizer,
-    ]);
+    super(conductor, 4, VARIANT_GROUPS[4]);
   }
 }
 

@@ -65,21 +65,7 @@ export function makeChapter1Validators(): FeatureValidator[] {
  * Linked-list library available (None as linked list expression).
  */
 export function makeChapter2Validators(): FeatureValidator[] {
-  return [
-    ...beyondPython4Validators,
-    NoListsValidator,
-    NoLoopsValidator,
-    createNoReassignmentValidator(),
-    NoBreakContinueValidator,
-    NoGlobalValidator,
-    NoNonlocalValidator,
-    NoPassValidator,
-    NoRestParamsValidator,
-    NoSpreadValidator,
-    NoAnnAssignValidator,
-    NoIsOperatorValidator,
-    createRangeOnlyInForHeaderValidator(false),
-  ];
+  return makeChapter1Validators();
 }
 
 /**
@@ -101,14 +87,7 @@ export function makeChapter3Validators(): FeatureValidator[] {
  * Source Chapter 4: unrestricted. No validators except for for-range-only, `range` redefinition, break/continue and annotated assignment validation.
  */
 export function makeChapter4Validators(): FeatureValidator[] {
-  return [
-    ...beyondPython4Validators,
-    ForRangeOnlyValidator,
-    NoRangeRedeclarationValidator,
-    createRangeOnlyInForHeaderValidator(true),
-    createBreakContinueValidator(),
-    NoAnnAssignValidator,
-  ];
+  return makeChapter3Validators();
 }
 
 /**

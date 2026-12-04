@@ -15,17 +15,12 @@
  */
 import type { BaseDataVisualizerRunnerPlugin } from "@sourceacademy/runner-data-visualizer";
 import { StmtNS } from "../../ast-types";
-import { GenericDataHandler } from "../../conductor/GenericDataHandler";
+import { GenericDataHandler } from "../../modules/dataHandler";
+import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
+import { CHAPTER_GROUPS } from "../../stdlib/groups";
 import { bundleLocalImports } from "../../modules/localImports";
 import { parse } from "../../parser";
 import { Resolver } from "../../resolver";
-import linkedList from "../../stdlib/linked-list";
-import list from "../../stdlib/list";
-import math from "../../stdlib/math";
-import misc from "../../stdlib/misc";
-import pairmutator from "../../stdlib/pairmutator";
-import parser from "../../stdlib/parser";
-import stream from "../../stdlib/stream";
 import type { Group } from "../../stdlib/utils";
 import { makeValidatorsForChapter } from "../../validator";
 import { CompileMode, compileProgram, Py2JsCompileError } from "./compiler";
@@ -35,18 +30,6 @@ import { annotateHostFunction, Py2JsRuntime, Py2JsRuntimeError, PyValue } from "
 import { bridgeStdlibGroups } from "./stdlibBridge";
 
 const SUPPORTED_CHAPTERS = [1, 2, 3, 4];
-
-/**
- * Stdlib groups per chapter, bridged into the runtime by prepare(). Mirrors
- * runner.ts's VARIANT_GROUPS (kept separate so the engine does not pull in
- * the runner's conductor plumbing).
- */
-const PY2JS_GROUPS: Record<number, Group[]> = {
-  1: [misc, math],
-  2: [misc, math, linkedList],
-  3: [misc, math, linkedList, list, pairmutator, stream],
-  4: [misc, math, linkedList, list, pairmutator, stream, parser],
-};
 
 export { Py2JsCompileError, Py2JsRuntime, Py2JsRuntimeError };
 export type { CompileMode, PyValue };
@@ -213,7 +196,7 @@ function setupRuntime(
 
   const rt = new Py2JsRuntime(variant >= 3);
   const script = code.endsWith("\n") ? code : code + "\n";
-  const groups = PY2JS_GROUPS[variant] ?? [];
+  const groups = CHAPTER_GROUPS[variant] ?? [];
 
   // Predeclared at every chapter, not just 4 — the CSE machine defines it
   // unconditionally (interpreter.ts's pyDefineVariable("__program__", ...)),
@@ -443,7 +426,7 @@ export interface Py2JsSessionOptions extends RunPy2JsOptions {
    * and the ModuleLoaderRunnerPlugin registration (they must be the same
    * object — see PyCseEvaluatorBase for the identical requirement).
    */
-  dataHandler?: GenericDataHandler;
+  dataHandler?: ModuleDataHandler;
   /**
    * Resolves one input() call with what the user typed — forwarded to
    * Py2JsRuntime.requestInput (see runtime.ts's doc comment on the field).
@@ -493,7 +476,7 @@ export class Py2JsSession {
   readonly rt: Py2JsRuntime;
   private readonly variant: number;
   private readonly groups: Group[];
-  private readonly dataHandler: GenericDataHandler;
+  private readonly dataHandler: ModuleDataHandler;
   /** Every chunk this session runs is resolved as if it were this path's own
    * content, for the purposes of relative-import resolution (what directory
    * "." means). Mutable: the conductor evaluator doesn't learn the real
@@ -519,7 +502,7 @@ export class Py2JsSession {
       );
     }
     this.variant = variant;
-    this.groups = PY2JS_GROUPS[variant] ?? [];
+    this.groups = CHAPTER_GROUPS[variant] ?? [];
     this.dataHandler = options.dataHandler ?? new GenericDataHandler(variant);
     this.entrypointFilePath = options.entrypointFilePath ?? "/main.py";
     this.beforeValidation = options.beforeValidation;

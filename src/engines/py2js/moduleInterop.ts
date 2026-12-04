@@ -1,3 +1,4 @@
+import { readCompoundElements } from "../../modules/compound";
 /**
  * py2js engine — module interop.
  *
@@ -60,7 +61,7 @@
 import { DataType, IDataHandler, TypedValue } from "@sourceacademy/conductor/types";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
 import { StmtNS } from "../../ast-types";
-import { GenericDataHandler } from "../../conductor/GenericDataHandler";
+import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
 import {
   isPairShaped,
   isProperList,
@@ -143,7 +144,7 @@ export async function pythonToModule(
   rt: Py2JsRuntime,
   // Not the bare `IDataHandler`: `closure_make`'s `isVararg` argument (needed for a rest function)
   // is a `GenericDataHandler` extension, which the engine always supplies.
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   value: PyValue,
 ): Promise<TypedValue<DataType>> {
   switch (typeof value) {
@@ -286,25 +287,6 @@ export async function pythonToModule(
 }
 
 /**
- * Reads a PAIR or ARRAY's elements uniformly: a PAIR is always exactly 2 (head, tail - whatever
- * they are, not necessarily a proper list continuation - e.g. sound's Sound is (wave, duration),
- * a dotted pair whose second element is a plain NUMBER), an ARRAY is however many array_length
- * reports. Deliberately NOT list_to_vec: that walks a chain expecting it to terminate in
- * EMPTY_LIST (a *proper list* invariant), which a raw dotted pair doesn't satisfy - this is a
- * flat "give me this compound value's N elements" read, nothing more.
- */
-async function readCompoundElements(
-  dh: IDataHandler,
-  value: TypedValue<DataType.ARRAY> | TypedValue<DataType.PAIR>,
-): Promise<TypedValue<DataType>[]> {
-  if (value.type === DataType.PAIR) {
-    return [await dh.pair_head(value), await dh.pair_tail(value)];
-  }
-  const length = await dh.array_length(value);
-  return Promise.all(Array.from({ length }, (_, i) => dh.array_get(value, i)));
-}
-
-/**
  * Converts a conductor TypedValue into a py2js native value, for a module
  * export flowing into Python (FromImport bindings) or an argument a module
  * passes to a Python closure it calls back. `name` is used to render an
@@ -315,7 +297,7 @@ async function readCompoundElements(
  */
 export async function moduleToPython(
   rt: Py2JsRuntime,
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   value: TypedValue<DataType>,
   name = "<module function>",
 ): Promise<PyValue> {
@@ -459,7 +441,7 @@ export function hasImports(statements: StmtNS.Stmt[]): boolean {
  */
 export async function loadChunkImports(
   rt: Py2JsRuntime,
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   statements: StmtNS.Stmt[],
 ): Promise<Record<string, PyValue>> {
   const imports = statements.filter((s): s is StmtNS.FromImport => s.kind === "FromImport");

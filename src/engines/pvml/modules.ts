@@ -1,48 +1,14 @@
-import { DataType, IDataHandler, TypedValue } from "@sourceacademy/conductor/types";
-import { GenericDataHandler } from "../../conductor/GenericDataHandler";
+import { readCompoundElements } from "../../modules/compound";
+import { DataType, TypedValue } from "@sourceacademy/conductor/types";
+import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
 import { PRIMITIVE_MIN_ARGS } from "./builtins";
 import { PVMLBoxType, PVMLExtern, PVMLHostCall, getPVMLType, isPVMLObject } from "./types";
-
-/**
- * Conversion layer between PVML runtime values and the conductor module
- * protocol's TypedValues — PVML's analogue of src/engines/cse/modules.ts's
- * pythonToModule/moduleToPython pair, and deliberately mirrors its mapping
- * decisions (NUMBER<->float, none<->EMPTY_LIST, PAIR<->2-element array,
- * CLOSURE<->callable wrapper) so a module behaves identically whichever
- * engine the student is running on.
- *
- * The one structural difference from the CSE converters: no Context/machine
- * state is involved. A module function becomes a self-contained PVMLExtern
- * whose `fn` closes over the IDataHandler, and the reverse direction (a PVML
- * closure handed to a module) closes over the `callPvml` re-entry hook the
- * interpreter passes to every extern call (see PVMLHostCall's doc comment in
- * types.ts) — so conversion needs no access to the interpreter itself.
- */
-
-/**
- * Reads a PAIR or ARRAY's elements uniformly: a PAIR is always exactly 2 (head, tail - whatever
- * they are, not necessarily a proper list continuation - e.g. sound's Sound is (wave, duration),
- * a dotted pair whose second element is a plain NUMBER), an ARRAY is however many array_length
- * reports. Deliberately NOT list_to_vec: that walks a chain expecting it to terminate in
- * EMPTY_LIST (a *proper list* invariant), which a raw dotted pair doesn't satisfy - this is a
- * flat "give me this compound value's N elements" read, nothing more.
- */
-async function readCompoundElements(
-  dh: IDataHandler,
-  value: TypedValue<DataType.ARRAY> | TypedValue<DataType.PAIR>,
-): Promise<TypedValue<DataType>[]> {
-  if (value.type === DataType.PAIR) {
-    return [await dh.pair_head(value), await dh.pair_tail(value)];
-  }
-  const length = await dh.array_length(value);
-  return Promise.all(Array.from({ length }, (_, i) => dh.array_get(value, i)));
-}
 
 /** Converts a conductor module value into a PVML runtime value. `name` is
  * the module export's symbol, used only to label the resulting extern for
  * display/error messages. */
 export async function moduleToPvml(
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   value: TypedValue<DataType> | undefined | null,
   name: string,
 ): Promise<PVMLBoxType> {
@@ -117,7 +83,7 @@ export async function moduleToPvml(
  * call. `callPvml` re-enters the interpreter when the module later invokes a
  * converted PVML closure/primitive. */
 export async function pvmlToModule(
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   value: PVMLBoxType,
   callPvml: PVMLHostCall,
 ): Promise<TypedValue<DataType>> {

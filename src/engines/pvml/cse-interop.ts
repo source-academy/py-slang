@@ -1,7 +1,7 @@
 import { Environment } from "../cse/environment";
 import { BuiltinValue, FunctionValue, Value } from "../cse/stash";
 import { PyComplexNumber } from "../../types";
-import { PRIMITIVE_FUNCTIONS } from "./builtins";
+import { PRIMITIVE_FUNCTIONS } from "./primitives";
 import { isPVMLObject, PVMLBoxType } from "./types";
 
 /**
@@ -17,18 +17,7 @@ function functionDisplayValue(name: string): FunctionValue {
   return { type: "function", name, params: [], body: [], env: PLACEHOLDER_ENV };
 }
 
-/** Reverse of PRIMITIVE_FUNCTIONS (builtins.ts): primitive index -> a name to
- * display when a bare reference to it (e.g. `f = abs`) is str()'d/repr()'d.
- * A few indices have more than one name (e.g. print/display both -> 5) — not interchangeable for display purposes
- * (py-slang#278: print(print) rendered as "<built-in function display>",
- * surprising for code that never mentioned display). PRIMITIVE_FUNCTIONS
- * always lists the canonical name first and the alias second (each
- * commented as such), so keep whichever name claims an index first rather
- * than letting naive last-write-wins Map construction hand it to whatever
- * alias happens to be listed later. Built lazily (not at module load)
- * because builtins.ts and this module import each other — computing this
- * eagerly at top level would run before builtins.ts has finished populating
- * PRIMITIVE_FUNCTIONS. */
+// The first name for each index is canonical; later entries can be aliases.
 let primitiveNames: ReadonlyMap<number, string> | undefined;
 function primitiveNameOf(primitiveIndex: number): string | undefined {
   if (!primitiveNames) {
