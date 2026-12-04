@@ -1,6 +1,7 @@
 import eslintConfigPrettierFlat from "eslint-config-prettier/flat";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
+import todoNeedsIssue from "./eslint-rules/todo-needs-issue.mjs";
 
 export default defineConfig([
   {
@@ -20,6 +21,7 @@ export default defineConfig([
     },
     plugins: {
       "@typescript-eslint": tseslint.plugin,
+      local: { rules: { "todo-needs-issue": todoNeedsIssue } },
     },
     rules: {
       "@typescript-eslint/no-namespace": "off",
@@ -29,6 +31,7 @@ export default defineConfig([
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       "@typescript-eslint/require-await": "error",
       "@typescript-eslint/return-await": ["error", "in-try-catch"],
+      "local/todo-needs-issue": "error",
     },
   },
   {

@@ -103,7 +103,7 @@ async function typedToHostValue(
     case DataType.NUMBER:
       return { kind: "float", value: value.value };
     case DataType.INTEGER:
-      // TODO: WASM's HostModuleValue has no integer kind yet (only
+      // TODO(#581): WASM's HostModuleValue has no integer kind yet (only
       // "float"/"bool"/"string"/"none"/"pair"/"handle") - out of scope for
       // this pass (CSE/py2js/PVML only), kept lossy like the other three
       // engines were before their fix, just to stay exhaustive over DataType

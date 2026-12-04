@@ -137,7 +137,7 @@ export async function evaluate(
   source = code;
 
   try {
-    // TODO: is undefined variables check necessary for Python?
+    // TODO(#682): is undefined variables check necessary for Python?
     // checkProgramForUndefinedVariables(program, context)
   } catch (error) {
     return displayError(context, error, ErrorType.EVALUATOR_RUNTIME);
@@ -386,7 +386,7 @@ export async function* generateCSEMachineStateStream(
       );
 
       if (context.runtime.break && context.runtime.debuggerOn) {
-        // TODO
+        // TODO(#682): handle debugger breaks.
         // We can put this under isNode since context.runtime.break
         // will only be updated after a debugger statement and so we will
         // run into a node immediately after.
@@ -922,7 +922,7 @@ const cmdEvaluators: CmdEvaluators = {
   },
 
   FromImport: function () {
-    // TODO: nothing to do for now, we can implement it for CSE instructions later on
+    // TODO(#682): nothing to do for now, we can implement it for CSE instructions later on
     // All modules are preloaded into the global environment by the runner.
     // When the code later uses the module name (e.g., 'runes'), pyGetVariable
     // will find it in the global scope.
@@ -1345,7 +1345,7 @@ const cmdEvaluators: CmdEvaluators = {
       );
     }
     const idx = Number(index.value);
-    // TODO: make this O(1)
+    // TODO(#682): make this O(1)
     const codePoints = list.type === "string" ? [...list.value] : undefined;
     const length = codePoints ? codePoints.length : list.value.length;
     if (idx < -length || idx >= length) {
