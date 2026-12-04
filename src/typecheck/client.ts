@@ -1,4 +1,15 @@
 import { WORKSPACE_ROOT } from "./constants";
+import {
+  configurationSchema,
+  messageSchema,
+  publicationSchema,
+  workerRequestSchema,
+  type LspDiagnostic,
+  type Message,
+  type PublishDiagnostics,
+} from "./protocol";
+
+export type { LspDiagnostic } from "./protocol";
 
 /**
  * What the client needs of a worker: a browser `Worker` has it, and so does the adapter of a Node
@@ -13,37 +24,6 @@ export interface WorkerLike {
 
 /** Starts the checker's worker (dist/TypedPy4Checker.js). Called again for the worker that pyright asks for. */
 export type WorkerFactory = () => WorkerLike;
-
-/** A diagnostic of the language server, as it sends it. Lines and characters count from 0. */
-export interface LspDiagnostic {
-  range: {
-    start: { line: number; character: number };
-    end: { line: number; character: number };
-  };
-  /** 1 error, 2 warning, 3 information, 4 hint */
-  severity?: 1 | 2 | 3 | 4;
-  code?: string | number;
-  message: string;
-  source?: string;
-}
-
-interface Message {
-  jsonrpc?: "2.0";
-  id?: number;
-  method?: string;
-  params?: unknown;
-  result?: unknown;
-  error?: unknown;
-  type?: string;
-  port?: unknown;
-  initialData?: unknown;
-}
-
-interface PublishDiagnostics {
-  uri: string;
-  version?: number;
-  diagnostics: LspDiagnostic[];
-}
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -94,7 +74,7 @@ export class PyrightClient {
     private readonly createWorker: WorkerFactory,
   ) {
     this.workers.push(worker);
-    worker.onmessage = event => this.receive(event.data as Message);
+    worker.onmessage = event => this.receive(event.data);
     worker.onerror = event =>
       this.fail(new Error(`the type checker's worker failed: ${String(event)}`));
   }
@@ -204,8 +184,19 @@ export class PyrightClient {
     this.send({ method, params });
   }
 
-  private receive(message: Message): void {
+  private receive(raw: unknown): void {
+    const parsed = messageSchema.safeParse(raw);
+    if (!parsed.success) {
+      this.fail(new Error("the type checker sent an invalid message"));
+      return;
+    }
+    const message = parsed.data;
     if (message.type === "browser/newWorker") {
+      const request = workerRequestSchema.safeParse(message);
+      if (!request.success) {
+        this.fail(new Error("the type checker sent an invalid worker request"));
+        return;
+      }
       // The server asks for a worker for the analysis in the background, with one end of a channel.
       const background = this.createWorker();
       background.onerror = event =>
@@ -215,10 +206,10 @@ export class PyrightClient {
         {
           type: "browser/boot",
           mode: "background",
-          port: message.port,
-          initialData: message.initialData,
+          port: request.data.port,
+          initialData: request.data.initialData,
         },
-        [message.port as Transferable],
+        [request.data.port],
       );
       return;
     }
@@ -232,10 +223,16 @@ export class PyrightClient {
       return;
     }
     if (message.method === "textDocument/publishDiagnostics") {
-      this.published(message.params as PublishDiagnostics);
+      const publication = publicationSchema.safeParse(message.params);
+      if (!publication.success) {
+        this.fail(new Error("the type checker sent invalid diagnostics"));
+        return;
+      }
+      this.published(publication.data);
       return;
     }
     if (message.id !== undefined && message.method === undefined) {
+      if (typeof message.id !== "number") return;
       // The answer to one of our requests.
       const pending = this.pending.get(message.id);
       this.pending.delete(message.id);
@@ -245,7 +242,15 @@ export class PyrightClient {
     }
     if (message.id !== undefined && message.method !== undefined) {
       // A request of the server: it asks for its configuration; there is none beyond the file.
-      const items = (message.params as { items?: unknown[] } | undefined)?.items;
+      const configuration = configurationSchema.safeParse(message.params);
+      if (message.method === "workspace/configuration" && !configuration.success) {
+        this.send({
+          id: message.id,
+          error: { code: -32602, message: "Invalid workspace/configuration parameters" },
+        });
+        return;
+      }
+      const items = configuration.success ? configuration.data?.items : undefined;
       this.send({
         id: message.id,
         result: message.method === "workspace/configuration" ? (items ?? []).map(() => ({})) : null,
