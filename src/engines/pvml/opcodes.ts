@@ -222,11 +222,6 @@ export const PYNTER_ADDITIONAL_SUPPORTED_OPCODES: ReadonlySet<number> = new Set(
   OpCodes.LGCC,
 ]);
 
-/** Whether native Pynter implements `opcode` today — see PYNTER_OPCODE_MAX and PYNTER_ADDITIONAL_SUPPORTED_OPCODES' doc comments. */
-export function isSupportedByNativePynter(opcode: number): boolean {
-  return opcode <= PYNTER_OPCODE_MAX || PYNTER_ADDITIONAL_SUPPORTED_OPCODES.has(opcode);
-}
-
 const UNSUPPORTED_OPCODE_FEATURES: Record<number, string> = {
   [OpCodes.EQG12]: "§1/§2 comparison semantics",
   [OpCodes.NEQG12]: "§1/§2 comparison semantics",
