@@ -1,5 +1,5 @@
 import { DataType, TypedValue } from "@sourceacademy/conductor/types";
-import type { GenericDataHandler } from "../../conductor/GenericDataHandler";
+import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
 import { ENV_HEAD_SIZE, GC_OBJECT_HEADER_SIZE, TYPE_TAG } from "./runtime";
 import type { WasmExports } from "./types";
 
@@ -76,7 +76,7 @@ export type PreparedModuleBindings = {
   /** HOSTREF handle table — grows at runtime as module calls return new
    * opaques/closures. */
   handles: ModuleHandle[];
-  dh: GenericDataHandler;
+  dh: ModuleDataHandler;
   /** Called immediately before a module closure is invoked, with the
    * source span supplied by the compiled call site. */
   onCallLocation?: (start: number, end: number) => void;
@@ -87,7 +87,7 @@ export type PreparedModuleBindings = {
 /** Async phase: converts one module-export TypedValue into the synchronous
  * HostModuleValue form, registering opaques/closures in `handles`. */
 async function typedToHostValue(
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   value: TypedValue<DataType> | undefined | null,
   name: string,
   handles: ModuleHandle[],
@@ -138,7 +138,7 @@ async function typedToHostValue(
 /** Builds the PreparedModuleBindings for a chunk's imports, in binding order.
  * Called by PyWasmEvaluator's loadImports before compilation. */
 export async function prepareModuleBindings(
-  dh: GenericDataHandler,
+  dh: ModuleDataHandler,
   entries: { name: string; value: TypedValue<DataType> }[],
 ): Promise<PreparedModuleBindings> {
   const handles: ModuleHandle[] = [];

@@ -251,7 +251,6 @@ describe("PyEStepperRunnerPlugin", () => {
 
   function setUp(stepLimit?: number) {
     const channel = new FakeChannel();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const plugin = new PyEStepperRunnerPlugin({} as any, [channel as any], 3);
     if (stepLimit !== undefined) plugin.setStepLimit(stepLimit);
     plugin.setSource(CODE);
