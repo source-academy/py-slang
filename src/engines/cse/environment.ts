@@ -159,18 +159,6 @@ export const createProgramEnvironment = (context: Context, isPrelude: boolean): 
   );
 };
 
-export const createBlockEnvironment = (
-  context: Context,
-  name = "blockEnvironment",
-): Environment => {
-  return {
-    name,
-    tail: currentEnvironment(context),
-    head: {},
-    id: uniqueId(context),
-  };
-};
-
 export const currentEnvironment = (context: Context): Environment => {
   return context.runtime.environments[0];
 };
