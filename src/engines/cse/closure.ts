@@ -3,26 +3,21 @@ import { Context } from "./context";
 import { Environment, uniqueId } from "./environment";
 export { isStatementSequence } from "./guards";
 
-/**
- * Represents a Python closure, the class is a runtime representation of a function.
- * Bundles the function's code (AST node) with environment in which its defined.
- * When Closure is called, a new environment will be created whose parent is the 'Environment' captured
- */
+/** A function body paired with its lexical environment. */
 export class Closure {
-  /** Unique ID defined for closure */
   public readonly id: string;
-  /** AST node for function, either a 'def' or 'lambda' */
+
   public node: StmtNS.FunctionDef | ExprNS.Lambda;
-  /** Environment captures at time of function's definition, key for lexical scoping */
+
   public environment: Environment;
   public context: Context;
   public readonly predefined: boolean;
   public originalNode?: StmtNS.FunctionDef | ExprNS.Lambda;
-  /** Stores local variables for scope check */
+
   public localVariables: Set<string>;
-  /** Stores variables declared global in this function body */
+
   public globalVariables: Set<string>;
-  /** Stores variables declared nonlocal in this function body */
+
   public nonlocalVariables: Set<string>;
 
   constructor(

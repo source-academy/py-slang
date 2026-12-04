@@ -34,10 +34,7 @@ function once<T>(fn: () => Promise<T>): () => Promise<T> {
   return () => (promise ??= fn());
 }
 
-/**
- * The abstract class PyCseEvaluatorBase implements the common logic for all variants of
- * the CSE evaluator, which includes setting up the context, loading preludes, and evaluating chunks of code.
- */
+/** A persistent CSE evaluator with chapter-specific libraries. */
 export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   private context = new Context();
   private readonly variant: number;
@@ -45,19 +42,11 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   private readonly preludeText: string;
   private readonly ensurePreludesLoaded: () => Promise<void>;
   private readonly csePlugin: CseMachinePlugin;
-  /** Conductor's module-interop protocol (pairs/arrays/closures/opaques) —
-   * see GenericDataHandler.ts. Engine-agnostic, so this is the same instance
-   * type py2js's evaluator uses; only the pythonToModule/moduleToPython
-   * conversion layer (modules.ts) is CSE-specific. */
   private readonly dataHandler: GenericDataHandler;
-  /** Registered only for §2+ — draw_data doesn't exist as a builtin below that, so there's no
-   * reason to register the plugin or have the host fetch its web bundle for §1 users. */
+
   private readonly dataVisualizerPlugin?: PythonDataVisualizerRunnerPlugin;
 
-  /**
-   * `beforeValidation` is called with each chunk once it is parsed, before it is validated: it may
-   * throw to reject the chunk, and change the program. Python §4 Typed checks the types there.
-   */
+  // The hook may reject or rewrite a chunk before language validation.
   protected constructor(
     conductor: IRunnerPlugin,
     variant: number,
@@ -70,15 +59,11 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     registerAutoCompletePlugin(conductor, variant);
     this.preludeText = groups.map(g => g.prelude ?? "").join("\n");
     this.dataHandler = new GenericDataHandler(variant);
-    // Cast bridges the IPlugin type difference between this repo's (local/portal)
-    // conductor and the one @sourceacademy/runner-cse-machine builds against. Once both
-    // use the same published conductor, the cast can be removed.
+    // Local and published Conductor plugin types may differ.
     this.csePlugin = conductor.registerPlugin(
       CseMachinePlugin as never,
     ) as unknown as CseMachinePlugin;
 
-    // Only §3 and §4 send snapshots (see evaluateChunk), so only they have anything for the CSE
-    // machine tab: the host loads the plugin that contributes it, as js-slang's evaluator does.
     if (variant >= 3) {
       void conductor.hostLoadPlugin(CSE_DIRECTORY_ID);
     }
@@ -144,36 +129,25 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
       if (errors.length > 0) {
         throw errors;
       }
-      // The chunk is valid: it will run, and is part of the session.
+
       accepted?.();
 
       const control = new Control(ast);
       const stash = new Stash();
       this.context.control = control;
       this.context.stash = stash;
-      // this.context persists across evaluateChunk calls; reset per-run state that the
-      // interpreter accumulates so a prior run's breakpoint()/changepoint steps don't leak
-      // into this one.
+
       this.context.runtime.breakpointSteps = [];
       this.context.runtime.changepointSteps = [];
       this.context.runtime.break = false;
       await this.dataVisualizerPlugin?.resetRun();
 
-      // CSE chapters (3+): collect snapshots up to the step cap, then stop.
-      // Output produced after the step cap is not emitted — that's intentional.
-      // Chapters 1-2: run to completion via the generator (maxSnapshots=0 → no
-      // snapshots collected, CSE tab never appears) so stdout/errors are emitted.
       if (this.variant >= 3) {
         const config = await fetchRunConfig(this.conductor);
-        // The CSE tab's slider counts steps taken, from 0 (the first snapshot): its right end is
-        // one less than the number of snapshots, and must reach the step limit.
-        // The lower of the host's limit, while it still sends one, and the machine's own cap.
+        // The slider starts at zero, so N steps require N + 1 snapshots.
         const maxSnapshots = Math.min(config.stepLimit ?? CSE_STEP_CAP, CSE_STEP_CAP) + 1;
         markBreakpoints(ast, config.breakpointLines ?? []);
 
-        // The snapshots go to the host while the machine runs, so that a run that is stopped, or
-        // whose program fails, leaves the ones so far. The trace is complete unless the cap cut it
-        // off; a program that fails ends it where it failed, and its error is reported below.
         let end: CseTraceEnd = { status: "complete" };
         try {
           const { cutOff } = await collectSnapshots(
@@ -206,7 +180,6 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
       await Promise.all(
         errors.map(e => {
           if (e instanceof StaticTypeErrors) {
-            // The CSE machine has no other way to say where an error is than its message.
             return Promise.all(
               e.errors.map(error =>
                 displayError(
@@ -247,7 +220,6 @@ export class PyCseEvaluator3 extends PyCseEvaluatorBase {
   }
 }
 
-/** The groups of Python §4 (Python §4 Typed has them too). */
 export const CSE_GROUPS_4 = VARIANT_GROUPS[4];
 
 export class PyCseEvaluator4 extends PyCseEvaluatorBase {

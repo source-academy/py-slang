@@ -29,24 +29,7 @@ const DEFAULT_VALUES = {
   [DataType.INTEGER]: { type: DataType.INTEGER, value: 0n },
 };
 
-/**
- * A conductor `IDataHandler` implementation with no engine-specific logic:
- * pairs, arrays, closures and opaques are all just bookkeeping over plain
- * Maps keyed by an incrementing id, and the list helpers (`list`/`is_list`/
- * `list_to_vec`/`accumulate`/`length`) walk that pair structure generically.
- * The only place an engine's own semantics enter the picture is the
- * `ExternCallable` passed to `closure_make` (authored by that engine's own
- * module-interop layer) and the arguments/results flowing through
- * `closure_call`/`closure_call_unchecked` — this class never inspects them.
- *
- * Originally written inline in PyCseEvaluatorBase (see PyCseEvaluator.ts);
- * extracted so every evaluator that talks to conductor modules (CSE, py2js,
- * and eventually WASM/PVML) shares one implementation instead of
- * re-deriving the same identifier-table bookkeeping per engine. An evaluator
- * holds one instance (`private dataHandler = new GenericDataHandler(variant)`) and
- * hands it to both `context.evaluator` (or the engine's equivalent) and
- * `conductor.registerPlugin(ModuleLoaderRunnerPlugin, conductor, dataHandler)`.
- */
+/** Engine-independent storage and operations for module values. */
 export class GenericDataHandler implements ModuleDataHandler {
   hasDataInterface = true as const;
   private pairMap = new Map<
@@ -125,11 +108,7 @@ export class GenericDataHandler implements ModuleDataHandler {
     this.currentCall = call;
   }
 
-  /**
-   * Records a generated evaluator's call site.  Unlike the CSE evaluator,
-   * compiled evaluators cannot retain the AST object at runtime, but the
-   * diagnostic code only needs its source span.
-   */
+  /** Records a compiled call's source span without requiring an AST node. */
   setCurrentCallLocation(start: number, end: number): void {
     const source = this.currentSource;
     if (!source || start < 0 || end < start || end > source.length) {
@@ -151,9 +130,7 @@ export class GenericDataHandler implements ModuleDataHandler {
 
   setCurrentSource(source: string | undefined): void {
     this.currentSource = source;
-    // A call node is meaningful only within the source it came from.  In
-    // persistent evaluators, retaining it across chunks/files would point a
-    // later module-loading error at an unrelated earlier program.
+
     this.currentCall = undefined;
   }
 
@@ -164,14 +141,7 @@ export class GenericDataHandler implements ModuleDataHandler {
     this.pairMap.set(this.uniqueId++ as PairIdentifier, { head, tail });
     return Promise.resolve({ type: DataType.PAIR, value: (this.uniqueId - 1) as PairIdentifier });
   }
-  /**
-   * Bridges pair_head/pair_tail/pair_sethead/pair_settail/pair_assert onto a DataType.ARRAY value
-   * too, not just a genuine PAIR: per Martin, a pair is just a 2-element array, and module code is
-   * free to keep calling pair_head/pair_tail for clarity even once the underlying value it's
-   * handed is array-backed (e.g. a value pythonToModule built directly as an ARRAY). Reads/writes
-   * index 0/1 directly; throws the same "Invalid pair identifier" a genuine dangling PAIR would,
-   * for a dangling/too-short array.
-   */
+  // Pairs may cross the module boundary as two-element arrays.
   private resolvePairView(
     p: TypedValue<DataType.PAIR>,
   ): { head: TypedValue<DataType>; tail: TypedValue<DataType> } & (
@@ -419,7 +389,7 @@ export class GenericDataHandler implements ModuleDataHandler {
       if (closure.sig.args[i] === DataType.ANY) {
         continue;
       }
-      // If the argument is a pair or list type and the return type is an array (or vice-versa), skip for now till we remove the pair type.
+
       if (
         (closure.sig.args[i] === DataType.PAIR || closure.sig.args[i] === DataType.LIST) &&
         arg.type === DataType.ARRAY
@@ -469,25 +439,7 @@ export class GenericDataHandler implements ModuleDataHandler {
     }
     return (yield* closure.func(...args)) as TypedValue<NoInfer<T>>;
   }
-  /**
-   * Fast path for a closure that provably never needs to leave the current
-   * synchronous call - e.g. a scalar-in/scalar-out wave function sampled
-   * 44100x/sec by the sound module. `func` (an `ExternCallable`, normally
-   * only callable as an AsyncGenerator per conductor's own contract) may
-   * additionally carry a `.sync` escape hatch: a plain function computing
-   * the exact same result with no Promise/generator indirection at all. An
-   * engine's module-interop layer sets `.sync` only when it can prove the
-   * closure never needs a real host round-trip (see py2js's moduleInterop.ts
-   * pyClosureFunc); a closure with no such proof (every CSE-machine closure
-   * today, or a py2js closure that touches something asyncOnly) simply never
-   * gets one.
-   *
-   * Returns `undefined` when the closure has no sync form - the signal for
-   * "fall back to closure_call_unchecked" - which is unambiguous because a
-   * TypedValue always wraps a real `{ type, value }` pair, even for
-   * DataType.VOID; the bare JS value `undefined` is never a legitimate
-   * closure result.
-   */
+  /** Calls a synchronous closure if available; undefined signals asynchronous fallback. */
   closure_call_sync<T extends DataType>(
     c: TypedValue<DataType.CLOSURE, T>,
     args: TypedValue<DataType>[],
@@ -557,16 +509,7 @@ export class GenericDataHandler implements ModuleDataHandler {
     );
     return list;
   }
-  /**
-   * Reads every generic list helper's elements uniformly: an ARRAY is already flat (its elements
-   * read straight off array_get, no walking needed), while a PAIR/EMPTY_LIST chain is walked node
-   * by node the old way. Per Martin: a pair is just a 2-element array, not a distinct concept, so
-   * these helpers treat both shapes as equally valid "list" inputs rather than only recognizing
-   * the PAIR/EMPTY_LIST chain - this is what lets pythonToModule (CSE/PVML/py2js) freely encode a
-   * Python list as DataType.ARRAY without breaking a module that calls list_to_vec/is_list/length/
-   * accumulate on it (sound, midi, ...), with zero changes needed on the module's side. Throws the
-   * same "Expected a list, got type X" a caller relying on that message already handles.
-   */
+  // Arrays are flat; pair tails must form a proper, acyclic list.
   private readListElements(xs: TypedValue<DataType>): TypedValue<DataType>[] {
     if (xs.type === DataType.ARRAY) {
       const array = this.arrayMap.get(xs.value);
@@ -624,16 +567,7 @@ export class GenericDataHandler implements ModuleDataHandler {
       return Promise.reject(e);
     }
   }
-  /**
-   * Folds right-to-left, passing the *element* first: the first application is on the last element
-   * of the list and `initial`. This matches conductor's own reference implementation
-   * (`conductor/src/conductor/stdlib/list/accumulate.ts`), SICP's `accumulate`, and Source's.
-   *
-   * This used to fold left-to-right and pass `[acc, element]`. A commutative operator cannot tell
-   * the two apart, which is how it survived — but the module bundles are shared across languages,
-   * so any bundle folding into a list, a difference, or any other non-commutative structure got a
-   * different answer from Python than from Source (source-academy/py-slang#473).
-   */
+  /** Folds right-to-left, passing the element before the accumulated value. */
   async *accumulate<T extends DataType>(
     op: TypedValue<DataType.CLOSURE, T>,
     initial: TypedValue<T>,

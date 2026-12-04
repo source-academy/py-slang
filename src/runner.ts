@@ -1,12 +1,3 @@
-/**
- * Core headless runner for py-slang.
- *
- * Evaluates a SICPy program through the CSE machine, captures all output
- * written by print() calls, and returns it as a string.  Errors (parse,
- * analysis, runtime) are thrown as RunError so callers can distinguish them
- * from evaluation output.
- */
-
 import { ErrorType } from "@sourceacademy/conductor/common";
 import { Context } from "./engines/cse/context";
 import { Control } from "./engines/cse/control";
@@ -22,16 +13,10 @@ export { RunError } from "./errors/run";
 export { VARIANT_GROUPS } from "./stdlib/groups";
 
 export interface RunOptions {
-  /** Hard step limit (-1 = unlimited). Default: -1. */
+  /** Maximum execution steps; -1 means unlimited. */
   stepLimit?: number;
 }
 
-/**
- * Build a set of in-memory streams.
- *
- * `onOutput` is called for every string the program writes (each print() call).
- * `onError`  is called for every error the evaluator surfaces.
- */
 function makeMemoryStreams(onOutput: (s: string) => void, onError: (s: string) => void) {
   const stdoutStream = new WritableStream<string>({ write: onOutput });
   const stderrStream = new WritableStream<unknown>({
@@ -56,12 +41,7 @@ function makeMemoryStreams(onOutput: (s: string) => void, onError: (s: string) =
   };
 }
 
-/**
- * Evaluate `code` as a SICPy program at the given `variant` (1–4).
- *
- * Returns all output produced by print() calls, concatenated.
- * Throws `RunError` on any parse, analysis, or runtime error.
- */
+/** Runs a SICPy program at chapter 1-4, returning printed output or throwing RunError. */
 export async function runCode(
   code: string,
   variant: number,
@@ -81,7 +61,6 @@ export async function runCode(
     }
   }
 
-  // Load group preludes (e.g. list, stream definitions written in SICPy itself).
   const preludeText = groups.map(g => g.prelude ?? "").join("\n");
   if (preludeText.trim()) {
     const preludeErrors: string[] = [];

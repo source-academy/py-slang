@@ -3,14 +3,8 @@ import type { ExprNS } from "../ast-types";
 import { createErrorIndicator, getFullLine, RuntimeSourceError } from "../errors";
 
 export abstract class ModuleInterfaceError extends RuntimeSourceError {
-  /**
-   * The name of the error, e.g., "TypeError", "ValueError", etc.
-   */
   public readonly name: string;
-  /**
-   * Indicates whether the error message is user-friendly. If true, it will be displayed to the user.
-   * If false, it will prompt the user to report the error to the developers.
-   */
+
   public readonly expectedBehavior: boolean;
 
   constructor(
