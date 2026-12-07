@@ -13,16 +13,6 @@ export type ReadableContext<T> = {
   reader: ReadableStreamDefaultReader<T>;
 };
 
-export function createOutputStream(conductor: IRunnerPlugin): WritableContext<string> {
-  const stream = new WritableStream<string>({
-    write: chunk => {
-      conductor.sendOutput(chunk);
-    },
-  });
-  const writer = stream.getWriter();
-  return { stream, writer };
-}
-
 export function createBufferedOutputStream(): {
   context: WritableContext<string>;
   flush: (conductor: IRunnerPlugin) => void;
