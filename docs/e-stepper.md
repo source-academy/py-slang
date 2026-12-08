@@ -222,7 +222,7 @@ point of §3.1, now visible on one screen.
 | Repo | Work |
 |---|---|
 | plugins | `common-e-stepper` (protocol), `runner-e-stepper` (runner base class), `web-e-stepper` (a self-contained host plugin that renders its own tab: the program pane reuses the stepper's profile-driven renderer, and the environment pane draws frames and heap with Konva) |
-| plugin-directory | register `e-stepper` so `hostLoadPlugin("e-stepper")` resolves to the web bundle |
+| plugin-directory (since December 2026 part of language-directory) | register `e-stepper` so `hostLoadPlugin("e-stepper")` resolves to the web bundle |
 | py-slang | the e-stepper engine (`src/conductor/estepper/`), `PyEStepperEvaluator3`/`4`, a `--engine estepper` CLI text mode, tests |
 | language-directory | `EvaluatorCapability.E_STEPPER`, evaluators `python3EStepper`/`python4EStepper` |
 | frontend | treat the `e-stepper` capability as a tool evaluator (hidden from the dropdown, selected by its tab) |
@@ -296,7 +296,7 @@ otherwise the simpler shape wins.
 1. This design note.
 2. plugins: `common-e-stepper` and `runner-e-stepper`, published.
 3. py-slang: the engine for §3, CLI text mode, tests.
-4. plugins: `web-e-stepper`; plugin-directory registration.
+4. plugins: `web-e-stepper`; plugin-directory registration (the plugin directory has since been merged into language-directory).
 5. language-directory, then frontend (reviewed version bumps).
 6. §4 (`parse`, `tokenize`, `apply_in_underlying_python`).
 7. Polish: arrows from the program into the diagram, collapsing finished frames.
