@@ -64,15 +64,6 @@ interface Step {
 }
 
 /**
- * {@link SerializedStepperStep} widened with the `output` field. `output` was added to the shared
- * protocol type in `@sourceacademy/common-stepper` 0.0.2; until this package bumps its dependency to
- * that, we widen locally so the runner can still emit it. The field crosses the runner→host channel as
- * plain JSON regardless of the static type, and the host reads it from its own (already-updated)
- * protocol type. TODO: drop this alias once the `@sourceacademy/common-stepper` dependency is ≥ 0.0.2.
- */
-type SerializedStep = SerializedStepperStep & { output?: string };
-
-/**
  * Whether `prog` is a finished result rather than a tree stuck mid-reduction. A completed program is
  * empty — the reducer discards even the final expression's value (a Python statement yields no value;
  * see `reduceProgram`) — so an empty body is complete. A single leftover expression statement is
@@ -244,7 +235,7 @@ function isNode(value: unknown): value is StepNode {
  * Cycle-safe via an on-path set (any node revisited while still an ancestor becomes a child-less
  * `...` identifier), guaranteeing a finite, structured-clone-able tree.
  */
-function serializeStep(step: Step): SerializedStep {
+function serializeStep(step: Step): SerializedStepperStep {
   let counter = 0;
   const ids = new Map<StepNode, string>();
   const onPath = new Set<StepNode>();
@@ -319,7 +310,7 @@ function serializeStep(step: Step): SerializedStep {
     return out;
   };
 
-  const out: SerializedStep = step.markers
+  const out: SerializedStepperStep = step.markers
     ? { ast, markers: step.markers.map(serializeMarker) }
     : { ast };
   // Emit `output` only when non-empty; the host defaults an absent field to "" and always shows the

@@ -211,7 +211,7 @@ export async function moduleToPython(
   }
   switch (value.type) {
     case DataType.NUMBER:
-      return { type: "number", value: value.value }; // TODO: handle bigint
+      return { type: "number", value: value.value };
     case DataType.INTEGER:
       // py-slang never produces DataType.INTEGER itself (see pythonToModule's "bigint" case
       // above) - per Martin, integers stay out of the module interface entirely, numbers crossing

@@ -272,7 +272,7 @@ export const getNames = (
     .filter(s => isSubsequence(query, s.name))
     .forEach(s => entries.push(s));
 
-  // TODO: Add docstrings for user-defined functions to autocomplete suggestions?
+  // TODO(#684): Add docstrings for user-defined functions to autocomplete suggestions?
   const symbols = [...miscJSON, ...mathJSON];
   if (variant >= 2) {
     symbols.push(...linkedListJSON);
@@ -289,7 +289,7 @@ export const getNames = (
     symbols.push(...pairmutatorJSON);
     symbols.push(...streamJSON);
   }
-  // TODO: add when MCE documentation is pushed into main
+  // TODO(#684): add when MCE documentation is pushed into main
   // if (variant >= 4) {
   //   symbols.push(...mceJSON);
   // }

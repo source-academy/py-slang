@@ -465,7 +465,7 @@ export function pythonMod(a: number | bigint, b: number | bigint): number | bigi
  * This function is a simplified comparison between int and float
  * to mimic Python-like ordering semantics.
  *
- * TODO: In future, replace this with proper method dispatch to
+ * TODO(#682): In future, replace this with proper method dispatch to
  * __eq__, __lt__, __gt__, etc., according to Python's object model.
  *
  * numericCompare: Compares a Python-style big integer with a float,
