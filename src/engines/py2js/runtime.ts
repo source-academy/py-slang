@@ -995,37 +995,6 @@ export class Py2JsRuntime {
     list[idx < 0 ? idx + length : idx] = value;
   }
 
-  /**
-   * Python truthiness. Only `assert` (assertCheck, below) still accepts any type here — `if`/`elif`
-   * and conditional expressions used to as well, but now go through condBool instead (see its doc
-   * comment). Mirrors isFalsy in cse/operators.ts, which the CSE machine's BRANCH instruction still
-   * applies unconditionally (py-slang#436 tracks tightening it to match).
-   */
-  truth(v: PyValue): boolean {
-    switch (typeof v) {
-      case "bigint":
-        return v !== 0n;
-      case "number":
-        return v !== 0;
-      case "boolean":
-        return v;
-      case "string":
-        return v !== "";
-      case "function":
-        return true;
-      case "object":
-        if (v === null) return false;
-        // Lists (even empty ones — CSE's isFalsy has no length-based case
-        // for its "list" type, unlike real Python's `bool([])`) and opaque
-        // module values are all always truthy — CSE's isFalsy default
-        // treats every object other than the cases above as truthy.
-        if (v instanceof PyOpaque || Array.isArray(v)) return true;
-        return v.real !== 0 || v.imag !== 0;
-      default:
-        return false;
-    }
-  }
-
   /** Left operand of and/or must be bool (mirrors the CSE BOOL_OP instruction). */
   boolLeft(v: PyValue, op: string): boolean {
     if (typeof v !== "boolean")
@@ -1054,7 +1023,7 @@ export class Py2JsRuntime {
   }
 
   /**
-   * `while` condition (chapter 3+): unlike `truth()`, a bare bool is
+   * `while` condition (chapter 3+): a bare bool is
    * required — mirrors the CSE machine's WHILE instruction, which is
    * deliberately stricter here than Python's usual any-type truthiness (see
    * src/tests/loops.test.ts's "while 1:"/"while y + 1:" TypeError cases).
@@ -1254,10 +1223,6 @@ export class Py2JsRuntime {
    */
   callSync(f: PyValue, args: PyValue[]): PyValue {
     return this.call(f, args);
-  }
-
-  assertCheck(v: PyValue): void {
-    if (!this.truth(v)) throw new Py2JsRuntimeError("AssertionError", "AssertionError");
   }
 
   private builtin(name: string, arity: number, fn: (...args: PyValue[]) => PyValue): PyFunction {

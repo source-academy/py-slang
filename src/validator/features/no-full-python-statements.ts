@@ -17,6 +17,6 @@ function featureOf(node: ASTNode): string | undefined {
   if (node instanceof StmtNS.With) return "with statements";
   if (node instanceof StmtNS.Del) return "del statements";
   if (node instanceof StmtNS.Import) return "import statements (use from ... import ...)";
-  if (node instanceof StmtNS.Assert && node.message) return "assertion messages";
+  if (node instanceof StmtNS.Assert) return "assert statements";
   return undefined;
 }

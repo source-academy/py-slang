@@ -180,6 +180,7 @@ describe("the sublanguages reject what full Python adds", () => {
     ["with", "with a as b:\n    f()"],
     ["del", "del x"],
     ["import", "import math"],
+    ["assert", "assert x"],
     ["an assertion message", "assert x, 'message'"],
     ["attribute access", "a.b"],
     ["attribute assignment", "a.b = 1"],
