@@ -173,9 +173,8 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
       if (this.variant >= 3) {
         const config = await fetchRunConfig(this.conductor);
         // The CSE tab's slider counts steps taken, from 0 (the first snapshot): its right end is
-        // one less than the number of snapshots, and must reach the step limit.
-        // The lower of the host's limit, while it still sends one, and the machine's own cap.
-        const maxSnapshots = Math.min(config.stepLimit ?? CSE_STEP_CAP, CSE_STEP_CAP) + 1;
+        // one less than the number of snapshots, and must reach the step cap.
+        const maxSnapshots = CSE_STEP_CAP + 1;
         markBreakpoints(ast, config.breakpointLines ?? []);
 
         // The snapshots go to the host while the machine runs, so that a run that is stopped, or

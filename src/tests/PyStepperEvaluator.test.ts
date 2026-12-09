@@ -37,10 +37,8 @@ function makeFakeChannel(sent: StepperMessage[] = []): IChannel<StepperMessage> 
  * make every test pass trivially without exercising the real stepping path. Every other
  * `registerPlugin` call here (AutoCompletePlugin, ModuleLoaderRunnerPlugin) is fire-and-forget from
  * the evaluator's own perspective, so `undefined` is fine for those.
- *
- * `stepLimit`, when given, is served back from `requestFile("/__cse_config__")` — mirroring the
- * host's real per-run config (`runConfig.ts`) — so tests can verify it reaches the stepper. */
-function makeMockConductor(stepLimit?: number) {
+ */
+function makeMockConductor() {
   const results: unknown[] = [];
   const errors: { name: string; message: string }[] = [];
   const sent: StepperMessage[] = [];
@@ -58,10 +56,9 @@ function makeMockConductor(stepLimit?: number) {
         : undefined,
     hostLoadPlugin: () => undefined,
     requestInput: () => Promise.resolve(""),
-    // fetchRunConfig (runConfig.ts) reads "/__cse_config__" for breakpoint lines/step limit before
-    // every run; undefined means "no config", same as a real host with none set.
-    requestFile: () =>
-      Promise.resolve(stepLimit === undefined ? undefined : JSON.stringify({ stepLimit })),
+    // fetchRunConfig (runConfig.ts) reads the run config before every run; undefined means
+    // "no config", same as a real host with none set.
+    requestFile: () => Promise.resolve(undefined),
   } as unknown as IRunnerPlugin;
   return { conductor, results, errors, sent };
 }
@@ -105,24 +102,7 @@ describe("PyStepperEvaluator1", () => {
     expect(errors).toHaveLength(1);
   });
 
-  test("the host-configured stepLimit (the frontend's Step Limit control) is applied, not the stepper's own cap", async () => {
-    const { conductor, sent } = makeMockConductor(3);
-    const evaluator = new PyStepperEvaluator1(conductor);
-
-    // §1 has no while loops (see preprocessPython), so use non-terminating recursion instead.
-    await evaluator.evaluateChunk("def f(x):\n  return f(x)\nf(1)\n");
-
-    const steps = stepsSent(sent);
-    const explanations = steps.flatMap(s =>
-      ((s.markers ?? []) as { explanation?: string }[]).map(m => m.explanation),
-    );
-    expect(explanations).toContain("Maximum number of steps exceeded");
-    // A stepLimit of 3 must produce far fewer steps than the cap would for the same
-    // non-terminating loop — confirms the host's value actually reached the stepper.
-    expect(steps.length).toBeLessThan(10);
-  });
-
-  test("with no host config, the stepper's own cap applies, and the trace ends cut off", async () => {
+  test("the stepper's own cap applies, and the trace ends cut off", async () => {
     const { conductor, sent } = makeMockConductor();
     const evaluator = new PyStepperEvaluator1(conductor);
 
@@ -135,15 +115,6 @@ describe("PyStepperEvaluator1", () => {
     const last = sent[sent.length - 1] as { type: string; end?: { status: string } };
     expect(last.type).toBe("batch");
     expect(last.end?.status).toBe("cut-off");
-  });
-
-  test("a host limit above the cap does not raise it", async () => {
-    const { conductor, sent } = makeMockConductor(10 * STEPPER_STEP_CAP);
-    const evaluator = new PyStepperEvaluator1(conductor);
-
-    await evaluator.evaluateChunk("def f(x):\n  return f(x)\nf(1)\n");
-
-    expect(stepsSent(sent).length).toBeLessThanOrEqual(STEPPER_STEP_CAP);
   });
 });
 

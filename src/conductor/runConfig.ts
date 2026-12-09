@@ -6,10 +6,6 @@ import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
  * no dedicated message type for either of these in `@sourceacademy/conductor`).
  */
 export interface RunConfig {
-  /** User-configured step limit (the frontend's "Step Limit" control), applied as the CSE
-   * machine tab's snapshot cap (see `PyCseEvaluator.ts`) and the Stepper tab's step budget (see
-   * `PyStepperEvaluator.ts`/`PyStepperRunnerPlugin.ts`). Default: 1000. */
-  stepLimit?: number;
   /**
    * Lines the host's gutter-click breakpoints (the ace editor's red dots) currently sit on, for
    * issue #383. Resolved to their closest enclosing statement by `markBreakpoints`
@@ -24,8 +20,7 @@ export interface RunConfig {
  * steps for a recursive program, whose expression grows with the recursion (measured for
  * `def f(n): return 0 if n == 0 else 1 + f(n - 1)` called with 100000: 1000 steps are 11 MB once
  * serialised, 2500 are 62 MB, 5000 are 239 MB and take four seconds). A student who wants to see less
- * presses Stop, and the steps so far are kept. The host's `stepLimit`, while it still sends one, is
- * a lower cap.
+ * presses Stop, and the steps so far are kept.
  */
 export const STEPPER_STEP_CAP = 3000;
 
@@ -35,8 +30,7 @@ export const STEPPER_STEP_CAP = 3000;
  * their size grows faster than their number for a recursive program or one that builds a long list
  * (measured for `def f(n): return 0 if n == 0 else 1 + f(n - 1)` called with 100000: 1000 steps are
  * 26 MB once serialised, 2500 are 156 MB, and 5000 do not fit in a worker). A run is also ended by
- * the memory guard of `estepper/getSteps.ts` before that, where the host reports the heap. The
- * host's `stepLimit`, while it still sends one, is a lower cap.
+ * the memory guard of `estepper/getSteps.ts` before that, where the host reports the heap.
  */
 export const E_STEPPER_STEP_CAP = 2000;
 
@@ -46,8 +40,7 @@ export const E_STEPPER_STEP_CAP = 2000;
  * data, so the size of a run grows faster than its number of steps (measured for
  * `def f(n): return 0 if n == 0 else 1 + f(n - 1)` called with 100000: 1000 snapshots are 11 MB once
  * serialised, 2500 are 68 MB, 5000 are 268 MB; a loop of constant size is under 4 MB at 5000). A
- * student who wants to see less presses Stop, and the snapshots so far are kept. The host's
- * `stepLimit`, while it still sends one, is a lower cap.
+ * student who wants to see less presses Stop, and the snapshots so far are kept.
  */
 export const CSE_STEP_CAP = 2500;
 
