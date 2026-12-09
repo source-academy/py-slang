@@ -103,7 +103,7 @@ async function typedToHostValue(
     case DataType.NUMBER:
       return { kind: "float", value: value.value };
     case DataType.INTEGER:
-      // TODO: WASM's HostModuleValue has no integer kind yet (only
+      // TODO(#581): WASM's HostModuleValue has no integer kind yet (only
       // "float"/"bool"/"string"/"none"/"pair"/"handle") - out of scope for
       // this pass (CSE/py2js/PVML only), kept lossy like the other three
       // engines were before their fix, just to stay exhaustive over DataType
@@ -136,12 +136,13 @@ async function typedToHostValue(
 }
 
 /** Builds the PreparedModuleBindings for a chunk's imports, in binding order.
- * Called by PyWasmEvaluator's loadImports before compilation. */
+ * Called by PyWasmEvaluator's loadImports before compilation. A REPL session passes its own
+ * `handles` so that a handle index means the same thing in every chunk. */
 export async function prepareModuleBindings(
   dh: ModuleDataHandler,
   entries: { name: string; value: TypedValue<DataType> }[],
+  handles: ModuleHandle[] = [],
 ): Promise<PreparedModuleBindings> {
-  const handles: ModuleHandle[] = [];
   const values: HostModuleValue[] = [];
   for (const entry of entries) {
     values.push(await typedToHostValue(dh, entry.value, entry.name, handles));

@@ -211,6 +211,73 @@ describe("PyWasmEvaluator module imports", () => {
       expect(outputs).toEqual(["42.0", "None"]);
     });
 
+    test("imported functions keep their identity across REPL chunks", async () => {
+      const { conductor, errors, outputs } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk("from testmod import double\n");
+      await evaluator.evaluateChunk("from testmod import only_number\n");
+      outputs.length = 0;
+      await evaluator.evaluateChunk("print(double(21))\nprint(only_number(5))\n");
+
+      expect(errors).toEqual([]);
+      expect(outputs).toEqual(["42.0", "5.0", "None"]);
+    });
+
+    test("a later chunk with no imports calls a module function through an earlier chunk's function", async () => {
+      const { conductor, errors, outputs } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk(
+        "from testmod import double\ndef f(x):\n    return double(x)\n",
+      );
+      outputs.length = 0;
+      await evaluator.evaluateChunk("print(f(21))\nprint(double(4))\n");
+
+      expect(errors).toEqual([]);
+      expect(outputs).toEqual(["42.0", "8.0", "None"]);
+    });
+
+    test("reports the defining chunk's source location for a retained module call", async () => {
+      const { conductor, errors } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk(
+        'from testmod import only_number\ndef f():\n    return only_number("not a number")\n',
+      );
+      await evaluator.evaluateChunk("x = 1\nf()\n");
+
+      expect(errors).toHaveLength(1);
+      expect(String(errors[0])).toContain("TypeError at line 3");
+      expect(String(errors[0])).toContain('only_number("not a number")');
+    });
+
+    test("a function compiled before the first import can call an imported function passed to it", async () => {
+      const { conductor, errors, outputs } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk("def invoke(f):\n    return f(21)\n");
+      outputs.length = 0;
+      await evaluator.evaluateChunk("from testmod import double\nprint(invoke(double))\n");
+
+      expect(errors).toEqual([]);
+      expect(outputs).toEqual(["42.0", "None"]);
+    });
+
+    test("an imported function bound in an earlier chunk prints and calls later", async () => {
+      const { conductor, errors, outputs } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk(
+        "from testmod import double, make_thing, read_thing\nt = make_thing()\n",
+      );
+      outputs.length = 0;
+      await evaluator.evaluateChunk("print(read_thing(t))\nprint(double)\n");
+
+      expect(errors).toEqual([]);
+      expect(outputs).toEqual(["7.0", "<built-in function double>", "None"]);
+    });
+
     test("reports the Python source location for a module argument error", async () => {
       const { conductor, errors } = makeMockConductor();
       const evaluator = new PyWasmEvaluator3(conductor);

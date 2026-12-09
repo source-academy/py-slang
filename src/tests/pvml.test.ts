@@ -568,7 +568,7 @@ describe("PVML E2E", () => {
     literals: [
       ["str(1j)", "1j", null],
       ["str(3+4j)", "(3+4j)", null],
-      ["str(-4j)", "-4j", null],
+      ["str(-4j)", "(-0-4j)", null], // unary minus on 4j: CPython shows the negative zero
     ],
     arithmetic: [
       ["str((1+2j) + (3+4j))", "(4+6j)", null],

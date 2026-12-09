@@ -12,7 +12,7 @@ import math from "../stdlib/math";
 import misc from "../stdlib/misc";
 import { EvaluatorError } from "./errors";
 
-// TODO: `@sourceacademy/runner-remote-execution` (source-academy/plugins, package
+// TODO(#683): `@sourceacademy/runner-remote-execution` (source-academy/plugins, package
 // src/runner/remoteExecution — see PR #54) is not yet published, so it can't be a real dependency
 // of this package yet. This is a minimal structural stand-in for its one public method
 // (`RemoteExecutionPlugin.sendConnectionStatus`, confirmed against plugins#54's branch
@@ -30,7 +30,7 @@ interface RemoteExecutionPlugin {
 function makeRemoteExecutionPluginStub(): RemoteExecutionPlugin {
   return {
     sendConnectionStatus(_status: ConnectionStatus): void {
-      // No-op until the real plugin registration replaces this stub — see TODO above.
+      // No-op until the real plugin registration replaces this stub.
     },
   };
 }
@@ -44,7 +44,7 @@ function makeRemoteExecutionPluginStub(): RemoteExecutionPlugin {
  * bytecode for transmission rather than running it locally at all — see EV3Engine's own doc
  * comment).
  *
- * TODO: confirm the actual mechanism this should come from (env var name, config file, etc.)
+ * TODO(#683): confirm the actual mechanism this should come from (env var name, config file, etc.)
  * rather than this placeholder default.
  */
 const PYNTER_RUNNER_PATH = process.env.PYNTER_PATH ?? "./build/runner/runner";

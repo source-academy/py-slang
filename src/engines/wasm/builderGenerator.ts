@@ -78,7 +78,12 @@ import {
   TO_SPACE_END_PTR,
   TO_SPACE_START_PTR,
 } from "./runtime";
-import { WasmExports } from "./types";
+import {
+  SESSION_GLOBAL_SLOTS,
+  SESSION_STRING_REGION_SIZE,
+  type WasmExports,
+  type WasmSessionBuildState,
+} from "./types";
 
 const FOR_END_PREFIX = "_for_end_";
 const FOR_STEP_PREFIX = "_for_step_";
@@ -133,9 +138,29 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
    * exposed so the modules.call host import can read string arguments (see
    * getDataEnd/moduleInterop.ts's readWasmValue). */
   private dataEnd = 0;
+  private readonly session?: WasmSessionBuildState;
+  private readonly initialStringCount: number;
 
   getDataEnd(): number {
     return this.dataEnd;
+  }
+
+  private tagBase(): number {
+    return this.session?.tagBase ?? 0;
+  }
+
+  private nextTag(): number {
+    return this.tagBase() + this.userFunctions.length;
+  }
+
+  /** The state the next chunk of a session starts from. */
+  getSessionState(): WasmSessionBuildState {
+    return {
+      first: false,
+      tagBase: this.nextTag(),
+      globalNames: this.environment[0].map(b => b.name),
+      strings: [...this.strings],
+    };
   }
 
   private getLexAddress(name: string): [number, number] {
@@ -240,15 +265,22 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     pageCount: number,
     chapter: number,
     moduleBindings: string[] = [],
+    session?: WasmSessionBuildState,
   ) {
-    this.strings = initialStrings;
+    this.session = session;
+    this.strings = session ? [...session.strings] : initialStrings;
+    this.initialStringCount = session && !session.first ? this.strings.length : 0;
+    if (session && !session.first) {
+      this.environment[0] = session.globalNames.map(name => ({ name, tag: "local" as const }));
+    }
     this.pageCount = pageCount;
     this.chapter = chapter;
     this.moduleBindingIndices = new Map(moduleBindings.map((name, i) => [name, i]));
 
-    this.builtIns = builtInFunctions.map(({ name, arity, body, isVoid, hasVarArgs }, i) => {
+    this.builtIns = builtInFunctions.map(({ name, arity, body, isVoid, hasVarArgs }) => {
+      const slot = this.environment[0].length;
       this.environment[0].push({ name, tag: "local" });
-      const tag = this.userFunctions.length;
+      const tag = this.nextTag();
       const newBody = [
         ...body,
         wasm.return(...(isVoid ? RETURN_VOID_SUFFIX : RETURN_NONVOID_SUFFIX)),
@@ -259,7 +291,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
         .call(SET_LEX_ADDR_FX)
         .args(
           i32.const(0),
-          i32.const(i),
+          i32.const(slot),
           wasm
             .call(MAKE_CLOSURE_FX)
             .args(
@@ -281,7 +313,20 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
   }
 
   visitFileInputStmt(stmt: StmtNS.FileInput): WasmInstruction {
-    this.environment[0].push(...this.collectDeclarations(stmt.statements));
+    const declarations = this.collectDeclarations(stmt.statements);
+    if (this.session) {
+      const known = new Set(this.environment[0].map(b => b.name));
+      for (const binding of declarations) {
+        if (known.has(binding.name)) continue;
+        known.add(binding.name);
+        this.environment[0].push(binding);
+      }
+      if (this.environment[0].length > SESSION_GLOBAL_SLOTS) {
+        throw new Error(`Too many global names (the limit is ${SESSION_GLOBAL_SLOTS})`);
+      }
+    } else {
+      this.environment[0].push(...declarations);
+    }
 
     // In interactive mode, handle the last expression specially,
     // since we want to return its value instead of None
@@ -298,15 +343,24 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     const strings: WasmData[] = [];
     let heapPointer = 0;
 
-    for (const str of this.strings) {
-      strings.push(wasm.data(i32.const(heapPointer), BuilderGenerator.toWasmDataString(str)));
+    this.strings.forEach((str, i) => {
+      if (i >= this.initialStringCount) {
+        strings.push(wasm.data(i32.const(heapPointer), BuilderGenerator.toWasmDataString(str)));
+      }
       heapPointer += BuilderGenerator.utf8ByteLength(str);
+    });
+    if (this.session) {
+      if (heapPointer > SESSION_STRING_REGION_SIZE) {
+        throw new Error("Too many string literals in this session");
+      }
+      heapPointer = SESSION_STRING_REGION_SIZE;
     }
     this.dataEnd = heapPointer;
 
     // exported functions for parse
     const exports: { [key in keyof WasmExports]: WasmExport } = {
       main: wasm.export("main").func("$main"),
+      apply: wasm.export("apply").func(APPLY_FX_NAME),
       collect: wasm.export("collect").func(COLLECT_FX.name),
       log: wasm.export("log").func(LOG_FX.name),
       makeInt: wasm.export("makeInt").func(MAKE_INT_FX.name),
@@ -390,16 +444,24 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       .datas(...strings)
       .funcs(
         ...nativeFunctions,
-        applyFuncFactory(this.userFunctions),
+        applyFuncFactory(this.userFunctions, this.session && { tagBase: this.session.tagBase }),
 
         wasm
           .func("$main")
           .results(i32, i64)
           .body(
-            global.set(
-              CURR_ENV,
-              wasm.call(ALLOC_ENV_FX).args(i32.const(this.environment[0].length)),
-            ),
+            ...(this.session && !this.session.first
+              ? []
+              : [
+                  global.set(
+                    CURR_ENV,
+                    wasm
+                      .call(ALLOC_ENV_FX)
+                      .args(
+                        i32.const(this.session ? SESSION_GLOBAL_SLOTS : this.environment[0].length),
+                      ),
+                  ),
+                ]),
 
             // declare built-in constants/functions in the global environment before user code
             ...this.builtIns,
@@ -577,7 +639,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
   visitFunctionDefStmt(stmt: StmtNS.FunctionDef): WasmInstruction {
     const [depth, index] = this.getLexAddress(stmt.name.lexeme);
     const arity = stmt.parameters.filter(p => !p.isStarred).length;
-    const tag = this.userFunctions.length;
+    const tag = this.nextTag();
     let hasStarred = false;
     this.userFunctions.push([]); // placeholder
 
@@ -603,7 +665,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     const body = stmt.body.map(s => this.visit(s));
     this.environment.pop();
 
-    this.userFunctions[tag] = body;
+    this.userFunctions[tag - this.tagBase()] = body;
 
     return wasm
       .call(SET_LEX_ADDR_FX)
@@ -624,7 +686,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   visitLambdaExpr(expr: ExprNS.Lambda): WasmNumeric {
     const arity = expr.parameters.filter(p => !p.isStarred).length;
-    const tag = this.userFunctions.length;
+    const tag = this.nextTag();
     let hasStarred = false;
     this.userFunctions.push([]); // placeholder
 
@@ -652,7 +714,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     const body = this.visit(expr.body);
     this.environment.pop();
 
-    this.userFunctions[tag] = [wasm.return(body, ...RETURN_NONVOID_SUFFIX)];
+    this.userFunctions[tag - this.tagBase()] = [wasm.return(body, ...RETURN_NONVOID_SUFFIX)];
 
     return wasm
       .call(MAKE_CLOSURE_FX)

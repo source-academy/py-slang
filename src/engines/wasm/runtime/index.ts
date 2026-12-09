@@ -53,6 +53,7 @@ import {
   IS_NONE_FX,
   IS_STRING_FX,
   LOG_FX,
+  PRINT_FX,
   TO_REPR_FX,
   TO_STR_FX,
   BUILTIN_BRIDGE_FX,
@@ -106,6 +107,7 @@ export const nativeFunctions = [
 
   // stdlib
   LOG_FX,
+  PRINT_FX,
   TO_STR_FX,
   TO_REPR_FX,
   BUILTIN_BRIDGE_FX,

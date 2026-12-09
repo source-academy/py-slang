@@ -27,7 +27,7 @@ const IMPORT_LINE_RE = /^\s*from\s+\S+\s+import\s+.+$/;
  * line-based scan rather than a real parse, but it's checking for exactly
  * that same leading-only shape, not a looser heuristic.
  */
-function splitLeadingImports(code: string): { imports: string; rest: string } {
+export function splitLeadingImports(code: string): { imports: string; rest: string } {
   const lines = code.split("\n");
   let i = 0;
   while (i < lines.length && (lines[i].trim() === "" || IMPORT_LINE_RE.test(lines[i]))) {

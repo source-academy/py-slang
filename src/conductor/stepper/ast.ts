@@ -13,6 +13,7 @@
  */
 
 import { toPythonFloat } from "../../stdlib/utils";
+import { PyComplexNumber } from "../../types/value-types";
 
 /** A single estree-shaped stepper node. Plain JSON: a `type` discriminator plus child fields. */
 export interface StepNode {
@@ -164,27 +165,10 @@ export function isComplexValue(v: unknown): v is ComplexValue {
   return v !== null && typeof v === "object" && "real" in v && "imag" in v;
 }
 
-/** Python's `repr` for a single real/imaginary component: as {@link numberRepr}, but switching to
- * scientific notation past the thresholds CPython itself uses (1e-4 / 1e16) rather than JS's — see
- * `PyComplexNumber.toPythonComplexFloat` in `src/types/value-types.ts`, which this mirrors so the
- * stepper's complex display matches the real, non-stepper evaluator's. */
-function complexComponentRepr(n: number): string {
-  if (Number.isNaN(n)) return "nan";
-  if (n === Infinity) return "inf";
-  if (n === -Infinity) return "-inf";
-  if (Math.abs(n) >= 1e16 || (n !== 0 && Math.abs(n) < 1e-4)) {
-    return n.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
-  }
-  return String(n);
-}
-
-/** Python's `repr` of a complex value: `1j` when the real part is zero (no redundant `(...)`/`.0`),
- * otherwise `(3-2j)`/`(1.5+0j)` — always parenthesised, with an explicit `+` before a non-negative
- * imaginary part. Mirrors `PyComplexNumber.toString`. */
+/** Python's `repr` of a complex value, as `PyComplexNumber.toString` shows it (`1j`, `(3-2j)`,
+ * `(-1-0j)`), so the stepper's display matches the real, non-stepper evaluator's. */
 export function complexRepr(c: ComplexValue): string {
-  if (c.real === 0) return `${complexComponentRepr(c.imag)}j`;
-  const sign = c.imag >= 0 ? "+" : "";
-  return `(${complexComponentRepr(c.real)}${sign}${complexComponentRepr(c.imag)}j)`;
+  return new PyComplexNumber(c.real, c.imag).toString();
 }
 
 /** Builds a complex `Literal`, formatting its `raw` with {@link complexRepr}. */

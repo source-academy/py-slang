@@ -4,6 +4,7 @@ import type { PreparedModuleBindings } from "./moduleInterop";
 
 export type WasmExports = {
   main: () => [number, bigint];
+  apply: (argLen: number, callStart: number, callEnd: number) => [number, bigint];
   collect: () => void;
   log: (tag: number, value: bigint) => void;
   makeInt: (value: bigint) => [number, bigint];
@@ -30,6 +31,23 @@ export type WasmExports = {
   applyClosureFinish: (argCount: number) => [number, bigint];
 };
 
+/** Memory layout of a REPL session (see session.ts): fixed regions so that earlier chunks'
+ * pointers stay valid when later chunks are compiled as separate modules. */
+export const SESSION_PAGE_COUNT = 16;
+export const SESSION_STRING_REGION_SIZE = 32 * 1024;
+export const SESSION_GLOBAL_SLOTS = 1024;
+
+/** What a chunk compiled as part of a session inherits from the chunks before it. */
+export type WasmSessionBuildState = {
+  first: boolean;
+  /** Function tags below this belong to earlier chunks. */
+  tagBase: number;
+  /** Frame-0 bindings so far, in slot order. */
+  globalNames: string[];
+  /** Every string literal so far, in data-region order. */
+  strings: string[];
+};
+
 export type IrPass = (ir: WasmInstruction) => WasmInstruction;
 
 export type CompileOptions = {
@@ -44,6 +62,7 @@ export type CompileOptions = {
    * Absent for import-free chunks (and for callers with no module loader,
    * where a FromImport statement then fails compilation). */
   moduleBindings?: PreparedModuleBindings;
+  session?: WasmSessionBuildState;
 };
 
 export const PARSE_TREE_STRINGS = [

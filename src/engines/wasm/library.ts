@@ -19,7 +19,7 @@ import {
   IS_PAIR_FX,
   IS_STRING_FX,
   LEN_FX,
-  LOG_FX,
+  PRINT_FX,
   MAKE_INT_FX,
   MAKE_LINKED_LIST_FX,
   MAKE_NONE_FX,
@@ -71,10 +71,10 @@ const funcHelper = <Arity extends number, HasVarArgs extends boolean = false>(
 
 const miscLib: LibFuncType[] = [
   funcHelper("len", 1).body(x => wasm.call(LEN_FX).args(x)),
-  funcHelper("print", 1, true).body(x => wasm.call(LOG_FX).args(x)),
+  funcHelper("print", 1, true).body(x => wasm.call(PRINT_FX).args(x)),
   funcHelper("str", 1).body(x => wasm.call(TO_STR_FX).args(x)),
   funcHelper("repr", 1).body(x => wasm.call(TO_REPR_FX).args(x)),
-  funcHelper("error", 1, true).body(x => [wasm.call(LOG_FX).args(x), wasm.unreachable()]),
+  funcHelper("error", 1, true).body(x => [wasm.call(PRINT_FX).args(x), wasm.unreachable()]),
   // Raised by the min/max prelude (wasmPrelude.ts) on a boolean argument.
   funcHelper("_max_bool_error", 0, true).body(() => [
     wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.MAX_BOOL))),
@@ -153,9 +153,22 @@ const mceLib: LibFuncType[] = [
  * breaks down once a program has about 140 functions (builtins + prelude +
  * user code), and the ~55 numeric builtins would use most of that headroom
  * for programs that never call them.
+ *
+ * A REPL session's later chunks (`known` = the names it already has) get only the bridged
+ * builtins they mention that aren't bound yet, since the rest of the library is in the first
+ * chunk's global frame already.
  */
-export function makeLibraryFunctions(groups: Group[], script: string): LibFuncType[] {
+export function makeLibraryFunctions(
+  groups: Group[],
+  script: string,
+  known?: ReadonlySet<string>,
+): LibFuncType[] {
   const mentioned = new Set(script.match(/[A-Za-z_][A-Za-z_0-9]*/g));
+  if (known) {
+    return groups.some(group => group.name === GroupName.MISC)
+      ? bridgedLib.filter(f => mentioned.has(f.name) && !known.has(f.name))
+      : [];
+  }
   return [
     ...(groups.some(group => group.name === GroupName.MISC)
       ? [...miscLib, ...bridgedLib.filter(f => mentioned.has(f.name))]

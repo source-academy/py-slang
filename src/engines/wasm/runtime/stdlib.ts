@@ -323,6 +323,13 @@ const popGcableArgPreamble = () =>
     .if(wasm.call(IS_TAG_GCABLE).args(local.get("$tag")))
     .then(wasm.call(POP_SHADOW_STACK_FX), wasm.raw`(local.set $value) (local.set $tag)`);
 
+/** print()/error(): like LOG_FX, but first pops the argument GET_LEX_ADDR_FX pushed if it is
+ * GC'able, which LOG_FX itself must not do (the `log` export renders values it never pushed). */
+export const PRINT_FX = wasm
+  .func("$_print")
+  .params({ $tag: i32, $value: i64 })
+  .body(popGcableArgPreamble(), wasm.call(LOG_FX).args(local.get("$tag"), local.get("$value")));
+
 export const TO_STR_FX = wasm
   .func("$_to_str")
   .params({ $tag: i32, $value: i64 })
