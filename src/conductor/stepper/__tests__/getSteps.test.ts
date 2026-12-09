@@ -1841,9 +1841,9 @@ describe("Python stepper — complex numbers", () => {
   test("a bare complex literal displays like Python's repr (no parens when the real part is zero)", async () => {
     expect(await result("1j")).toBe("1j");
     expect(await result("3j")).toBe("3j");
-    expect(await result("-3j")).toBe("-3j");
+    expect(await result("-3j")).toBe("(-0-3j)");
     expect(await result("0j")).toBe("0j");
-    expect(await result("-4.5j")).toBe("-4.5j");
+    expect(await result("-4.5j")).toBe("(-0-4.5j)");
     expect((await explanations("3j")).pop()).toBe("Evaluation complete");
   });
 
@@ -1920,7 +1920,7 @@ describe("Python stepper — complex numbers", () => {
     expect(await result("str(1+2j)")).toBe("'(1+2j)'");
     expect(await result("repr(1+2j)")).toBe("'(1+2j)'");
     expect(await result("str(2j)")).toBe("'2j'");
-    expect(await result("str(-2j)")).toBe("'-2j'");
+    expect(await result("str(-2j)")).toBe("'(-0-2j)'");
   });
 
   test("complex() constructs from a number, bool, string, or (real, imag) pair", async () => {
