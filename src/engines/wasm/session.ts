@@ -83,7 +83,6 @@ export class WasmSession {
    * index must resolve the same way whichever chunk's code uses it. Pass it to
    * prepareModuleBindings. */
   readonly handles: ModuleHandle[] = [];
-  private usesModules = false;
 
   constructor(
     private readonly chapter: number,
@@ -153,9 +152,9 @@ export class WasmSession {
   ): Promise<WasmRunResult | WasmInteractiveRunResult> {
     const groups = [...this.groups, misc, math];
     const { script, prelude } = this.buildScript(code);
-    if (prepared) this.usesModules = true;
-    // A chunk with no imports of its own can still call (and display) an imported function that an
-    // earlier chunk bound, so it needs the same call machinery over the shared handle table.
+    // Any chunk can end up running an imported function (one bound by an earlier chunk, or passed
+    // to a function an earlier chunk defined), so every chunk gets the call machinery over the
+    // shared handle table, and main is always entered through JSPI where it exists.
     const moduleContext: PreparedModuleBindings = prepared ?? {
       names: [],
       values: [],
@@ -165,7 +164,7 @@ export class WasmSession {
     };
     moduleContext.sourceOffset = prelude.length + 1;
     const jspi = getJspi();
-    const callsModules = this.usesModules && jspi;
+    const callsModules = jspi;
 
     let wasmExports: WasmExports;
     let nextBuild: WasmSessionBuildState;

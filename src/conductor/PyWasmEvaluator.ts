@@ -58,14 +58,6 @@ class PyWasmEvaluator extends BasicEvaluator {
     this.session = this.newSession();
   }
 
-  /** Finds every `from X import a, b as c` statement in `ast` and resolves
-   * its bindings into a PreparedModuleBindings, or undefined if the chunk
-   * has no imports at all (compileToWasmAndRun then gets no
-   * `moduleBindings`, and the compiled program's own uses of an import —
-   * if any — fail loudly instead of silently). Mirrors
-   * PyPvmlEvaluatorBase's loadImports, but returns the prepared bindings
-   * rather than mutating a persistent environment, since there is none
-   * here to mutate. */
   private newSession(): WasmSession {
     return new WasmSession(this.chapter, this.groups, {
       dh: this.dataHandler,
@@ -73,6 +65,14 @@ class PyWasmEvaluator extends BasicEvaluator {
     });
   }
 
+  /** Finds every `from X import a, b as c` statement in `ast` and resolves
+   * its bindings into a PreparedModuleBindings, or undefined if the chunk
+   * has no imports at all (compileToWasmAndRun then gets no
+   * `moduleBindings`, and the compiled program's own uses of an import —
+   * if any — fail loudly instead of silently). Mirrors
+   * PyPvmlEvaluatorBase's loadImports, but returns the prepared bindings
+   * (their handles live in the session's table, see WasmSession.handles)
+   * rather than seeding a global environment. */
   private async loadImports(ast: StmtNS.FileInput): Promise<PreparedModuleBindings | undefined> {
     const importsByModule = new Map<string, { name: string; alias: string | undefined }[]>();
     for (const stmt of ast.statements) {

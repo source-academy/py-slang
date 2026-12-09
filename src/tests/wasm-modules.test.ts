@@ -238,6 +238,18 @@ describe("PyWasmEvaluator module imports", () => {
       expect(outputs).toEqual(["42.0", "8.0", "None"]);
     });
 
+    test("a function compiled before the first import can call an imported function passed to it", async () => {
+      const { conductor, errors, outputs } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk("def invoke(f):\n    return f(21)\n");
+      outputs.length = 0;
+      await evaluator.evaluateChunk("from testmod import double\nprint(invoke(double))\n");
+
+      expect(errors).toEqual([]);
+      expect(outputs).toEqual(["42.0", "None"]);
+    });
+
     test("an imported function bound in an earlier chunk prints and calls later", async () => {
       const { conductor, errors, outputs } = makeMockConductor();
       const evaluator = new PyWasmEvaluator3(conductor);
