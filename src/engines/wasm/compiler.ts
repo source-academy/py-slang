@@ -13,22 +13,19 @@ import {
   type IrPass,
   type WasmSessionBuildState,
 } from "./types";
-import { SHARED_STATE_GLOBALS } from "./runtime";
+import { APPLY_TABLE_SIZE, SHARED_STATE_GLOBALS } from "./runtime";
 
 const APPLY_SIGNATURE = "(param i32 i32 i32) (result i32 i64)";
 
 // Turns the module's own mutable runtime-state globals into imports from the session's shared
-// `WebAssembly.Global`s, and adds the table and the previous-chunk import that `$_apply` forwards
-// through (see applyFuncFactory). The WAT builder has no global imports, hence the text surgery;
+// `WebAssembly.Global`s, and adds the table that `$_apply` forwards through (see
+// applyFuncFactory). The WAT builder has no global imports, hence the text surgery;
 // imports only have to precede the definitions of their own kind.
-function shareSessionState(wat: string, hasPrevious: boolean): string {
+function shareSessionState(wat: string): string {
   const imports: string[] = [
     `(type $_apply_type (func ${APPLY_SIGNATURE}))`,
-    `(import "state" "apply_table" (table $_apply_table 1 funcref))`,
+    `(import "state" "apply_table" (table $_apply_table ${APPLY_TABLE_SIZE} funcref))`,
   ];
-  if (hasPrevious) {
-    imports.push(`(import "prev" "apply" (func $_prev_apply ${APPLY_SIGNATURE}))`);
-  }
   for (const name of SHARED_STATE_GLOBALS) {
     const definition = new RegExp(
       `\\(global ${name.replaceAll("$", "\\$")} \\(mut i32\\) [^\n]*\\)\\n?`,
@@ -94,7 +91,7 @@ export async function compileScriptToWasmBinary(
 
   const watGenerator = new WatGenerator();
   let wat = watGenerator.visit(watIR);
-  if (options.session) wat = shareSessionState(wat, !options.session.first);
+  if (options.session) wat = shareSessionState(wat);
 
   const w = await wabt();
   const wasm = w.parseWat("a", wat).toBinary({}).buffer as BufferSource;

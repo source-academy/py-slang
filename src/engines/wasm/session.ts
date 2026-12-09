@@ -23,6 +23,7 @@ import {
   SHADOW_STACK_SLOT_SIZE,
   SHADOW_STACK_TAG,
   SHARED_STATE_GLOBALS,
+  APPLY_TABLE_SIZE,
   HEAP_PTR,
   FROM_SPACE_START_PTR,
   FROM_SPACE_END_PTR,
@@ -59,7 +60,10 @@ const PAGE_SIZE = 64 * 1024;
 export class WasmSession {
   private readonly memory = new WebAssembly.Memory({ initial: SESSION_PAGE_COUNT });
   private readonly stateGlobals = new Map<string, WebAssembly.Global>();
-  private readonly applyTable = new WebAssembly.Table({ element: "anyfunc", initial: 1 });
+  private readonly applyTable = new WebAssembly.Table({
+    element: "anyfunc",
+    initial: APPLY_TABLE_SIZE,
+  });
   private readonly runtimeState: HostRuntimeState = {
     output: [],
     rawOutputs: [],
@@ -72,7 +76,6 @@ export class WasmSession {
     globalNames: [],
     strings: [...PARSE_TREE_STRINGS],
   };
-  private previousApply?: WasmExports["apply"];
 
   constructor(
     private readonly chapter: number,
@@ -190,7 +193,6 @@ export class WasmSession {
         js: { memory: this.memory },
         modules: moduleImports as WebAssembly.ModuleImports,
         state: { ...state, apply_table: this.applyTable },
-        prev: { apply: this.previousApply },
       } as WebAssembly.Imports);
       wasmExports = instantiated.instance.exports as WasmExports;
     } catch (error) {
@@ -198,9 +200,11 @@ export class WasmSession {
       throw error;
     }
 
+    const firstNewTag = this.build.tagBase;
     this.build = nextBuild;
-    this.previousApply = wasmExports.apply;
-    this.applyTable.set(0, wasmExports.apply as unknown as () => void);
+    for (let tag = firstNewTag; tag < nextBuild.tagBase; tag++) {
+      this.applyTable.set(tag, wasmExports.apply as unknown as () => void);
+    }
     this.runtimeState.wasmExports = wasmExports;
     this.runtimeState.output = [];
     this.runtimeState.rawOutputs = [];

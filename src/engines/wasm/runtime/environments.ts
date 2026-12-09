@@ -167,20 +167,19 @@ export const RETURN_VOID_SUFFIX = [
   global.set(CURR_ENV, local.get(RETURN_ENV_NAME)),
 ];
 
-export const PREV_APPLY_NAME = "$_prev_apply";
 export const APPLY_TABLE_NAME = "$_apply_table";
 export const APPLY_TYPE_NAME = "$_apply_type";
+/** One slot per possible function tag (15 bits). */
+export const APPLY_TABLE_SIZE = 1 << 15;
 
 /**
- * `tagBase`/`session` are for REPL sessions, where each chunk is its own module: this module's
- * bodies own tags [tagBase, tagBase + bodies.length). A callee outside that range is forwarded
- * to the previous chunk's apply (tags below) or the session's latest apply through the shared
- * table (tags above), before anything is consumed from the shadow stack.
+ * `session` is for REPL sessions, where each chunk is its own module: this module's bodies own
+ * tags [tagBase, tagBase + bodies.length). A callee outside that range is forwarded, before
+ * anything is consumed from the shadow stack, to the owning chunk's apply through the session's
+ * table, which has one slot per tag: so a call is at most one forward away from its body, however
+ * many chunks the session has.
  */
-export const applyFuncFactory = (
-  bodies: WasmInstruction[][],
-  session?: { tagBase: number; hasPrevious: boolean },
-) => {
+export const applyFuncFactory = (bodies: WasmInstruction[][], session?: { tagBase: number }) => {
   const tagBase = session?.tagBase ?? 0;
   const calleeSlot = i32.add(global.get(SHADOW_STACK_PTR), i32.const(SHADOW_STACK_SLOT_SIZE));
   const forwardedArgs = [local.get("$arg_len"), local.get("$call_start"), local.get("$call_end")];
@@ -196,18 +195,16 @@ export const applyFuncFactory = (
                 i32.const(32767),
               ),
             ),
-            ...(session.hasPrevious
-              ? [
-                  wasm
-                    .if(i32.lt_u(local.get("$i"), i32.const(tagBase)))
-                    .then(wasm.return(wasm.call(PREV_APPLY_NAME).args(...forwardedArgs))),
-                ]
-              : []),
             wasm
-              .if(i32.ge_u(local.get("$i"), i32.const(tagBase + bodies.length)))
+              .if(
+                i32.or(
+                  i32.lt_u(local.get("$i"), i32.const(tagBase)),
+                  i32.ge_u(local.get("$i"), i32.const(tagBase + bodies.length)),
+                ),
+              )
               .then(
                 wasm.return(
-                  wasm.raw`(call_indirect ${APPLY_TABLE_NAME} (type ${APPLY_TYPE_NAME}) ${forwardedArgs} (i32.const 0))`,
+                  wasm.raw`(call_indirect ${APPLY_TABLE_NAME} (type ${APPLY_TYPE_NAME}) ${forwardedArgs} ${local.get("$i")})`,
                 ),
               ),
           ),

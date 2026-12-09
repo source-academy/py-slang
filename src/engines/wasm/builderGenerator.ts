@@ -444,10 +444,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       .datas(...strings)
       .funcs(
         ...nativeFunctions,
-        applyFuncFactory(
-          this.userFunctions,
-          this.session && { tagBase: this.session.tagBase, hasPrevious: !this.session.first },
-        ),
+        applyFuncFactory(this.userFunctions, this.session && { tagBase: this.session.tagBase }),
 
         wasm
           .func("$main")

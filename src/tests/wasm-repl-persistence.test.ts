@@ -156,4 +156,14 @@ describe("WASM REPL persistence", () => {
     expect(await run("x")).toEqual(["10"]);
     expect(await run("boom(2)")).toEqual(["0.5"]);
   });
+
+  test("calling an early function after many later chunks", async () => {
+    const { run, errors } = makeSession();
+    await run("def early(n):\n    return n + 1\n");
+    for (let i = 0; i < 80; i++) await run(`v${i} = ${i}`);
+    for (let i = 0; i < 40; i++) await run(`def g${i}():\n    return early(${i})\n`);
+    expect(await run("early(1)")).toEqual(["2"]);
+    expect(await run("g39()")).toEqual(["40"]);
+    expect(errors).toEqual([]);
+  }, 30000);
 });
