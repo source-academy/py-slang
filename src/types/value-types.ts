@@ -217,18 +217,17 @@ export class PyComplexNumber {
     return new PyComplexNumber(c, d);
   }
 
+  // Follows CPython's complex_repr: the sign of a zero is shown ("-0", "(-1-0j)"), and a real part
+  // that is a positive zero is left out.
   public toString(): string {
-    if (this.real === 0) {
-      return `${this.imag}j`;
+    if (this.real === 0 && !Object.is(this.real, -0)) {
+      return `${this.toPythonComplexFloat(this.imag)}j`;
     }
-    // if (this.imag === 0) {
-    //     return `${this.real}`;
-    // }
 
-    const sign = this.imag >= 0 ? "+" : "";
-
-    // return `(${this.real}${sign}${this.imag}j)`;
-    return `(${this.toPythonComplexFloat(this.real)}${sign}${this.toPythonComplexFloat(this.imag)}j)`;
+    const imagIsNegative = this.imag < 0 || Object.is(this.imag, -0);
+    const sign = imagIsNegative ? "-" : "+";
+    const imagMagnitude = this.toPythonComplexFloat(Math.abs(this.imag));
+    return `(${this.toPythonComplexFloat(this.real)}${sign}${imagMagnitude}j)`;
   }
 
   /*
@@ -243,6 +242,12 @@ export class PyComplexNumber {
    * output of py-slang more closely matches that of native Python.
    */
   private toPythonComplexFloat(num: number) {
+    if (Number.isNaN(num)) {
+      return "nan";
+    }
+    if (Object.is(num, -0)) {
+      return "-0";
+    }
     if (num === Infinity) {
       return "inf";
     }
