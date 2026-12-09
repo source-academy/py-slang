@@ -238,6 +238,20 @@ describe("PyWasmEvaluator module imports", () => {
       expect(outputs).toEqual(["42.0", "8.0", "None"]);
     });
 
+    test("reports the defining chunk's source location for a retained module call", async () => {
+      const { conductor, errors } = makeMockConductor();
+      const evaluator = new PyWasmEvaluator3(conductor);
+
+      await evaluator.evaluateChunk(
+        'from testmod import only_number\ndef f():\n    return only_number("not a number")\n',
+      );
+      await evaluator.evaluateChunk("x = 1\nf()\n");
+
+      expect(errors).toHaveLength(1);
+      expect(String(errors[0])).toContain("TypeError at line 3");
+      expect(String(errors[0])).toContain('only_number("not a number")');
+    });
+
     test("a function compiled before the first import can call an imported function passed to it", async () => {
       const { conductor, errors, outputs } = makeMockConductor();
       const evaluator = new PyWasmEvaluator3(conductor);

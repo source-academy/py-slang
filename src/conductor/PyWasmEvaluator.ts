@@ -62,6 +62,7 @@ class PyWasmEvaluator extends BasicEvaluator {
     return new WasmSession(this.chapter, this.groups, {
       dh: this.dataHandler,
       onCallLocation: (start, end) => this.dataHandler.setCurrentCallLocation(start, end),
+      setSource: source => this.dataHandler.setCurrentSource(source),
     });
   }
 
@@ -137,10 +138,6 @@ class PyWasmEvaluator extends BasicEvaluator {
       this.dataHandler.setCurrentSource(source);
       const ast = parse(source);
       const moduleBindings = await this.loadImports(ast);
-      if (moduleBindings) {
-        moduleBindings.onCallLocation = (start, end) =>
-          this.dataHandler.setCurrentCallLocation(start, end);
-      }
       const { errors, prints, renderedResult } = await this.session.runChunk(
         chunk,
         true,
@@ -170,10 +167,6 @@ class PyWasmEvaluator extends BasicEvaluator {
       const ast = parse(source);
       this.session = this.newSession();
       const moduleBindings = await this.loadImports(ast);
-      if (moduleBindings) {
-        moduleBindings.onCallLocation = (start, end) =>
-          this.dataHandler.setCurrentCallLocation(start, end);
-      }
       const { errors, prints } = await this.session.runChunk(fileContent, false, moduleBindings);
 
       // Flush what was printed before a runtime error, then report the error.

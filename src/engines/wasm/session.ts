@@ -90,6 +90,7 @@ export class WasmSession {
     private readonly host: {
       dh: GenericDataHandler;
       onCallLocation: (start: number, end: number) => void;
+      setSource: (source: string) => void;
     },
   ) {
     // Same layout as BuilderGenerator's non-session module globals.
@@ -163,6 +164,13 @@ export class WasmSession {
       onCallLocation: this.host.onCallLocation,
     };
     moduleContext.sourceOffset = prelude.length + 1;
+    // Diagnostics are located against the source of the chunk whose code makes the call, which for
+    // a function retained from an earlier chunk is not the one being run now.
+    const source = code.endsWith("\n") ? code : code + "\n";
+    moduleContext.onCallLocation = (start, end) => {
+      this.host.setSource(source);
+      this.host.onCallLocation(start, end);
+    };
     const jspi = getJspi();
     const callsModules = jspi;
 
