@@ -16,7 +16,9 @@ const diagnostic = (message: string): LspDiagnostic => ({
 type Message = { id?: number; method?: string; params?: any };
 
 /** A server that does what the script says when a file is opened, and answers the other requests. */
-function scriptedServer(onOpen: (emit: (m: object) => void, uri: string, version: number) => void) {
+function scriptedServer(
+  onOpen: (emit: (m: unknown) => void, uri: string, version: number) => void,
+) {
   const server: WorkerLike & { requests: string[] } = {
     onmessage: null,
     onerror: null,
@@ -24,7 +26,7 @@ function scriptedServer(onOpen: (emit: (m: object) => void, uri: string, version
     terminate: () => undefined,
     postMessage(raw) {
       const message = raw as Message;
-      const emit = (m: object) => server.onmessage?.({ data: { jsonrpc: "2.0", ...m } });
+      const emit = (m: unknown) => server.onmessage?.({ data: m });
       if (message.method !== undefined && message.id !== undefined) {
         server.requests.push(message.method);
         emit({ id: message.id, result: message.method === "initialize" ? {} : null });
@@ -54,6 +56,50 @@ const check = async (server: WorkerLike, timeoutMs?: number) => {
 };
 
 describe("the answer among the publications of the server", () => {
+  test("rejects a worker request without a message port", async () => {
+    const server = scriptedServer(emit => emit({ type: "browser/newWorker" }));
+    await expect(check(server)).rejects.toThrow(/invalid worker request/);
+  });
+
+  test("answers malformed configuration requests with a protocol error", async () => {
+    const server = scriptedServer((emit, uri, version) => {
+      emit({ id: "configuration", method: "workspace/configuration", params: { items: 3 } });
+      emit(publish(uri, version));
+    });
+    const sent = jest.spyOn(server, "postMessage");
+    expect(await check(server)).toEqual([]);
+    expect(sent).toHaveBeenCalledWith({
+      jsonrpc: "2.0",
+      id: "configuration",
+      error: { code: -32602, message: "Invalid workspace/configuration parameters" },
+    });
+  });
+
+  test.each([null, [], "message", { id: {} }, { method: 3 }])(
+    "rejects a malformed worker message without throwing from its event handler: %p",
+    async message => {
+      const server = scriptedServer(emit => emit(message));
+      await expect(check(server)).rejects.toThrow(/invalid message/);
+    },
+  );
+
+  test.each([
+    undefined,
+    null,
+    {},
+    { diagnostics: "error" },
+    { diagnostics: [{ ...diagnostic("error"), message: 1 }] },
+    { diagnostics: [{ ...diagnostic("error"), range: { start: { line: -1, character: 0 } } }] },
+  ])("rejects malformed diagnostics: %p", async params => {
+    const server = scriptedServer((emit, uri, version) => {
+      emit({
+        method: "textDocument/publishDiagnostics",
+        params: params && { uri, version, ...params },
+      });
+    });
+    await expect(check(server)).rejects.toThrow(/invalid diagnostics/);
+  });
+
   test("a file that is published once, before the end of the analysis (an earlier batch)", async () => {
     const server = scriptedServer((emit, uri, version) => {
       emit(begin);

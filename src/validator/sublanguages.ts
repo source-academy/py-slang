@@ -25,7 +25,6 @@ import { NoTypeAnnotationsValidator } from "./features/no-type-annotations";
 import { RequireTypeAnnotationsValidator } from "./features/require-type-annotations";
 import { FeatureValidator } from "./types";
 
-/** Syntax of full Python that no sublanguage (§1–§4) has: the parser accepts it, these reject it. */
 const beyondPython4Validators: FeatureValidator[] = [
   NoTuplesValidator,
   NoDictsValidator,
@@ -36,11 +35,7 @@ const beyondPython4Validators: FeatureValidator[] = [
   NoTypeAnnotationsValidator,
 ];
 
-/**
- * Source Chapter 1: no lists, no loops, no reassignment, no break/continue, no global, no nonlocal,
- * no pass, no rest params, no annotated assignments, no is operator.
- * Factory function returns a fresh set of validators (stateful ones reset each time).
- */
+/** Creates fresh validators for chapter 1. */
 export function makeChapter1Validators(): FeatureValidator[] {
   return [
     ...beyondPython4Validators,
@@ -59,33 +54,12 @@ export function makeChapter1Validators(): FeatureValidator[] {
   ];
 }
 
-/**
- * Source Chapter 2: no lists, no loops, no reassignment, no break/continue, no global, no nonlocal,
- * no pass, no rest params, no annotated assignments, no is operator.
- * Linked-list library available (None as linked list expression).
- */
+/** Creates fresh validators for chapter 2. */
 export function makeChapter2Validators(): FeatureValidator[] {
-  return [
-    ...beyondPython4Validators,
-    NoListsValidator,
-    NoLoopsValidator,
-    createNoReassignmentValidator(),
-    NoBreakContinueValidator,
-    NoGlobalValidator,
-    NoNonlocalValidator,
-    NoPassValidator,
-    NoRestParamsValidator,
-    NoSpreadValidator,
-    NoAnnAssignValidator,
-    NoIsOperatorValidator,
-    createRangeOnlyInForHeaderValidator(false),
-  ];
+  return makeChapter1Validators();
 }
 
-/**
- * Source Chapter 3: lists, loops, and reassignment are all allowed.
- * for loops are restricted to range() only, and the name `range` cannot be redefined. Break and continue are allowed, but only within loops. No annotated assignments allowed.
- */
+/** Creates fresh validators for chapter 3. */
 export function makeChapter3Validators(): FeatureValidator[] {
   return [
     ...beyondPython4Validators,
@@ -97,29 +71,11 @@ export function makeChapter3Validators(): FeatureValidator[] {
   ];
 }
 
-/**
- * Source Chapter 4: unrestricted. No validators except for for-range-only, `range` redefinition, break/continue and annotated assignment validation.
- */
+/** Creates fresh validators for chapter 4. */
 export function makeChapter4Validators(): FeatureValidator[] {
-  return [
-    ...beyondPython4Validators,
-    ForRangeOnlyValidator,
-    NoRangeRedeclarationValidator,
-    createRangeOnlyInForHeaderValidator(true),
-    createBreakContinueValidator(),
-    NoAnnAssignValidator,
-  ];
+  return makeChapter3Validators();
 }
 
-/**
- * Python §4 Typed (docs/typed-python-4.md): Python §4 with type annotations. The rules on the
- * annotations themselves: every `def` annotates its parameters and its return type, a name is
- * declared by an assignment (`x: int = 0`), not on its own (`x: int`), and types need no import.
- *
- * These run on the parsed program, before its types are erased, with {@link traverseAST} (the
- * Resolver does not look at annotations: they are not values). The program then runs as a Python §4
- * program: see `prepareTypedProgram` in src/typecheck/.
- */
 export function makeTypedChapter4Validators(): FeatureValidator[] {
   return [
     RequireTypeAnnotationsValidator,
