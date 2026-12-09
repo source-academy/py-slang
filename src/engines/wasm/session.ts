@@ -1,5 +1,6 @@
 import math from "../../stdlib/math";
 import misc from "../../stdlib/misc";
+import type { GenericDataHandler } from "../../conductor/GenericDataHandler";
 import type { Group } from "../../stdlib/utils";
 import { compileScriptToWasmBinary } from "./compiler";
 import { createHostImports, type HostRuntimeState } from "./hostImports";
@@ -14,6 +15,7 @@ import {
   createModuleGet,
   getJspi,
   hostrefDisplay,
+  type ModuleHandle,
   type PreparedModuleBindings,
 } from "./moduleInterop";
 import {
@@ -77,9 +79,19 @@ export class WasmSession {
     strings: [...PARSE_TREE_STRINGS],
   };
 
+  /** The HOSTREF handle table of every chunk: values from earlier chunks live on in globals, so an
+   * index must resolve the same way whichever chunk's code uses it. Pass it to
+   * prepareModuleBindings. */
+  readonly handles: ModuleHandle[] = [];
+  private usesModules = false;
+
   constructor(
     private readonly chapter: number,
     private readonly groups: Group[],
+    private readonly host: {
+      dh: GenericDataHandler;
+      onCallLocation: (start: number, end: number) => void;
+    },
   ) {
     // Same layout as BuilderGenerator's non-session module globals.
     const semispaceEnd = this.memoryEnd - SHADOW_STACK_RESERVED_SIZE;
@@ -141,8 +153,19 @@ export class WasmSession {
   ): Promise<WasmRunResult | WasmInteractiveRunResult> {
     const groups = [...this.groups, misc, math];
     const { script, prelude } = this.buildScript(code);
-    if (prepared) prepared.sourceOffset = prelude.length + 1;
+    if (prepared) this.usesModules = true;
+    // A chunk with no imports of its own can still call (and display) an imported function that an
+    // earlier chunk bound, so it needs the same call machinery over the shared handle table.
+    const moduleContext: PreparedModuleBindings = prepared ?? {
+      names: [],
+      values: [],
+      handles: this.handles,
+      dh: this.host.dh,
+      onCallLocation: this.host.onCallLocation,
+    };
+    moduleContext.sourceOffset = prelude.length + 1;
     const jspi = getJspi();
+    const callsModules = this.usesModules && jspi;
 
     let wasmExports: WasmExports;
     let nextBuild: WasmSessionBuildState;
@@ -171,24 +194,23 @@ export class WasmSession {
                 "Module imports are not supported here (no module bindings were supplied)",
               );
             },
-        call:
-          prepared && jspi
-            ? new jspi.Suspending(
-                createModuleCall(this.memory, getExports, compiled.dataEnd, prepared),
-              )
-            : () => {
-                throw new Error(
-                  "Calling an imported module function requires JS Promise Integration (JSPI), " +
-                    "which this runtime does not support",
-                );
-              },
+        call: callsModules
+          ? new jspi.Suspending(
+              createModuleCall(this.memory, getExports, compiled.dataEnd, moduleContext),
+            )
+          : () => {
+              throw new Error(
+                "Calling an imported module function requires JS Promise Integration (JSPI), " +
+                  "which this runtime does not support",
+              );
+            },
       };
       const state = Object.fromEntries(
         SHARED_STATE_GLOBALS.map(name => [name.slice(1), this.global(name)]),
       );
       const instantiated = await WebAssembly.instantiate(compiled.wasm, {
         ...createHostImports(this.memory, this.runtimeState, compiled.dataEnd, index =>
-          hostrefDisplay(prepared, Number(index)),
+          hostrefDisplay(moduleContext, Number(index)),
         ),
         js: { memory: this.memory },
         modules: moduleImports as WebAssembly.ModuleImports,
@@ -209,8 +231,9 @@ export class WasmSession {
     this.runtimeState.output = [];
     this.runtimeState.rawOutputs = [];
 
-    const runMain: () => [number, bigint] | Promise<[number, bigint]> =
-      prepared && jspi ? jspi.promising(wasmExports.main) : wasmExports.main;
+    const runMain: () => [number, bigint] | Promise<[number, bigint]> = callsModules
+      ? jspi.promising(wasmExports.main)
+      : wasmExports.main;
 
     try {
       const rawResult = await runMain();
@@ -236,15 +259,14 @@ export class WasmSession {
         debugFunctions: wasmExports,
       };
     } catch (error) {
-      const err = error instanceof Error ? error : new Error(String(error));
       if (interactive) {
-        (err as WasmRuntimeError).prints = this.runtimeState.output;
-        throw err;
+        if (error instanceof Error) (error as WasmRuntimeError).prints = this.runtimeState.output;
+        throw error;
       }
       return {
         prints: this.runtimeState.output,
         rawOutputs: this.runtimeState.rawOutputs,
-        errors: [err],
+        errors: [error instanceof Error ? error : new Error(String(error))],
         rawResult: null,
         renderedResult: null,
         debugFunctions: wasmExports,

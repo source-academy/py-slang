@@ -136,12 +136,13 @@ async function typedToHostValue(
 }
 
 /** Builds the PreparedModuleBindings for a chunk's imports, in binding order.
- * Called by PyWasmEvaluator's loadImports before compilation. */
+ * Called by PyWasmEvaluator's loadImports before compilation. A REPL session passes its own
+ * `handles` so that a handle index means the same thing in every chunk. */
 export async function prepareModuleBindings(
   dh: GenericDataHandler,
   entries: { name: string; value: TypedValue<DataType> }[],
+  handles: ModuleHandle[] = [],
 ): Promise<PreparedModuleBindings> {
-  const handles: ModuleHandle[] = [];
   const values: HostModuleValue[] = [];
   for (const entry of entries) {
     values.push(await typedToHostValue(dh, entry.value, entry.name, handles));

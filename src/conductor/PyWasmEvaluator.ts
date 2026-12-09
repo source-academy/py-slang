@@ -55,7 +55,7 @@ class PyWasmEvaluator extends BasicEvaluator {
     this.chapter = chapter;
     this.groups = groups;
     this.dataHandler = new GenericDataHandler(chapter);
-    this.session = new WasmSession(chapter, groups);
+    this.session = this.newSession();
   }
 
   /** Finds every `from X import a, b as c` statement in `ast` and resolves
@@ -66,6 +66,13 @@ class PyWasmEvaluator extends BasicEvaluator {
    * PyPvmlEvaluatorBase's loadImports, but returns the prepared bindings
    * rather than mutating a persistent environment, since there is none
    * here to mutate. */
+  private newSession(): WasmSession {
+    return new WasmSession(this.chapter, this.groups, {
+      dh: this.dataHandler,
+      onCallLocation: (start, end) => this.dataHandler.setCurrentCallLocation(start, end),
+    });
+  }
+
   private async loadImports(ast: StmtNS.FileInput): Promise<PreparedModuleBindings | undefined> {
     const importsByModule = new Map<string, { name: string; alias: string | undefined }[]>();
     for (const stmt of ast.statements) {
@@ -121,7 +128,7 @@ class PyWasmEvaluator extends BasicEvaluator {
         }
       }),
     );
-    return prepareModuleBindings(this.dataHandler, entries);
+    return prepareModuleBindings(this.dataHandler, entries, this.session.handles);
   }
 
   async evaluateChunk(chunk: string): Promise<void> {
@@ -161,12 +168,12 @@ class PyWasmEvaluator extends BasicEvaluator {
       const source = fileContent.endsWith("\n") ? fileContent : fileContent + "\n";
       this.dataHandler.setCurrentSource(source);
       const ast = parse(source);
+      this.session = this.newSession();
       const moduleBindings = await this.loadImports(ast);
       if (moduleBindings) {
         moduleBindings.onCallLocation = (start, end) =>
           this.dataHandler.setCurrentCallLocation(start, end);
       }
-      this.session = new WasmSession(this.chapter, this.groups);
       const { errors, prints } = await this.session.runChunk(fileContent, false, moduleBindings);
 
       // Flush what was printed before a runtime error, then report the error.
