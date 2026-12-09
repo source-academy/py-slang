@@ -1,0 +1,245 @@
+import math from "../../stdlib/math";
+import misc from "../../stdlib/misc";
+import type { Group } from "../../stdlib/utils";
+import { compileScriptToWasmBinary } from "./compiler";
+import { createHostImports, type HostRuntimeState } from "./hostImports";
+import {
+  importedNames,
+  omitDefinitions,
+  splitLeadingImports,
+  type WasmRuntimeError,
+} from "./index";
+import {
+  createModuleCall,
+  createModuleGet,
+  getJspi,
+  hostrefDisplay,
+  type PreparedModuleBindings,
+} from "./moduleInterop";
+import {
+  CURR_ENV,
+  SHADOW_STACK_PTR,
+  SHADOW_STACK_RESERVED_SIZE,
+  SHARED_STATE_GLOBALS,
+  HEAP_PTR,
+  FROM_SPACE_START_PTR,
+  FROM_SPACE_END_PTR,
+  TO_SPACE_START_PTR,
+  TO_SPACE_END_PTR,
+} from "./runtime";
+import { wasmMiscPrelude } from "./wasmPrelude";
+import {
+  PARSE_TREE_STRINGS,
+  SESSION_PAGE_COUNT,
+  SESSION_STRING_REGION_SIZE,
+  createCompileFailureResult,
+  type WasmExports,
+  type WasmInteractiveRunResult,
+  type WasmRunResult,
+  type WasmSessionBuildState,
+} from "./types";
+
+const PAGE_SIZE = 64 * 1024;
+
+/**
+ * A REPL on the WASM engine: one linear memory and one set of runtime-state globals for the
+ * whole session, with each chunk compiled to its own module on top of them.
+ *
+ * What makes earlier chunks' values usable by later modules:
+ * - heap, shadow stack, and GC state are shared (the state globals are imports, see
+ *   compiler.ts), so every module allocates into and collects the same heap;
+ * - the global environment frame is allocated once at a fixed size by the first chunk, so
+ *   closure parent pointers into it stay valid while later chunks bind more names in it;
+ * - string literals live in a reserved region, appended to by each chunk;
+ * - function tags are session-wide, and a module's `$_apply` forwards tags that aren't its own
+ *   (see applyFuncFactory).
+ */
+export class WasmSession {
+  private readonly memory = new WebAssembly.Memory({ initial: SESSION_PAGE_COUNT });
+  private readonly stateGlobals = new Map<string, WebAssembly.Global>();
+  private readonly applyTable = new WebAssembly.Table({ element: "anyfunc", initial: 1 });
+  private readonly runtimeState: HostRuntimeState = {
+    output: [],
+    rawOutputs: [],
+    wasmExports: null,
+  };
+  private readonly memoryEnd = SESSION_PAGE_COUNT * PAGE_SIZE;
+  private build: WasmSessionBuildState = {
+    first: true,
+    tagBase: 0,
+    globalNames: [],
+    strings: [...PARSE_TREE_STRINGS],
+  };
+  private previousApply?: WasmExports["apply"];
+
+  constructor(
+    private readonly chapter: number,
+    private readonly groups: Group[],
+  ) {
+    // Same layout as BuilderGenerator's non-session module globals.
+    const semispaceEnd = this.memoryEnd - SHADOW_STACK_RESERVED_SIZE;
+    const fromSpaceEnd = Math.floor(semispaceEnd / 2);
+    const initial: Record<(typeof SHARED_STATE_GLOBALS)[number], number> = {
+      [HEAP_PTR]: SESSION_STRING_REGION_SIZE,
+      [FROM_SPACE_START_PTR]: SESSION_STRING_REGION_SIZE,
+      [FROM_SPACE_END_PTR]: fromSpaceEnd,
+      [TO_SPACE_START_PTR]: fromSpaceEnd,
+      [TO_SPACE_END_PTR]: semispaceEnd,
+      [SHADOW_STACK_PTR]: this.memoryEnd,
+      [CURR_ENV]: 0,
+    };
+    for (const name of SHARED_STATE_GLOBALS) {
+      this.stateGlobals.set(
+        name,
+        new WebAssembly.Global({ value: "i32", mutable: true }, initial[name]),
+      );
+    }
+  }
+
+  private global(name: (typeof SHARED_STATE_GLOBALS)[number]): WebAssembly.Global {
+    return this.stateGlobals.get(name)!;
+  }
+
+  /** Follows parent pointers from the current environment up to the global frame (the only
+   * one without a parent): after a trap the current environment can be a function's. */
+  private globalFrame(): number {
+    const view = new DataView(this.memory.buffer);
+    let env = this.global(CURR_ENV).value as number;
+    while (env !== 0 && view.getUint32(env, true) !== 0) env = view.getUint32(env, true);
+    return env;
+  }
+
+  private buildScript(code: string): { script: string; prelude: string } {
+    const { imports, rest } = splitLeadingImports(code);
+    let prelude = "";
+    if (this.build.first) {
+      const groups = [...this.groups, misc, math];
+      const fullPrelude = [...groups.map(g => g.prelude), wasmMiscPrelude(this.chapter)].join("\n");
+      prelude = omitDefinitions(fullPrelude, importedNames(imports));
+    }
+    return { script: imports + "\n" + prelude + "\n" + rest + "\n", prelude };
+  }
+
+  /** Compiles `code` as the next chunk and runs it. Like compileToWasmAndRun: compile failures
+   * come back as `errors`; in interactive mode a runtime error is thrown, carrying what was
+   * printed before it. */
+  async runChunk(
+    code: string,
+    interactive: boolean,
+    prepared?: PreparedModuleBindings,
+  ): Promise<WasmRunResult | WasmInteractiveRunResult> {
+    const groups = [...this.groups, misc, math];
+    const { script, prelude } = this.buildScript(code);
+    if (prepared) prepared.sourceOffset = prelude.length + 1;
+    const jspi = getJspi();
+
+    let wasmExports: WasmExports;
+    let nextBuild: WasmSessionBuildState;
+    try {
+      const compiled = await compileScriptToWasmBinary(
+        script,
+        interactive,
+        {
+          chapter: this.chapter,
+          groups: this.groups,
+          moduleBindings: prepared,
+          pageCount: SESSION_PAGE_COUNT,
+          session: this.build,
+        },
+        groups,
+      );
+      if (!compiled.ok) return createCompileFailureResult(compiled.errors);
+      nextBuild = compiled.nextSession!;
+
+      const getExports = () => this.runtimeState.wasmExports;
+      const moduleImports = {
+        get: prepared
+          ? createModuleGet(this.memory, getExports, prepared)
+          : () => {
+              throw new Error(
+                "Module imports are not supported here (no module bindings were supplied)",
+              );
+            },
+        call:
+          prepared && jspi
+            ? new jspi.Suspending(
+                createModuleCall(this.memory, getExports, compiled.dataEnd, prepared),
+              )
+            : () => {
+                throw new Error(
+                  "Calling an imported module function requires JS Promise Integration (JSPI), " +
+                    "which this runtime does not support",
+                );
+              },
+      };
+      const state = Object.fromEntries(
+        SHARED_STATE_GLOBALS.map(name => [name.slice(1), this.global(name)]),
+      );
+      const instantiated = await WebAssembly.instantiate(compiled.wasm, {
+        ...createHostImports(this.memory, this.runtimeState, compiled.dataEnd, index =>
+          hostrefDisplay(prepared, Number(index)),
+        ),
+        js: { memory: this.memory },
+        modules: moduleImports as WebAssembly.ModuleImports,
+        state: { ...state, apply_table: this.applyTable },
+        prev: { apply: this.previousApply },
+      } as WebAssembly.Imports);
+      wasmExports = instantiated.instance.exports as WasmExports;
+    } catch (error) {
+      if (error instanceof Error) return createCompileFailureResult([error]);
+      throw error;
+    }
+
+    this.build = nextBuild;
+    this.previousApply = wasmExports.apply;
+    this.applyTable.set(0, wasmExports.apply as unknown as () => void);
+    this.runtimeState.wasmExports = wasmExports;
+    this.runtimeState.output = [];
+    this.runtimeState.rawOutputs = [];
+
+    const runMain: () => [number, bigint] | Promise<[number, bigint]> =
+      prepared && jspi ? jspi.promising(wasmExports.main) : wasmExports.main;
+
+    try {
+      const rawResult = await runMain();
+      if (!interactive) {
+        return {
+          prints: this.runtimeState.output,
+          rawOutputs: this.runtimeState.rawOutputs,
+          errors: [],
+          rawResult: null,
+          renderedResult: null,
+          debugFunctions: wasmExports,
+        };
+      }
+      wasmExports.log(rawResult[0], rawResult[1]);
+      const renderedResult = this.runtimeState.output.pop();
+      if (renderedResult == null) throw new Error("Main function did not produce any output");
+      return {
+        prints: this.runtimeState.output,
+        rawOutputs: this.runtimeState.rawOutputs,
+        errors: [],
+        rawResult,
+        renderedResult,
+        debugFunctions: wasmExports,
+      };
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      if (interactive) {
+        (err as WasmRuntimeError).prints = this.runtimeState.output;
+        throw err;
+      }
+      return {
+        prints: this.runtimeState.output,
+        rawOutputs: this.runtimeState.rawOutputs,
+        errors: [err],
+        rawResult: null,
+        renderedResult: null,
+        debugFunctions: wasmExports,
+      };
+    } finally {
+      this.global(SHADOW_STACK_PTR).value = this.memoryEnd;
+      this.global(CURR_ENV).value = this.globalFrame();
+    }
+  }
+}

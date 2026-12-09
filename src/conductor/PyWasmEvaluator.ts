@@ -6,7 +6,8 @@ import { BasicEvaluator, IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { DataType, TypedValue } from "@sourceacademy/conductor/types";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
 import { StmtNS } from "../ast-types";
-import { compileToWasmAndRun, WasmRuntimeError } from "../engines/wasm";
+import { WasmRuntimeError } from "../engines/wasm";
+import { WasmSession } from "../engines/wasm/session";
 import { WASM_GROUPS } from "../engines/wasm/groups";
 import { PreparedModuleBindings, prepareModuleBindings } from "../engines/wasm/moduleInterop";
 import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE } from "../errors";
@@ -19,11 +20,11 @@ import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 /**
  * Compiles Python to a WASM module and runs it via compileToWasmAndRun.
  *
- * Unlike PyCseEvaluatorBase/PyPvmlEvaluatorBase, each evaluateChunk/
- * evaluateFile call recompiles and reruns the *entire* prelude + chunk from
- * scratch (compileToWasmAndRun's own `script = prelude + "\n" + code`) —
- * there is no persistent global environment carried between calls, so a
- * chunk's imports never need to survive past that one call either.
+ * Like PyCseEvaluatorBase/PyPvmlEvaluatorBase, state persists across
+ * evaluateChunk calls: a WasmSession (see engines/wasm/session.ts) keeps one
+ * heap and global environment, and compiles each chunk as a module on top of
+ * it. evaluateFile starts a fresh session, so the REPL continues from the
+ * editor program's state.
  *
  * Module imports (`from X import y`) still follow the same two-phase model
  * as the CSE machine and PVML (see PyPvmlEvaluator.ts's loadImports): before
@@ -46,6 +47,7 @@ class PyWasmEvaluator extends BasicEvaluator {
   /** This evaluator's own ModuleLoaderRunnerPlugin registration — see
    * loadImports for why the static singleton is deliberately not used. */
   private moduleLoader?: ModuleLoaderRunnerPlugin;
+  private session: WasmSession;
 
   protected constructor(conductor: IRunnerPlugin, chapter: number, groups: Group[]) {
     super(conductor);
@@ -53,6 +55,7 @@ class PyWasmEvaluator extends BasicEvaluator {
     this.chapter = chapter;
     this.groups = groups;
     this.dataHandler = new GenericDataHandler(chapter);
+    this.session = new WasmSession(chapter, groups);
   }
 
   /** Finds every `from X import a, b as c` statement in `ast` and resolves
@@ -131,11 +134,11 @@ class PyWasmEvaluator extends BasicEvaluator {
         moduleBindings.onCallLocation = (start, end) =>
           this.dataHandler.setCurrentCallLocation(start, end);
       }
-      const { errors, prints, renderedResult } = await compileToWasmAndRun(chunk, true, {
-        chapter: this.chapter,
-        groups: this.groups,
+      const { errors, prints, renderedResult } = await this.session.runChunk(
+        chunk,
+        true,
         moduleBindings,
-      });
+      );
 
       // Flush what was printed before a runtime error, then report the error.
       prints.forEach(print => this.conductor.sendOutput(print));
@@ -163,11 +166,8 @@ class PyWasmEvaluator extends BasicEvaluator {
         moduleBindings.onCallLocation = (start, end) =>
           this.dataHandler.setCurrentCallLocation(start, end);
       }
-      const { errors, prints } = await compileToWasmAndRun(fileContent, false, {
-        chapter: this.chapter,
-        groups: this.groups,
-        moduleBindings,
-      });
+      this.session = new WasmSession(this.chapter, this.groups);
+      const { errors, prints } = await this.session.runChunk(fileContent, false, moduleBindings);
 
       // Flush what was printed before a runtime error, then report the error.
       prints.forEach(print => this.conductor.sendOutput(print));

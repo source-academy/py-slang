@@ -14,6 +14,7 @@ import {
   ERROR_MAP,
   GC_OBJECT_HEADER_SIZE,
   SHADOW_STACK_PTR,
+  SHADOW_STACK_SLOT_SIZE,
   SHADOW_STACK_TAG,
   SHADOW_STACK_TOP,
   TYPE_TAG,
@@ -166,8 +167,55 @@ export const RETURN_VOID_SUFFIX = [
   global.set(CURR_ENV, local.get(RETURN_ENV_NAME)),
 ];
 
-export const applyFuncFactory = (bodies: WasmInstruction[][]) =>
-  wasm
+export const PREV_APPLY_NAME = "$_prev_apply";
+export const APPLY_TABLE_NAME = "$_apply_table";
+export const APPLY_TYPE_NAME = "$_apply_type";
+
+/**
+ * `tagBase`/`session` are for REPL sessions, where each chunk is its own module: this module's
+ * bodies own tags [tagBase, tagBase + bodies.length). A callee outside that range is forwarded
+ * to the previous chunk's apply (tags below) or the session's latest apply through the shared
+ * table (tags above), before anything is consumed from the shadow stack.
+ */
+export const applyFuncFactory = (
+  bodies: WasmInstruction[][],
+  session?: { tagBase: number; hasPrevious: boolean },
+) => {
+  const tagBase = session?.tagBase ?? 0;
+  const calleeSlot = i32.add(global.get(SHADOW_STACK_PTR), i32.const(SHADOW_STACK_SLOT_SIZE));
+  const forwardedArgs = [local.get("$arg_len"), local.get("$call_start"), local.get("$call_end")];
+  const forwardPrologue = session
+    ? [
+        wasm
+          .if(i32.eq(i32.load(calleeSlot), i32.const(TYPE_TAG.CLOSURE)))
+          .then(
+            local.set(
+              "$i",
+              i32.and(
+                i32.wrap_i64(i64.shr_u(i64.load(i32.add(calleeSlot, i32.const(4))), i64.const(48))),
+                i32.const(32767),
+              ),
+            ),
+            ...(session.hasPrevious
+              ? [
+                  wasm
+                    .if(i32.lt_u(local.get("$i"), i32.const(tagBase)))
+                    .then(wasm.return(wasm.call(PREV_APPLY_NAME).args(...forwardedArgs))),
+                ]
+              : []),
+            wasm
+              .if(i32.ge_u(local.get("$i"), i32.const(tagBase + bodies.length)))
+              .then(
+                wasm.return(
+                  wasm.raw`(call_indirect ${APPLY_TABLE_NAME} (type ${APPLY_TYPE_NAME}) ${forwardedArgs} (i32.const 0))`,
+                ),
+              ),
+          ),
+        // $i doubles as scratch above, and the rest of apply relies on its initial zero.
+        local.set("$i", i32.const(0)),
+      ]
+    : [];
+  return wasm
     .func(APPLY_FX_NAME)
     .params({ $arg_len: i32, $call_start: i32, $call_end: i32 })
     .locals({
@@ -188,6 +236,7 @@ export const applyFuncFactory = (bodies: WasmInstruction[][]) =>
     })
     .results(i32, i64)
     .body(
+      ...forwardPrologue,
       // the new env pointer will be rooted in CURR_ENV global, so no need to remain on shadow stack after this point
       global.set(
         CURR_ENV,
@@ -490,14 +539,24 @@ export const applyFuncFactory = (bodies: WasmInstruction[][]) =>
           ),
       ),
 
-      ...wasm.buildBrTableBlocks(
-        wasm.br_table(
-          i32.and(i32.wrap_i64(i64.shr_u(local.get("$val"), i64.const(48))), i32.const(32767)),
-          ...Array(bodies.length).keys(),
-        ),
-        ...bodies.map(body => [...body, wasm.return(...RETURN_VOID_SUFFIX)]),
-      ),
+      // A session chunk that defines no function owns no tags, so nothing can dispatch here.
+      ...(bodies.length === 0
+        ? [wasm.unreachable()]
+        : wasm.buildBrTableBlocks(
+            wasm.br_table(
+              i32.sub(
+                i32.and(
+                  i32.wrap_i64(i64.shr_u(local.get("$val"), i64.const(48))),
+                  i32.const(32767),
+                ),
+                i32.const(tagBase),
+              ),
+              ...Array(bodies.length).keys(),
+            ),
+            ...bodies.map(body => [...body, wasm.return(...RETURN_VOID_SUFFIX)]),
+          )),
     );
+};
 
 export const GET_LEX_ADDR_FX = wasm
   .func("$_get_lex_addr")

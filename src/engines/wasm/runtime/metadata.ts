@@ -99,3 +99,15 @@ export const GC_OBJECT_HEADER_SIZE = 8;
 export const SHADOW_STACK_SLOT_SIZE = 12;
 export const SHADOW_STACK_RESERVED_SIZE = 1024 * 8; // 8KB reserved for shadow stack
 export const ENV_FORWARDING_BIT = 0x40000000;
+
+/** The mutable globals that make up the runtime's live state: a REPL session shares them
+ * across the modules of its chunks (see session.ts). */
+export const SHARED_STATE_GLOBALS = [
+  HEAP_PTR,
+  FROM_SPACE_START_PTR,
+  FROM_SPACE_END_PTR,
+  TO_SPACE_START_PTR,
+  TO_SPACE_END_PTR,
+  SHADOW_STACK_PTR,
+  CURR_ENV,
+] as const;
