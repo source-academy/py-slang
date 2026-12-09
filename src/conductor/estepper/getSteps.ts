@@ -17,7 +17,7 @@ import type {
 
 import type { StmtNS } from "../../ast-types";
 import { analyze } from "../../resolver/analysis";
-import { VARIANT_GROUPS } from "../../runner";
+import { VARIANT_GROUPS } from "../../stdlib/groups";
 import { RECURSION_ERROR_MESSAGE, isStackOverflow } from "../../errors/recursion";
 import { type Contraction, Machine, type RequestInput } from "./engine";
 import { browserHeapProbe, HEAP_FRACTION, type HeapProbe, MEMORY_CHECK_INTERVAL } from "./memory";

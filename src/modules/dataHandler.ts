@@ -1,0 +1,587 @@
+import type { ModuleDataHandler } from "./dataHandlerTypes";
+import {
+  ArrayIdentifier,
+  ClosureIdentifier,
+  DataType,
+  ExternCallable,
+  IFunctionSignature,
+  OpaqueIdentifier,
+  PairIdentifier,
+  TypedValue,
+} from "@sourceacademy/conductor/types";
+import { isSameType } from "@sourceacademy/conductor/util";
+import { ExprNS } from "../ast-types";
+import {
+  InvalidArityError,
+  InvalidArrayCreationError,
+  InvalidIdentifierError,
+  InvalidIndexError,
+  InvalidLengthError,
+  InvalidOpaqueUpdateError,
+  InvalidTypeError,
+} from "./errors";
+const DEFAULT_VALUES = {
+  [DataType.NUMBER]: { type: DataType.NUMBER, value: 0 },
+  [DataType.CONST_STRING]: { type: DataType.CONST_STRING, value: "" },
+  [DataType.BOOLEAN]: { type: DataType.BOOLEAN, value: false },
+  [DataType.VOID]: { type: DataType.VOID, value: undefined },
+  [DataType.EMPTY_LIST]: { type: DataType.EMPTY_LIST, value: null },
+  [DataType.INTEGER]: { type: DataType.INTEGER, value: 0n },
+};
+
+/** Engine-independent storage and operations for module values. */
+export class GenericDataHandler implements ModuleDataHandler {
+  hasDataInterface = true as const;
+  private pairMap = new Map<
+    PairIdentifier,
+    { head: TypedValue<DataType>; tail: TypedValue<DataType> }
+  >();
+  private arrayMap = new Map<
+    ArrayIdentifier<DataType>,
+    { type: DataType; elements: TypedValue<DataType>[] }
+  >();
+  private closureMap = new Map<
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ClosureIdentifier<any>,
+    {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      sig: IFunctionSignature<any, any>;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      func: ExternCallable<any, any>;
+      dependsOn?: (TypedValue<DataType> | null)[];
+      isVararg?: boolean;
+    }
+  >();
+  private opaqueMap = new Map<OpaqueIdentifier, { value: unknown; immutable: boolean }>();
+  private uniqueId = 0;
+
+  private currentCall: ExprNS.Call | undefined = undefined;
+  private currentSource: string | undefined = undefined;
+
+  private getTypeName<T extends DataType>(type: T, value?: TypedValue<T>): string {
+    switch (type) {
+      case DataType.NUMBER:
+        return "'int' or 'float'";
+      case DataType.CONST_STRING:
+        return "'str'";
+      case DataType.BOOLEAN:
+        return "'bool'";
+      case DataType.VOID:
+      case DataType.EMPTY_LIST:
+        return "'NoneType'";
+      case DataType.INTEGER:
+        return "'int'";
+      case DataType.ARRAY:
+        return this.variant >= 3 ? "'list'" : "'pair'";
+      case DataType.LIST:
+        return "'llist'";
+      case DataType.PAIR:
+        return "'pair'";
+      case DataType.CLOSURE:
+        return "'function'";
+      case DataType.ANY:
+        return "'any'";
+      case DataType.OPAQUE: {
+        if (value === undefined) {
+          return "'opaque'";
+        }
+        const opaque = this.opaqueMap.get(value.value as OpaqueIdentifier);
+        if (!opaque) {
+          return "'opaque'";
+        }
+        const name = opaque.value;
+        if (typeof name === "object" && name !== null && name.constructor.name !== "Object") {
+          return name.constructor.name;
+        }
+        return "'opaque'";
+      }
+    }
+  }
+
+  constructor(public readonly variant: number) {}
+
+  getCurrentModuleName(): string | undefined {
+    return undefined;
+  }
+
+  setCurrentCall(call: ExprNS.Call | undefined): void {
+    this.currentCall = call;
+  }
+
+  /** Records a compiled call's source span without requiring an AST node. */
+  setCurrentCallLocation(start: number, end: number): void {
+    const source = this.currentSource;
+    if (!source || start < 0 || end < start || end > source.length) {
+      this.currentCall = undefined;
+      return;
+    }
+    const lineStart = source.lastIndexOf("\n", start - 1) + 1;
+    const line = source.slice(0, lineStart).split("\n").length;
+    this.currentCall = {
+      startToken: { indexInSource: start, line, column: start - lineStart, lexeme: source[start] },
+      endToken: {
+        indexInSource: Math.max(start, end - 1),
+        line,
+        column: Math.max(0, end - 1 - lineStart),
+        lexeme: source.slice(Math.max(start, end - 1), end),
+      },
+    } as unknown as ExprNS.Call;
+  }
+
+  setCurrentSource(source: string | undefined): void {
+    this.currentSource = source;
+
+    this.currentCall = undefined;
+  }
+
+  pair_make(
+    head: TypedValue<DataType>,
+    tail: TypedValue<DataType>,
+  ): Promise<TypedValue<DataType.PAIR>> {
+    this.pairMap.set(this.uniqueId++ as PairIdentifier, { head, tail });
+    return Promise.resolve({ type: DataType.PAIR, value: (this.uniqueId - 1) as PairIdentifier });
+  }
+  // Pairs may cross the module boundary as two-element arrays.
+  private resolvePairView(
+    p: TypedValue<DataType.PAIR>,
+  ): { head: TypedValue<DataType>; tail: TypedValue<DataType> } & (
+    | { kind: "pair"; pair: { head: TypedValue<DataType>; tail: TypedValue<DataType> } }
+    | { kind: "array"; array: { type: DataType; elements: TypedValue<DataType>[] } }
+  ) {
+    if ((p.type as DataType) === DataType.ARRAY) {
+      const array = this.arrayMap.get(p.value as unknown as ArrayIdentifier<DataType>);
+      if (!array || array.elements.length < 2) {
+        throw new InvalidIdentifierError(
+          this.currentCall,
+          this.currentSource,
+
+          p.value,
+          "pair",
+        );
+      }
+      return { kind: "array", array, head: array.elements[0], tail: array.elements[1] };
+    }
+    const pair = this.pairMap.get(p.value);
+    if (!pair) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, p.value, "pair");
+    }
+    return { kind: "pair", pair, head: pair.head, tail: pair.tail };
+  }
+  pair_head(p: TypedValue<DataType.PAIR>): Promise<TypedValue<DataType>> {
+    return Promise.resolve(this.resolvePairView(p).head);
+  }
+  pair_sethead(p: TypedValue<DataType.PAIR>, tv: TypedValue<DataType>): Promise<void> {
+    const view = this.resolvePairView(p);
+    if (view.kind === "array") {
+      view.array.elements[0] = tv;
+    } else {
+      view.pair.head = tv;
+    }
+    return Promise.resolve();
+  }
+  pair_tail(p: TypedValue<DataType.PAIR>): Promise<TypedValue<DataType>> {
+    return Promise.resolve(this.resolvePairView(p).tail);
+  }
+  pair_settail(p: TypedValue<DataType.PAIR>, tv: TypedValue<DataType>): Promise<void> {
+    const view = this.resolvePairView(p);
+    if (view.kind === "array") {
+      view.array.elements[1] = tv;
+    } else {
+      view.pair.tail = tv;
+    }
+    return Promise.resolve();
+  }
+  pair_assert(
+    p: TypedValue<DataType.PAIR>,
+    headType?: DataType,
+    tailType?: DataType,
+  ): Promise<void> {
+    const { head, tail } = this.resolvePairView(p);
+    if (headType && head.type !== headType) {
+      throw new InvalidTypeError(
+        this.currentCall,
+        this.currentSource,
+        "head of",
+        this.getTypeName(headType),
+        this.getTypeName(head.type, head),
+      );
+    }
+    if (tailType && tail.type !== tailType) {
+      throw new InvalidTypeError(
+        this.currentCall,
+        this.currentSource,
+        "tail of",
+        this.getTypeName(tailType),
+        this.getTypeName(tail.type, tail),
+      );
+    }
+    return Promise.resolve();
+  }
+  array_make<T extends DataType>(
+    t: T,
+    len: number,
+    init?: TypedValue<NoInfer<T>>,
+  ): Promise<TypedValue<DataType.ARRAY, NoInfer<T>>> {
+    if (init === undefined && !(t in DEFAULT_VALUES)) {
+      throw new InvalidArrayCreationError(
+        this.currentCall,
+        this.currentSource,
+        this.getTypeName(t),
+      );
+    }
+    const elements = new Array(len).fill(init ?? DEFAULT_VALUES[t as keyof typeof DEFAULT_VALUES]);
+    const arrayValue: TypedValue<DataType.ARRAY, NoInfer<T>> = {
+      type: DataType.ARRAY,
+      value: this.uniqueId++ as ArrayIdentifier<T>,
+    };
+    this.arrayMap.set(arrayValue.value, { type: t, elements });
+    return Promise.resolve(arrayValue);
+  }
+  array_length(a: TypedValue<DataType.ARRAY>): Promise<number> {
+    const array = this.arrayMap.get(a.value);
+    if (!array) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, a.value, "array");
+    }
+    return Promise.resolve(array.elements.length);
+  }
+  array_get<T extends DataType>(
+    a: TypedValue<DataType.ARRAY, T>,
+    idx: number,
+  ): Promise<TypedValue<NoInfer<T>>>;
+  array_get(
+    a: TypedValue<DataType.ARRAY, DataType.VOID>,
+    idx: number,
+  ): Promise<TypedValue<DataType>> {
+    const array = this.arrayMap.get(a.value);
+
+    if (!array) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, a.value, "array");
+    }
+
+    if (idx < 0 || idx >= array.elements.length) {
+      throw new InvalidIndexError(this.currentCall, this.currentSource, idx, array.elements.length);
+    }
+
+    const value = array.elements[idx];
+
+    return Promise.resolve(value);
+  }
+
+  array_type<T extends DataType>(a: TypedValue<DataType.ARRAY, T>): Promise<NoInfer<T>> {
+    const array = this.arrayMap.get(a.value);
+    if (array === undefined) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, a.value, "array");
+    }
+    return Promise.resolve(array.type as NoInfer<T>);
+  }
+  array_set(
+    a: TypedValue<DataType.ARRAY, DataType.VOID>,
+    idx: number,
+    tv: TypedValue<DataType>,
+  ): Promise<void>;
+  array_set<T extends DataType>(
+    a: TypedValue<DataType.ARRAY, T>,
+    idx: number,
+    tv: TypedValue<NoInfer<T>>,
+  ): Promise<void> {
+    const array = this.arrayMap.get(a.value);
+
+    if (!array) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, a.value, "array");
+    }
+
+    if (idx < 0 || idx >= array.elements.length) {
+      throw new InvalidIndexError(
+        this.currentCall,
+        this.currentSource,
+        idx,
+        array.elements.length,
+        true,
+      );
+    }
+
+    if (tv.type !== array.type && array.type !== DataType.ANY) {
+      throw new InvalidTypeError(
+        this.currentCall,
+        this.currentSource,
+        `element at index ${idx}'s`,
+        this.getTypeName(array.type),
+        this.getTypeName(tv.type, tv),
+      );
+    }
+
+    array.elements[idx] = tv;
+
+    return Promise.resolve();
+  }
+  array_assert<T extends DataType>(
+    a: TypedValue<DataType.ARRAY>,
+    type?: T,
+    length?: number,
+  ): Promise<void> {
+    const array = this.arrayMap.get(a.value);
+    if (!array) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, a.value, "array");
+    }
+    if (type !== undefined && array.type !== type) {
+      throw new InvalidTypeError(
+        this.currentCall,
+        this.currentSource,
+        `array`,
+        this.getTypeName(type),
+        this.getTypeName(array.type),
+      );
+    }
+    if (length !== undefined && array.elements.length !== length) {
+      throw new InvalidLengthError(
+        this.currentCall,
+        this.currentSource,
+        "array",
+        length,
+        array.elements.length,
+      );
+    }
+    return Promise.resolve();
+  }
+  closure_make<const Arg extends readonly DataType[], const Ret extends DataType>(
+    sig: IFunctionSignature<Arg, Ret>,
+    func: ExternCallable<Arg, Ret>,
+    dependsOn?: (TypedValue<DataType> | null)[],
+    isVararg?: boolean,
+  ): Promise<TypedValue<DataType.CLOSURE, Ret>> {
+    const closureValue: TypedValue<DataType.CLOSURE, Ret> = {
+      type: DataType.CLOSURE,
+      value: this.uniqueId++ as ClosureIdentifier<Ret>,
+    };
+    this.closureMap.set(closureValue.value, { sig, func, dependsOn, isVararg });
+    return Promise.resolve(closureValue);
+  }
+  closure_is_vararg(c: TypedValue<DataType.CLOSURE>): Promise<boolean> {
+    return Promise.resolve(this.closureMap.get(c.value)?.isVararg ?? false);
+  }
+  closure_arity(c: TypedValue<DataType.CLOSURE>): Promise<number> {
+    return Promise.resolve(this.closureMap.get(c.value)?.sig.args.length ?? 0);
+  }
+  async *closure_call<T extends DataType>(
+    c: TypedValue<DataType.CLOSURE, T>,
+    args: TypedValue<DataType>[],
+    returnType: T,
+  ): AsyncGenerator<void, TypedValue<NoInfer<T>>, undefined> {
+    const closure = this.closureMap.get(c.value);
+    if (closure === undefined) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, c.value, "closure");
+    }
+    if (
+      args.length < closure.sig.args.length ||
+      (!closure.isVararg && args.length > closure.sig.args.length)
+    ) {
+      throw new InvalidArityError(
+        this.currentCall,
+        this.currentSource,
+        closure.sig.args.length,
+        args.length,
+      );
+    }
+    for (const [i, arg] of args.entries()) {
+      if (i >= closure.sig.args.length) {
+        break;
+      }
+      if (closure.sig.args[i] === DataType.ANY) {
+        continue;
+      }
+
+      if (
+        (closure.sig.args[i] === DataType.PAIR || closure.sig.args[i] === DataType.LIST) &&
+        arg.type === DataType.ARRAY
+      ) {
+        continue;
+      }
+      if (closure.sig.args[i] === DataType.ARRAY && arg.type == DataType.PAIR) {
+        continue;
+      }
+      if (!isSameType(arg.type, closure.sig.args[i])) {
+        throw new InvalidTypeError(
+          this.currentCall,
+          this.currentSource,
+          `argument ${i}`,
+          this.getTypeName(closure.sig.args[i]),
+          this.getTypeName(arg.type, arg),
+        );
+      }
+    }
+    const result = yield* closure.func(...args);
+    if (
+      result.type !== returnType &&
+      returnType !== DataType.ANY &&
+      !(
+        (returnType === DataType.PAIR || returnType === DataType.LIST) &&
+        result.type === DataType.ARRAY
+      ) &&
+      !(returnType === DataType.ARRAY && result.type === DataType.PAIR)
+    ) {
+      throw new InvalidTypeError(
+        this.currentCall,
+        this.currentSource,
+        "return",
+        this.getTypeName(returnType),
+        this.getTypeName(result.type, result),
+      );
+    }
+    return result as TypedValue<NoInfer<T>>;
+  }
+  async *closure_call_unchecked<T extends DataType>(
+    c: TypedValue<DataType.CLOSURE, T>,
+    args: TypedValue<DataType>[],
+  ): AsyncGenerator<void, TypedValue<NoInfer<T>>, undefined> {
+    const closure = this.closureMap.get(c.value);
+    if (closure === undefined) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, c.value, "closure");
+    }
+    return (yield* closure.func(...args)) as TypedValue<NoInfer<T>>;
+  }
+  /** Calls a synchronous closure if available; undefined signals asynchronous fallback. */
+  closure_call_sync<T extends DataType>(
+    c: TypedValue<DataType.CLOSURE, T>,
+    args: TypedValue<DataType>[],
+  ): TypedValue<NoInfer<T>> | undefined {
+    const func = this.closureMap.get(c.value)?.func as
+      | (ExternCallable<DataType[], T> & {
+          sync?: (...a: TypedValue<DataType>[]) => TypedValue<DataType> | undefined;
+        })
+      | undefined;
+    return func?.sync?.(...args) as TypedValue<NoInfer<T>> | undefined;
+  }
+  closure_arity_assert(c: TypedValue<DataType.CLOSURE>, arity: number): Promise<void> {
+    const closure = this.closureMap.get(c.value);
+    if (!closure) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, c.value, "closure");
+    }
+    if (closure.sig.args.length !== arity && !closure.isVararg) {
+      throw new InvalidArityError(
+        this.currentCall,
+        this.currentSource,
+        arity,
+        closure.sig.args.length,
+      );
+    }
+    return Promise.resolve();
+  }
+  opaque_make(v: unknown, immutable?: boolean): Promise<TypedValue<DataType.OPAQUE>> {
+    const opaqueValue: TypedValue<DataType.OPAQUE> = {
+      type: DataType.OPAQUE,
+      value: this.uniqueId++ as OpaqueIdentifier,
+    };
+    this.opaqueMap.set(opaqueValue.value, { value: v, immutable: immutable || false });
+    return Promise.resolve(opaqueValue);
+  }
+  opaque_get(o: TypedValue<DataType.OPAQUE>): Promise<unknown> {
+    const opaque = this.opaqueMap.get(o.value);
+    if (!opaque) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, o.value, "opaque");
+    }
+    return Promise.resolve(opaque.value);
+  }
+  opaque_update(o: TypedValue<DataType.OPAQUE>, v: unknown): Promise<void> {
+    const opaque = this.opaqueMap.get(o.value);
+    if (!opaque) {
+      throw new InvalidIdentifierError(this.currentCall, this.currentSource, o.value, "opaque");
+    }
+    if (opaque.immutable) {
+      throw new InvalidOpaqueUpdateError(this.currentCall, this.currentSource, o.value);
+    }
+    opaque.value = v;
+    return Promise.resolve();
+  }
+  tie(_dependent: TypedValue<DataType>, _dependee: TypedValue<DataType> | null): Promise<void> {
+    throw new Error("Method not implemented.");
+  }
+  untie(_dependent: TypedValue<DataType>, _dependee: TypedValue<DataType> | null): Promise<void> {
+    throw new Error("Method not implemented.");
+  }
+  async list(...elements: TypedValue<DataType>[]): Promise<TypedValue<DataType.LIST>> {
+    const list = await elements.reduceRight(
+      async (acc, el) => {
+        return this.pair_make(el, await acc);
+      },
+      Promise.resolve({ type: DataType.EMPTY_LIST, value: null }) as Promise<
+        TypedValue<DataType.LIST>
+      >,
+    );
+    return list;
+  }
+  // Arrays are flat; pair tails must form a proper, acyclic list.
+  private readListElements(xs: TypedValue<DataType>): TypedValue<DataType>[] {
+    if (xs.type === DataType.ARRAY) {
+      const array = this.arrayMap.get(xs.value);
+      if (!array) {
+        throw new InvalidIdentifierError(
+          this.currentCall,
+          this.currentSource,
+
+          xs.value,
+          "array",
+        );
+      }
+      return array.elements;
+    }
+    const result: TypedValue<DataType>[] = [];
+    let current: TypedValue<DataType> = xs;
+    while (current.type !== DataType.EMPTY_LIST) {
+      if (current.type !== DataType.PAIR) {
+        throw new InvalidTypeError(
+          this.currentCall,
+          this.currentSource,
+
+          "a list",
+          this.getTypeName(DataType.LIST),
+          this.getTypeName(current.type, current),
+        );
+      }
+      const pair = this.pairMap.get(current.value);
+      if (!pair) {
+        throw new InvalidIdentifierError(
+          this.currentCall,
+          this.currentSource,
+
+          current.value,
+          "pair",
+        );
+      }
+      result.push(pair.head);
+      current = pair.tail;
+    }
+    return result;
+  }
+  is_list(xs: TypedValue<DataType.LIST>): Promise<boolean> {
+    try {
+      this.readListElements(xs);
+      return Promise.resolve(true);
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+  list_to_vec(xs: TypedValue<DataType.LIST>): Promise<TypedValue<DataType>[]> {
+    try {
+      return Promise.resolve(this.readListElements(xs));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+  /** Folds right-to-left, passing the element before the accumulated value. */
+  async *accumulate<T extends DataType>(
+    op: TypedValue<DataType.CLOSURE, T>,
+    initial: TypedValue<T>,
+    sequence: TypedValue<DataType.LIST>,
+    resultType: T,
+  ): AsyncGenerator<void, TypedValue<NoInfer<T>>, undefined> {
+    let acc = initial;
+    const elements = this.readListElements(sequence);
+    for (let i = elements.length - 1; i >= 0; i--) {
+      acc = yield* this.closure_call(op, [elements[i], acc], resultType);
+    }
+    return acc;
+  }
+  length(xs: TypedValue<DataType.LIST>): Promise<number> {
+    return Promise.resolve(this.readListElements(xs).length);
+  }
+}

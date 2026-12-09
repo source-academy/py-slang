@@ -1,8 +1,7 @@
 import { ConductorError } from "@sourceacademy/conductor/common";
-import { IRunnerPlugin } from "@sourceacademy/conductor/runner";
-import { BaseDataVisualizerRunnerPlugin } from "@sourceacademy/runner-data-visualizer";
+import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { StmtNS } from "../../ast-types";
-import { GenericDataHandler } from "../../conductor/GenericDataHandler";
+import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
 import { RuntimeSourceError } from "../../errors";
 import { NativeStorage } from "../../types";
 import { Control } from "./control";
@@ -11,22 +10,18 @@ import { BuiltinValue, Stash, Value } from "./stash";
 import { InputStreamContext, WritableContext } from "./streams";
 import { Node } from "./types";
 
-/**
- * Stores the global context of the CSE engine,
- * including the control and stash, as well as other relevant information
- * such as the environment tree and loaded modules. This context is passed around and mutated during the evaluation of a program.
- */
+export interface DrawingService {
+  sendDrawing(values: Value[]): void | Promise<void>;
+}
+
+/** Mutable execution state shared by the CSE machine and its builtins. */
 export class Context {
   public control: Control;
   public stash: Stash;
 
   public conductor: IRunnerPlugin | null = null;
-  public evaluator: GenericDataHandler | null = null;
-  /** Set by the evaluator when a data-visualizer runner is registered (§2+); the `draw_data`
-   * builtin sends through this. Typed against the external abstract base, not the local concrete
-   * `PythonDataVisualizerRunnerPlugin` subclass, matching how `conductor`/`evaluator` above are
-   * typed by interface rather than by concrete class. */
-  public dataVisualizer: BaseDataVisualizerRunnerPlugin<Value> | null = null;
+  public evaluator: ModuleDataHandler | null = null;
+  public dataVisualizer: DrawingService | null = null;
 
   public streams:
     | {
@@ -37,20 +32,12 @@ export class Context {
         stdout: WritableContext<string>;
         stderr: WritableContext<ConductorError>;
         stdin: InputStreamContext;
-        /** Forces any output buffered by the current stdout stream out to the host immediately. */
+
         flushStdout?: () => void;
       };
   public errors: RuntimeSourceError[] = [];
   public prelude: string | null = null;
-  /** The SICPy chapter (1-4) currently running — stamped once by evaluate()
-   * (interpreter.ts). Lets error construction sites (e.g.
-   * UnsupportedOperandTypeError) phrase a type name chapter-appropriately
-   * (a "pair" and a length-2 "list" are the exact same runtime value here,
-   * with no way to tell them apart from the value alone — the chapter is
-   * what makes that call unambiguous: chapters 1-2 have no list-literal
-   * syntax at all, per NoListsValidator, so any array-shaped value there
-   * can only have come from pair()). Defaults to 4 (unrestricted), matching
-   * IOptions' own default. */
+  // Chapters 1-2 display cons cells as pairs; later chapters display lists.
   public variant: number = 4;
   runtime: {
     break: boolean;
@@ -66,16 +53,13 @@ export class Context {
     changepointSteps: number[];
   };
 
-  /**
-   * Used for storing the native context and other values
-   */
   nativeStorage: NativeStorage;
 
   constructor(program?: StmtNS.Stmt) {
     this.control = new Control(program);
     this.stash = new Stash();
     this.runtime = this.createEmptyRuntime();
-    //this.environment = createProgramEnvironment(context || this, false);
+
     if (this.runtime.environments.length === 0) {
       const globalEnvironment = this.createGlobalEnvironment();
       this.runtime.environments.push(globalEnvironment);
@@ -117,7 +101,7 @@ export class Context {
   public reset(program?: StmtNS.Stmt): void {
     this.control = new Control(program);
     this.stash = new Stash();
-    //this.environment = createProgramEnvironment(this, false);
+
     this.errors = [];
   }
 
@@ -125,7 +109,7 @@ export class Context {
     const newContext = new Context();
     newContext.control = this.control.copy();
     newContext.stash = this.stash.copy();
-    //newContext.environments = this.copyEnvironment(this.environments);
+
     return newContext;
   }
 

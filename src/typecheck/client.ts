@@ -1,9 +1,17 @@
 import { WORKSPACE_ROOT } from "./constants";
+import {
+  configurationSchema,
+  messageSchema,
+  publicationSchema,
+  workerRequestSchema,
+  type LspDiagnostic,
+  type Message,
+  type PublishDiagnostics,
+} from "./protocol";
 
-/**
- * What the client needs of a worker: a browser `Worker` has it, and so does the adapter of a Node
- * worker thread (node-worker.ts), which the tests and the command line use.
- */
+export type { LspDiagnostic } from "./protocol";
+
+/** The worker capabilities required by the language-server client. */
 export interface WorkerLike {
   postMessage(message: unknown, transfer?: Transferable[]): void;
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -11,58 +19,23 @@ export interface WorkerLike {
   terminate(): void;
 }
 
-/** Starts the checker's worker (dist/TypedPy4Checker.js). Called again for the worker that pyright asks for. */
 export type WorkerFactory = () => WorkerLike;
 
-/** A diagnostic of the language server, as it sends it. Lines and characters count from 0. */
-export interface LspDiagnostic {
-  range: {
-    start: { line: number; character: number };
-    end: { line: number; character: number };
-  };
-  /** 1 error, 2 warning, 3 information, 4 hint */
-  severity?: 1 | 2 | 3 | 4;
-  code?: string | number;
-  message: string;
-  source?: string;
-}
-
-interface Message {
-  jsonrpc?: "2.0";
-  id?: number;
-  method?: string;
-  params?: unknown;
-  result?: unknown;
-  error?: unknown;
-  type?: string;
-  port?: unknown;
-  initialData?: unknown;
-}
-
-interface PublishDiagnostics {
-  uri: string;
-  version?: number;
-  diagnostics: LspDiagnostic[];
+interface PendingCheck {
+  version: number;
+  latest?: LspDiagnostic[];
+  flushing: boolean;
+  resolve(diagnostics: LspDiagnostic[]): void;
+  reject(error: Error): void;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
-/** The URI of a file of the program. */
 export function fileUri(name: string): string {
   return `file://${WORKSPACE_ROOT}/${name}`;
 }
 
-/**
- * A client of the language server in the checker's worker: the part of the language server protocol
- * that checking needs. The worker is basedpyright's web worker (a language server that talks through
- * `postMessage`); see src/typecheck/bundler/bundle.ts.
- *
- * The worker needs two things from its host that a language server on its own would not: a first
- * message that boots it (`browser/boot`), and a second worker, for the analysis in the background,
- * which it asks for with `browser/newWorker` and hands one end of a message channel.
- *
- * One check at a time: calls are queued.
- */
+/** Queues checks against a browser or Node worker running the language server. */
 export class PyrightClient {
   private nextId = 1;
   private readonly pending = new Map<
@@ -70,20 +43,9 @@ export class PyrightClient {
     { resolve(v: unknown): void; reject(e: Error): void }
   >();
   private readonly versions = new Map<string, number>();
-  /** The files that are being checked, by URI: what to do with the diagnostics that the server publishes. */
-  private readonly waiting = new Map<
-    string,
-    {
-      version: number;
-      /** The latest diagnostics that the server published for this version of the file. */
-      latest?: LspDiagnostic[];
-      /** Whether we are waiting for the answer to the request that follows the last publication. */
-      flushing: boolean;
-      resolve(diagnostics: LspDiagnostic[]): void;
-      reject(error: Error): void;
-    }
-  >();
-  /** Whether the server is analyzing (between `pyright/beginProgress` and `pyright/endProgress`). */
+
+  private readonly waiting = new Map<string, PendingCheck>();
+
   private analyzing = false;
   private readonly workers: WorkerLike[] = [];
   private queue: Promise<unknown> = Promise.resolve();
@@ -94,15 +56,12 @@ export class PyrightClient {
     private readonly createWorker: WorkerFactory,
   ) {
     this.workers.push(worker);
-    worker.onmessage = event => this.receive(event.data as Message);
+    worker.onmessage = event => this.receive(event.data);
     worker.onerror = event =>
       this.fail(new Error(`the type checker's worker failed: ${String(event)}`));
   }
 
-  /**
-   * Starts the worker and the language server in it. `files` are more files of the program, by name
-   * (the program itself is given to {@link check}).
-   */
+  /** Starts the language server with optional additional files indexed by name. */
   static async start(
     createWorker: WorkerFactory,
     files: Record<string, string> = {},
@@ -116,10 +75,7 @@ export class PyrightClient {
       processId: null,
       rootUri: `file://${WORKSPACE_ROOT}`,
       workspaceFolders: [{ uri: `file://${WORKSPACE_ROOT}`, name: "workspace" }],
-      // The server publishes the diagnostics (see `published` for which publication is the answer).
-      // Not the other way, asking for them (`textDocument/diagnostic`): under Node that works, but
-      // in a browser (Chromium, Firefox, WebKit) the server never answered such a request. The
-      // cause was not found: this is what was seen.
+
       capabilities: { textDocument: { publishDiagnostics: {} } },
       initializationOptions: { files: embedded },
     });
@@ -127,18 +83,13 @@ export class PyrightClient {
     return client;
   }
 
-  /**
-   * Checks the file `name` of the program with the given text and returns the diagnostics, all
-   * severities. A name that has been checked before is a new version of that file. Files that
-   * other files import are made known by checking them first.
-   */
+  /** Checks a new version of a file and returns its diagnostics, including warnings and hints. */
   check(name: string, text: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<LspDiagnostic[]> {
     const result = this.queue.then(() => this.checkNow(name, text, timeoutMs));
     this.queue = result.catch(() => undefined);
     return result;
   }
 
-  /** Stops the workers. */
   dispose(): void {
     this.disposed = true;
     this.fail(new Error("the type checker was disposed"));
@@ -152,7 +103,17 @@ export class PyrightClient {
     const version = (this.versions.get(uri) ?? 0) + 1;
     this.versions.set(uri, version);
 
-    const answer = new Promise<LspDiagnostic[]>((resolve, reject) => {
+    const answer = this.waitForDiagnostics(uri, version, timeoutMs);
+    this.openDocument(uri, version, text);
+    return answer;
+  }
+
+  private waitForDiagnostics(
+    uri: string,
+    version: number,
+    timeoutMs: number,
+  ): Promise<LspDiagnostic[]> {
+    return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(uri);
         reject(new Error(`the type checker did not answer within ${timeoutMs} ms`));
@@ -172,20 +133,18 @@ export class PyrightClient {
         },
       });
     });
+  }
 
+  private openDocument(uri: string, version: number, text: string): void {
     if (version === 1) {
-      // An empty file in the server's file system, so that other files can import it; its text
-      // is the open document's.
       this.notify("pyright/createFile", { uri });
     } else {
-      // Not `didChange`: the server waits a quarter of a second after a change, in case there are
-      // more. Opening the document again is analyzed at once.
+      // Reopening avoids the language server's debounce on changes.
       this.notify("textDocument/didClose", { textDocument: { uri } });
     }
     this.notify("textDocument/didOpen", {
       textDocument: { uri, languageId: "python", version, text },
     });
-    return answer;
   }
 
   private send(message: Message): void {
@@ -204,68 +163,95 @@ export class PyrightClient {
     this.send({ method, params });
   }
 
-  private receive(message: Message): void {
+  private receive(raw: unknown): void {
+    const parsed = messageSchema.safeParse(raw);
+    if (!parsed.success) {
+      this.fail(new Error("the type checker sent an invalid message"));
+      return;
+    }
+    const message = parsed.data;
+    this.dispatch(message);
+  }
+
+  private dispatch(message: Message): void {
     if (message.type === "browser/newWorker") {
-      // The server asks for a worker for the analysis in the background, with one end of a channel.
-      const background = this.createWorker();
-      background.onerror = event =>
-        this.fail(new Error(`the type checker's background worker failed: ${String(event)}`));
-      this.workers.push(background);
-      background.postMessage(
-        {
-          type: "browser/boot",
-          mode: "background",
-          port: message.port,
-          initialData: message.initialData,
-        },
-        [message.port as Transferable],
-      );
+      return this.startBackgroundWorker(message);
+    }
+    switch (message.method) {
+      case "pyright/beginProgress":
+        return this.updateProgress(true);
+      case "pyright/endProgress":
+        return this.updateProgress(false);
+      case "textDocument/publishDiagnostics":
+        return this.receiveDiagnostics(message.params);
+    }
+    if (message.id === undefined) return;
+    if (message.method === undefined) this.completeRequest(message);
+    else this.answerRequest(message);
+  }
+
+  private startBackgroundWorker(message: Message): void {
+    const request = workerRequestSchema.safeParse(message);
+    if (!request.success) {
+      this.fail(new Error("the type checker sent an invalid worker request"));
       return;
     }
-    if (message.method === "pyright/beginProgress") {
-      this.analyzing = true;
-      return;
-    }
-    if (message.method === "pyright/endProgress") {
-      this.analyzing = false;
+    const background = this.createWorker();
+    background.onerror = event =>
+      this.fail(new Error(`the type checker's background worker failed: ${String(event)}`));
+    this.workers.push(background);
+    background.postMessage(
+      {
+        type: "browser/boot",
+        mode: "background",
+        port: request.data.port,
+        initialData: request.data.initialData,
+      },
+      [request.data.port],
+    );
+  }
+
+  private updateProgress(analyzing: boolean): void {
+    this.analyzing = analyzing;
+    if (!analyzing) {
       for (const waiting of [...this.waiting.entries()]) this.flush(...waiting);
-      return;
-    }
-    if (message.method === "textDocument/publishDiagnostics") {
-      this.published(message.params as PublishDiagnostics);
-      return;
-    }
-    if (message.id !== undefined && message.method === undefined) {
-      // The answer to one of our requests.
-      const pending = this.pending.get(message.id);
-      this.pending.delete(message.id);
-      if (message.error) pending?.reject(new Error(JSON.stringify(message.error)));
-      else pending?.resolve(message.result);
-      return;
-    }
-    if (message.id !== undefined && message.method !== undefined) {
-      // A request of the server: it asks for its configuration; there is none beyond the file.
-      const items = (message.params as { items?: unknown[] } | undefined)?.items;
-      this.send({
-        id: message.id,
-        result: message.method === "workspace/configuration" ? (items ?? []).map(() => ({})) : null,
-      });
-      return;
     }
   }
 
-  /**
-   * The server analyzes in batches and publishes the diagnostics of the files of each batch, so a file
-   * can be published more than once: what it has found so far, which can be wrong (a file that imports
-   * another has no errors yet, or the other has changed since), and again when the files that it
-   * depends on are done. Which publication is the last depends on how the batches fall, which depends
-   * on how fast the processor is. What is known is that the server has no more to analyze when it
-   * ends the analysis (`pyright/endProgress`), and that it sends what it publishes at the end in the
-   * same turn. So the answer is the latest publication for the version of the file once the analysis
-   * has ended and the server has answered a request that we sent after that: the server handles what
-   * it receives one at a time, and what it sends arrives in the order that it was sent.
-   * (The publication with no version, which clears a file that was closed, is not an answer.)
-   */
+  private receiveDiagnostics(params: unknown): void {
+    const publication = publicationSchema.safeParse(params);
+    if (!publication.success) {
+      this.fail(new Error("the type checker sent invalid diagnostics"));
+      return;
+    }
+    this.published(publication.data);
+  }
+
+  private completeRequest(message: Message): void {
+    if (typeof message.id !== "number") return;
+    const pending = this.pending.get(message.id);
+    this.pending.delete(message.id);
+    if (message.error) pending?.reject(new Error(JSON.stringify(message.error)));
+    else pending?.resolve(message.result);
+  }
+
+  private answerRequest(message: Message): void {
+    if (message.method !== "workspace/configuration") {
+      this.send({ id: message.id, result: null });
+      return;
+    }
+    const configuration = configurationSchema.safeParse(message.params);
+    if (!configuration.success) {
+      this.send({
+        id: message.id,
+        error: { code: -32602, message: "Invalid workspace/configuration parameters" },
+      });
+      return;
+    }
+    this.send({ id: message.id, result: (configuration.data?.items ?? []).map(() => ({})) });
+  }
+
+  // Publications can repeat per version; accept the latest after progress ends and a response barrier.
   private published({ uri, version, diagnostics }: PublishDiagnostics): void {
     const waiting = this.waiting.get(uri);
     if (!waiting || version !== waiting.version) return;
@@ -273,21 +259,16 @@ export class PyrightClient {
     this.flush(uri, waiting);
   }
 
-  /** Ask the server for something, when it is not analyzing and we have a publication: see {@link published}. */
-  private flush(
-    uri: string,
-    waiting: { latest?: LspDiagnostic[]; flushing: boolean; resolve(d: LspDiagnostic[]): void },
-  ): void {
+  private flush(uri: string, waiting: PendingCheck): void {
     if (this.analyzing || waiting.latest === undefined || waiting.flushing) return;
     waiting.flushing = true;
     const answered = () => {
       waiting.flushing = false;
-      // A new analysis may have begun since: then it ends with the final publication, which comes
-      // after this one.
+
       if (this.analyzing || waiting.latest === undefined) return;
       if (this.waiting.get(uri) === waiting) waiting.resolve(waiting.latest);
     };
-    // Any answer will do, also the error for a command that does not exist.
+    // Even an unknown-command response orders earlier diagnostics before this result.
     this.request("workspace/executeCommand", { command: "py-slang.barrier", arguments: [] }).then(
       answered,
       answered,

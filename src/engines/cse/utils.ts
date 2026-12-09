@@ -11,7 +11,8 @@ import {
   UnassignedLocalError,
 } from "../../errors/errors";
 import { Token, TokenType } from "../../tokenizer";
-import { isStatementSequence } from "./closure";
+import { isInstr, isNode, isStatementSequence } from "./guards";
+export { isInstr, isNode } from "./guards";
 import { Context } from "./context";
 import { Control, ControlItem } from "./control";
 import { currentEnvironment, Environment, UNASSIGNED } from "./environment";
@@ -30,10 +31,6 @@ import {
 export function getProgramEnvironment(context: Context): Environment | null {
   return context.runtime.environments.find(env => env.name === "programEnvironment") ?? null;
 }
-
-export const isNode = (command: ControlItem): command is Node => {
-  return !isInstr(command);
-};
 
 type PropertySetter = Map<string, Transformer>;
 type Transformer = (item: ControlItem) => ControlItem;
@@ -250,10 +247,6 @@ export function isEnvDependent(item: ControlItem | null | undefined): boolean {
 
   return false;
 }
-
-export const isInstr = (item: ControlItem): item is Instr & { isEnvDependent?: boolean } => {
-  return "instrType" in item;
-};
 
 export const envChanging = (command: ControlItem): boolean => {
   return isEnvDependent(command);

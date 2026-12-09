@@ -1,3 +1,4 @@
+import { readCompoundElements } from "../../modules/compound";
 import {
   ClosureIdentifier,
   DataType,
@@ -179,25 +180,6 @@ export async function pythonToModule(
     case "function":
       throw new Error("This construct is not supported in module interop");
   }
-}
-
-/**
- * Reads a PAIR or ARRAY's elements uniformly: a PAIR is always exactly 2 (head, tail - whatever
- * they are, not necessarily a proper list continuation - e.g. sound's Sound is (wave, duration),
- * a dotted pair whose second element is a plain NUMBER), an ARRAY is however many array_length
- * reports. Deliberately NOT list_to_vec: that walks a chain expecting it to terminate in
- * EMPTY_LIST (a *proper list* invariant), which a raw dotted pair doesn't satisfy - this is a
- * flat "give me this compound value's N elements" read, nothing more.
- */
-async function readCompoundElements(
-  evaluator: NonNullable<Context["evaluator"]>,
-  value: TypedValue<DataType.ARRAY> | TypedValue<DataType.PAIR>,
-): Promise<TypedValue<DataType>[]> {
-  if (value.type === DataType.PAIR) {
-    return [await evaluator.pair_head(value), await evaluator.pair_tail(value)];
-  }
-  const length = await evaluator.array_length(value);
-  return Promise.all(Array.from({ length }, (_, i) => evaluator.array_get(value, i)));
 }
 
 export async function moduleToPython(

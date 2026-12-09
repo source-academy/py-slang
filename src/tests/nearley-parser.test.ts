@@ -867,7 +867,6 @@ describe("Assert statement", () => {
 describe("Token tracking", () => {
   test("every node has startToken and endToken", () => {
     const result = parse("x = 1 + 2\n");
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     function check(node: any) {
       expect(node.startToken).toBeDefined();
       expect(node.endToken).toBeDefined();

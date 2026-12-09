@@ -33,7 +33,8 @@ import type { PVMLBoxType } from "./engines/pvml/types";
 import { parse } from "./parser";
 import { analyzeWithEnvironments } from "./resolver";
 import { RECURSION_ERROR_MESSAGE, isStackOverflow } from "./errors/recursion";
-import { RunError, VARIANT_GROUPS } from "./runner";
+import { RunError } from "./errors/run";
+import { VARIANT_GROUPS } from "./stdlib/groups";
 import type { Group } from "./stdlib/utils";
 import { Token, TokenType } from "./tokenizer";
 
