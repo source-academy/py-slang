@@ -17,12 +17,10 @@ import { SHARED_STATE_GLOBALS } from "./runtime";
 
 const APPLY_SIGNATURE = "(param i32 i32 i32) (result i32 i64)";
 
-/**
- * Turns the module's own mutable runtime-state globals into imports from the session's shared
- * `WebAssembly.Global`s, and adds the table and the previous-chunk import that `$_apply` forwards
- * through (see applyFuncFactory). The WAT builder has no global imports, hence the text surgery;
- * imports only have to precede the definitions of their own kind.
- */
+// Turns the module's own mutable runtime-state globals into imports from the session's shared
+// `WebAssembly.Global`s, and adds the table and the previous-chunk import that `$_apply` forwards
+// through (see applyFuncFactory). The WAT builder has no global imports, hence the text surgery;
+// imports only have to precede the definitions of their own kind.
 function shareSessionState(wat: string, hasPrevious: boolean): string {
   const imports: string[] = [
     `(type $_apply_type (func ${APPLY_SIGNATURE}))`,
@@ -33,7 +31,7 @@ function shareSessionState(wat: string, hasPrevious: boolean): string {
   }
   for (const name of SHARED_STATE_GLOBALS) {
     const definition = new RegExp(
-      `\\(global ${name.replace("$", "\\$")} \\(mut i32\\) [^\n]*\\)\\n?`,
+      `\\(global ${name.replaceAll("$", "\\$")} \\(mut i32\\) [^\n]*\\)\\n?`,
     );
     if (!definition.test(wat)) {
       throw new Error(`Session compile: global ${name} not found in generated module`);

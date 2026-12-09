@@ -147,4 +147,13 @@ describe("WASM REPL persistence", () => {
     expect(errors).toEqual([]);
     expect(outputs).toEqual(["hi", "2"]);
   });
+
+  test("an error deep inside a call leaves the global frame intact", async () => {
+    const { run, errors } = makeSession();
+    await run("x = 10\ndef boom(n):\n    return 1 / n\ndef outer():\n    return boom(0)\n");
+    await run("outer()");
+    expect(errors.length).toBeGreaterThan(0);
+    expect(await run("x")).toEqual(["10"]);
+    expect(await run("boom(2)")).toEqual(["0.5"]);
+  });
 });

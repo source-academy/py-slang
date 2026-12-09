@@ -20,6 +20,8 @@ import {
   CURR_ENV,
   SHADOW_STACK_PTR,
   SHADOW_STACK_RESERVED_SIZE,
+  SHADOW_STACK_SLOT_SIZE,
+  SHADOW_STACK_TAG,
   SHARED_STATE_GLOBALS,
   HEAP_PTR,
   FROM_SPACE_START_PTR,
@@ -100,13 +102,19 @@ export class WasmSession {
     return this.stateGlobals.get(name)!;
   }
 
-  /** Follows parent pointers from the current environment up to the global frame (the only
-   * one without a parent): after a trap the current environment can be a function's. */
+  // After a trap the current environment can be a function's, or an imported call's argument
+  // frame (no parent), so it can't be followed up to the global frame. The outermost call's saved
+  // return environment, at the bottom of the shadow stack, is the global frame at top level, and
+  // the GC keeps it up to date; with no call in progress, the current environment is it.
   private globalFrame(): number {
     const view = new DataView(this.memory.buffer);
-    let env = this.global(CURR_ENV).value as number;
-    while (env !== 0 && view.getUint32(env, true) !== 0) env = view.getUint32(env, true);
-    return env;
+    const top = this.global(SHADOW_STACK_PTR).value as number;
+    for (let p = this.memoryEnd - SHADOW_STACK_SLOT_SIZE; p >= top; p -= SHADOW_STACK_SLOT_SIZE) {
+      if (view.getInt32(p, true) === SHADOW_STACK_TAG.CALL_RETURN_ADDR) {
+        return view.getUint32(p + 4, true);
+      }
+    }
+    return this.global(CURR_ENV).value as number;
   }
 
   private buildScript(code: string): { script: string; prelude: string } {
@@ -238,8 +246,9 @@ export class WasmSession {
         debugFunctions: wasmExports,
       };
     } finally {
+      const frame = this.globalFrame();
       this.global(SHADOW_STACK_PTR).value = this.memoryEnd;
-      this.global(CURR_ENV).value = this.globalFrame();
+      this.global(CURR_ENV).value = frame;
     }
   }
 }
