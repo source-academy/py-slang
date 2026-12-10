@@ -73,6 +73,7 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
     const program = compiler.compileProgram(ast);
     const interpreter = new PVMLInterpreter(program, {
       sendOutput: msg => this.conductor.sendOutput(msg),
+      requestInput: prompt => this.conductor.requestInput(prompt),
       globalEnv: this.globalEnv,
       programText: script,
       variant: this.variant,
