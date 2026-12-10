@@ -5,7 +5,6 @@ import { z } from "zod";
 export type RunConfig = z.infer<typeof runConfigSchema>;
 
 const runConfigSchema = z.object({
-  stepLimit: z.number().int().nonnegative().optional().catch(undefined),
   breakpointLines: z.array(z.number().int().positive()).optional().catch(undefined),
 });
 

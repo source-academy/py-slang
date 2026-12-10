@@ -162,23 +162,9 @@ describe("PyCseEvaluator3/4 (CSE snapshots)", () => {
     expect(secondBreakpointSteps).toEqual([]);
   });
 
-  test("the step limit is the number at the slider's right end: one less than the snapshots", async () => {
-    for (const stepLimit of [1, 10, 11]) {
-      const { conductor, errors, sendSnapshots } = makeMockConductor({
-        "/__cse_config__": JSON.stringify({ stepLimit }),
-      });
-      const evaluator = new PyCseEvaluator3(conductor);
-      await evaluator.evaluateChunk("x = 0\nwhile True:\n    x = x + 1");
-      expect(errors).toEqual([]);
-      const [snapshots] = sendSnapshots.mock.calls[0];
-      // The slider runs from 0 (the first snapshot): its right end is stepLimit.
-      expect(snapshots.length - 1).toBe(stepLimit);
-    }
-  });
-
   test("gutter-click breakpoint lines from /__cse_config__ (#383) surface in sendSnapshots", async () => {
     // The host has no dedicated message for gutter clicks; it serves them through the same
-    // /__cse_config__ virtual file evaluateChunk already fetches stepLimit from (see runConfig.ts).
+    // /__cse_config__ virtual file evaluateChunk already fetches (see runConfig.ts).
     const { conductor, errors, sendSnapshots } = makeMockConductor({
       "/__cse_config__": JSON.stringify({ breakpointLines: [2] }),
     });
@@ -224,9 +210,6 @@ describe("PyCseEvaluator3/4 (CSE snapshots)", () => {
 // allows (see src/validator/sublanguages.ts for that).
 describe("PyCseEvaluator3/4 (streaming)", () => {
   const LOOP = (n: number) => `i = 0\nwhile i < ${n}:\n    i = i + 1\n`;
-  const config = (stepLimit: number): Record<string, string> => ({
-    "/__cse_config__": JSON.stringify({ stepLimit }),
-  });
 
   test("the snapshots go out in batches while the run goes on, and the run ends complete", async () => {
     const { conductor, batches, ends, errors } = makeMockConductor();
@@ -238,7 +221,7 @@ describe("PyCseEvaluator3/4 (streaming)", () => {
     expect(ends).toEqual([{ status: "complete" }]);
   });
 
-  test("without a host limit, a long run is cut off at the machine's own cap, and says why", async () => {
+  test("a long run is cut off at the machine's own cap, and says why", async () => {
     const { conductor, batches, ends } = makeMockConductor();
     await new PyCseEvaluator3(conductor).evaluateChunk(LOOP(100000));
 
@@ -247,21 +230,6 @@ describe("PyCseEvaluator3/4 (streaming)", () => {
     expect(ends).toEqual([
       { status: "cut-off", reason: `the limit of ${CSE_STEP_CAP} steps was reached` },
     ]);
-  });
-
-  test("the host's limit caps what is sent, and the run says that it was cut off by it", async () => {
-    const { conductor, batches, ends } = makeMockConductor(config(12));
-    await new PyCseEvaluator3(conductor).evaluateChunk(LOOP(100000));
-
-    expect(batches.flatMap(batch => batch.snapshots)).toHaveLength(13);
-    expect(ends).toEqual([{ status: "cut-off", reason: "the limit of 12 steps was reached" }]);
-  });
-
-  test("a host limit above the cap does not raise it", async () => {
-    const { conductor, batches } = makeMockConductor(config(10 * CSE_STEP_CAP));
-    await new PyCseEvaluator3(conductor).evaluateChunk(LOOP(100000));
-
-    expect(batches.flatMap(batch => batch.snapshots)).toHaveLength(CSE_STEP_CAP + 1);
   });
 
   test("a program that fails keeps the steps up to the failure, ends the run, and reports the error", async () => {

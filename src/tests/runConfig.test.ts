@@ -22,10 +22,10 @@ describe("fetchRunConfig", () => {
 
   test("prefers the new name when a host serves both", async () => {
     const host = hostWith({
-      "/__run_config__": JSON.stringify({ stepLimit: 5 }),
-      "/__cse_config__": JSON.stringify({ stepLimit: 9 }),
+      "/__run_config__": JSON.stringify({ breakpointLines: [5] }),
+      "/__cse_config__": JSON.stringify({ breakpointLines: [9] }),
     });
-    expect(await fetchRunConfig(host)).toEqual({ stepLimit: 5 });
+    expect(await fetchRunConfig(host)).toEqual({ breakpointLines: [5] });
   });
 
   test("is empty when there is no file, or it is not JSON", async () => {
@@ -42,29 +42,19 @@ describe("fetchRunConfig", () => {
     },
   );
 
-  test.each(["5", -1, 1.5, null, {}, Number.MAX_SAFE_INTEGER + 1])(
-    "ignores an invalid step limit while preserving valid breakpoints: %p",
-    async stepLimit => {
-      const host = hostWith({
-        "/__run_config__": JSON.stringify({ stepLimit, breakpointLines: [2, 4] }),
-      });
-      expect(await fetchRunConfig(host)).toEqual({ breakpointLines: [2, 4] });
-    },
-  );
-
   test.each(["2", [0], [-1], [1.5], ["2"], null, {}, [Number.MAX_SAFE_INTEGER + 1]])(
-    "ignores invalid breakpoint lines while preserving a valid step limit: %p",
+    "ignores invalid breakpoint lines: %p",
     async breakpointLines => {
-      const host = hostWith({
-        "/__run_config__": JSON.stringify({ stepLimit: 0, breakpointLines }),
-      });
-      expect(await fetchRunConfig(host)).toEqual({ stepLimit: 0 });
+      const host = hostWith({ "/__run_config__": JSON.stringify({ breakpointLines }) });
+      expect(await fetchRunConfig(host)).toEqual({});
     },
   );
 
-  test("ignores unrecognized fields", async () => {
-    const host = hostWith({ "/__run_config__": '{"stepLimit":5,"extra":true}' });
-    expect(await fetchRunConfig(host)).toEqual({ stepLimit: 5 });
+  test("ignores unrecognized fields, including a step limit that a host no longer sends", async () => {
+    const host = hostWith({
+      "/__run_config__": '{"stepLimit":5,"extra":true,"breakpointLines":[3]}',
+    });
+    expect(await fetchRunConfig(host)).toEqual({ breakpointLines: [3] });
   });
 
   test("uses defaults if the host cannot serve configuration", async () => {

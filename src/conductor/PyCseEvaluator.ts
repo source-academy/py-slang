@@ -182,7 +182,7 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   private async sendSnapshots(script: string, ast: StmtNS.FileInput): Promise<void> {
     const config = await fetchRunConfig(this.conductor);
     // The slider starts at zero, so N steps require N + 1 snapshots.
-    const maxSnapshots = Math.min(config.stepLimit ?? CSE_STEP_CAP, CSE_STEP_CAP) + 1;
+    const maxSnapshots = CSE_STEP_CAP + 1;
     markBreakpoints(ast, config.breakpointLines ?? []);
     const { control, stash } = this.context;
     let end: CseTraceEnd = { status: "complete" };
