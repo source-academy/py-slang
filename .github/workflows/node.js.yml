@@ -24,6 +24,18 @@ jobs:
           node-version-file: .node-version
           cache: yarn
       - run: yarn install --frozen-lockfile
+      - name: Install Elixir and Erlang
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes elixir erlang-base
+          elixir --version
+      - name: Report comment-only changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags origin "$BASE_SHA" --depth=1
+          yarn tsx scripts/comment-only-report.ts "$BASE_SHA"
       - run: yarn run build --all
       - run: yarn run format:ci
       - run: yarn run lint
