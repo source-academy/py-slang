@@ -6,12 +6,19 @@ import { BoolValue, BuiltinValue, ListValue, NoneValue, Value } from "../engines
 import { displayOutput } from "../engines/cse/streams";
 import { TypeError } from "../errors";
 import linkedListPrelude from "./linked-list.prelude";
+import { isProperChain, LlistOps, llistText } from "./llist-text";
 import { GroupName, minArgMap, toPythonString, Validate } from "./utils";
 
 const linkedListBuiltins = new Map<string, BuiltinValue>();
 
 export const isPair = (value: Value): value is ListValue => {
   return value.type === "list" && value.value.length === 2;
+};
+
+const VALUE_OPS: LlistOps<Value> = {
+  parts: value => (isPair(value) ? (value.value as unknown as readonly [Value, Value]) : undefined),
+  isNone: value => value.type === "none",
+  leaf: value => toPythonString(value, true),
 };
 
 /**
@@ -21,12 +28,7 @@ export const isPair = (value: Value): value is ListValue => {
  * `engines/cse/modules.ts`), where a plain 2-element list shouldn't be misidentified as a pair
  * chain just because it happens to have length 2.
  */
-export const isProperList = (value: Value): boolean => {
-  if (value.type === "none") {
-    return true;
-  }
-  return isPair(value) && isProperList(value.value[1]);
-};
+export const isProperList = (value: Value): boolean => isProperChain(value, VALUE_OPS);
 
 class LinkedListBuiltins {
   @Validate(2, 2, "pair", true)
@@ -79,35 +81,10 @@ class LinkedListBuiltins {
     return isProperList(value);
   }
 
-  static _print_llist(
-    value: Value,
-    source: string,
-    command: ExprNS.Call,
-    context: Context,
-  ): string {
-    if (!LinkedListBuiltins._is_llist(value)) {
-      if (!isPair(value)) {
-        return toPythonString(value, true);
-      }
-      const string1 = LinkedListBuiltins._print_llist(value.value[0], source, command, context);
-      const string2 = LinkedListBuiltins._print_llist(value.value[1], source, command, context);
-      return "[" + string1 + ", " + string2 + "]";
-    }
-
-    let string = "llist(";
-    let current = value;
-
-    while (current.type == "list" && current.value.length === 2) {
-      string += LinkedListBuiltins._print_llist(current.value[0], source, command, context);
-      string += ", ";
-      current = LinkedListBuiltins.tail([current], source, command, context);
-    }
-    if (string.endsWith(", ")) {
-      string = string.slice(0, -2);
-    }
-    string += ")";
-    return string;
+  static _print_llist(value: Value): string {
+    return llistText(value, VALUE_OPS);
   }
+
   @Validate(1, 1, "print_llist", true)
   static async print_llist(
     args: Value[],
@@ -115,7 +92,7 @@ class LinkedListBuiltins {
     command: ExprNS.Call,
     context: Context,
   ): Promise<NoneValue> {
-    const stringValue = LinkedListBuiltins._print_llist(args[0], source, command, context);
+    const stringValue = LinkedListBuiltins._print_llist(args[0]);
     await displayOutput(context, stringValue + "\n");
     return { type: "none" };
   }
