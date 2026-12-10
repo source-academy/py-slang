@@ -15,7 +15,6 @@ interface NearleyColumn {
   scannable: { rule: { symbols: unknown[] }; dot: number }[];
 }
 
-/** The terminals that the parser would have accepted as its token number `index`. */
 function expectedAt(parser: nearley.Parser, index: number): Expected {
   const expected: Expected = { literals: new Set(), types: new Set() };
   // Nearley keeps its chart of states on the parser but does not type it.
@@ -83,7 +82,6 @@ export class NearleyParser {
     }
   }
 
-  /** The error for a parse that stopped at token `index` (one past the last when input ran out). */
   private syntaxError(parser: nearley.Parser, index: number): ParseError {
     const problem = describeSyntaxProblem(pythonLexer.tokens, index, expectedAt(parser, index));
     return new ParseError(

@@ -15,6 +15,13 @@ const CASES: [string, string][] = [
   ["for i in range(3)\n    pass\n", "SyntaxError at line 1, column 18: expected ':'"],
   ["class A\n    pass\n", "SyntaxError at line 1, column 8: expected ':'"],
   ["if True:\n    pass\nelse\n    pass\n", "SyntaxError at line 3, column 5: expected ':'"],
+  ["if True", "SyntaxError at line 1, column 8: expected ':'"],
+  ["def f()", "SyntaxError at line 1, column 8: expected ':'"],
+  ["x = 1 +", "SyntaxError at line 1, column 8: invalid syntax"],
+  [
+    "if True:",
+    "IndentationError at line 1, column 9: expected an indented block after 'if' statement on line 1",
+  ],
   ["x = (1 + 2\n", "SyntaxError at line 1, column 5: '(' was never closed"],
   ["x = [1,\n", "SyntaxError at line 1, column 5: '[' was never closed"],
   ["def f():\n    return (\n", "SyntaxError at line 2, column 12: '(' was never closed"],

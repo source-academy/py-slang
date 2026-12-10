@@ -45,7 +45,6 @@ function openBrackets(tokens: moo.Token[], upTo: number): moo.Token[] {
   return stack;
 }
 
-/** The first token of the statement that ends just before `index`: the header of a block. */
 function headerBefore(tokens: moo.Token[], index: number): moo.Token | undefined {
   let end = index - 1;
   while (end >= 0 && tokens[end].type === "newline") end--;
@@ -55,7 +54,17 @@ function headerBefore(tokens: moo.Token[], index: number): moo.Token | undefined
   return tokens[start];
 }
 
-function missingBlock(tokens: moo.Token[], index: number, at: moo.Token): SyntaxProblem {
+function isBlockHeader(header: moo.Token | undefined): boolean {
+  const keyword = header ? text(header) : "";
+  return BLOCK_HEADERS.has(keyword) || keyword === "def" || keyword === "class";
+}
+
+function missingBlock(
+  tokens: moo.Token[],
+  index: number,
+  at: moo.Token,
+  position = { line: at.line, col: at.col },
+): SyntaxProblem {
   const header = headerBefore(tokens, index);
   const keyword = header ? text(header) : "";
   let what = "a block";
@@ -66,8 +75,7 @@ function missingBlock(tokens: moo.Token[], index: number, at: moo.Token): Syntax
   return {
     kind: "IndentationError",
     text: `expected an indented block after ${what}${line}`,
-    line: at.line,
-    col: at.col,
+    ...position,
   };
 }
 
@@ -84,7 +92,9 @@ export function describeSyntaxProblem(
   const failing = tokens[index];
   const last = tokens[tokens.length - 1];
   const at = failing ?? last;
-  const position = { line: at?.line ?? 1, col: at?.col ?? 1 };
+  // Input that ends too early has its caret just after the last token, unless that is a newline.
+  const afterLast = !failing && last && last.type !== "newline" ? text(last).length : 0;
+  const position = { line: at?.line ?? 1, col: (at?.col ?? 1) + afterLast };
 
   if (failing && CLOSERS.has(text(failing))) {
     const open = openBrackets(tokens, index).pop();
@@ -115,7 +125,13 @@ export function describeSyntaxProblem(
     return missingBlock(tokens, index, at);
   }
 
-  if (failing?.type === "newline" && expected.literals.has(":")) {
+  // A block header with its colon is the last thing in the input: the newline that would come
+  // before the body is not there either.
+  if (!failing && text(last) === ":" && isBlockHeader(headerBefore(tokens, index))) {
+    return missingBlock(tokens, index, at, position);
+  }
+
+  if ((!failing || failing.type === "newline") && expected.literals.has(":")) {
     return { kind: "SyntaxError", text: "expected ':'", ...position };
   }
 
