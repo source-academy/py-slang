@@ -13,14 +13,24 @@ defmodule CommentOnly do
 
     lines = String.split(source, "\n")
 
-    directives =
-      for %{line: line, column: column, text: text} <- comments,
-          Regex.match?(
-            ~r/\b(?:credo|dialyzer|sobelow|formatter|SPDX-License-Identifier|copyright)\b/i,
-            text
-          ) do
-        {line, column, text, Enum.at(lines, line)}
+    shebang =
+      case List.first(lines) do
+        line when is_binary(line) ->
+          if String.starts_with?(line, "#!"), do: [{1, 1, line, line}], else: []
+
+        _ ->
+          []
       end
+
+    directives =
+      shebang ++
+        (for %{line: line, column: column, text: text} <- comments,
+             Regex.match?(
+               ~r/\b(?:credo|dialyzer|sobelow|formatter|SPDX-License-Identifier|copyright)\b/i,
+               text
+             ) do
+           {line, column, text, Enum.at(lines, line)}
+         end)
 
     code =
       comments

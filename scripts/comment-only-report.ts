@@ -5,7 +5,10 @@ import ts from "typescript";
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 const DIRECTIVE =
-  /(?:\/\/\s*\/\s*<reference\b|@(?:ts-(?:ignore|expect-error|nocheck|check)|jsx(?:ImportSource|Runtime)?|jest-environment)\b|eslint(?:[-\s=]|$)|prettier-ignore\b|(?:istanbul|c8|v8)\s+ignore\b|webpack(?:ChunkName|Mode|Prefetch|Preload|Ignore|Include|Exclude)\b|vite-ignore\b|(?:#|@)__PURE__\b|__NO_SIDE_EFFECTS__\b|@(?:license|preserve)\b|SPDX-License-Identifier|copyright\b|source(?:URL|MappingURL)=)/i;
+  /(?:@(?:ts-(?:ignore|expect-error|nocheck|check)|jsx(?:ImportSource|Runtime)?|jest-environment)\b|prettier-ignore\b|(?:istanbul|c8|v8)\s+ignore\b|webpack(?:ChunkName|Mode|Prefetch|Preload|Ignore|Include|Exclude)\b|vite-ignore\b|(?:#|@)__PURE__\b|__NO_SIDE_EFFECTS__\b|@(?:license|preserve)\b|SPDX-License-Identifier|copyright\b|source(?:URL|MappingURL)=)/i;
+const ESLINT_DIRECTIVE =
+  /^\/[/\*]\s*(eslint(?:-env|-disable(?:-next-line|-line)?|-enable(?:-line)?)?)(?=\s|\*\/|$)/;
+const TRIPLE_SLASH_DIRECTIVE = /^\/\/\/\s*<(?:reference|amd-module|amd-dependency)\s+.*?\/>/i;
 
 export interface ChangeReport {
   commentOnly: boolean | null;
@@ -15,6 +18,8 @@ export interface ChangeReport {
 
 interface CommentRecord {
   tokenIndex: number;
+  lineTokens: [first: number, last: number] | null;
+  protected: boolean;
   text: string;
   start: number;
   end: number;
@@ -59,7 +64,7 @@ function commentRecords(source: string, fileName: string): CommentRecord[] {
     scriptKind(fileName),
   );
   const ranges = new Map<number, ts.CommentRange>();
-  const tokens: number[] = [];
+  const tokens: { start: number; end: number }[] = [];
   const collect = (pos: number, end: number, kind: ts.CommentKind, hasTrailingNewLine: boolean) => {
     ranges.set(pos, { pos, end, kind, hasTrailingNewLine });
   };
@@ -67,51 +72,88 @@ function commentRecords(source: string, fileName: string): CommentRecord[] {
     ts.forEachLeadingCommentRange(source, node.getFullStart(), collect);
     ts.forEachTrailingCommentRange(source, node.end, collect);
     const children = node.getChildren(file);
-    if (children.length === 0 && node.kind !== ts.SyntaxKind.EndOfFileToken)
-      tokens.push(node.getStart(file));
+    if (
+      children.length === 0 &&
+      node.kind >= ts.SyntaxKind.FirstToken &&
+      node.kind <= ts.SyntaxKind.LastToken &&
+      node.kind !== ts.SyntaxKind.EndOfFileToken
+    ) {
+      const start = node.getStart(file);
+      if (start < node.end) tokens.push({ start, end: node.end });
+    }
     for (const child of children) visit(child);
   };
   visit(file);
-  tokens.sort((a, b) => a - b);
+  tokens.sort((a, b) => a.start - b.start);
+  const lineAt = (offset: number) => file.getLineAndCharacterOfPosition(offset).line;
+  const tokensByLine = new Map<number, [number, number]>();
+  for (const [index, { start, end }] of tokens.entries()) {
+    const lastLine = lineAt(end - 1);
+    for (let line = lineAt(start); line <= lastLine; line++) {
+      const range = tokensByLine.get(line);
+      if (range) range[1] = index;
+      else tokensByLine.set(line, [index, index]);
+    }
+  }
+  const headerEnd = file.statements[0]?.getStart(file) ?? source.length;
   let tokenIndex = 0;
   const comments = [...ranges.values()]
     .sort((a, b) => a.pos - b.pos)
-    .map(({ pos, end }) => {
-      while (tokenIndex < tokens.length && tokens[tokenIndex] < pos) tokenIndex++;
-      return { tokenIndex, start: pos, end, text: source.slice(pos, end) };
+    .map(({ pos, end, kind }) => {
+      while (tokenIndex < tokens.length && tokens[tokenIndex].start < pos) tokenIndex++;
+      const text = source.slice(pos, end);
+      const eslintDirective = ESLINT_DIRECTIVE.exec(text)?.[1];
+      const headerDirective =
+        kind === ts.SyntaxKind.SingleLineCommentTrivia &&
+        end <= headerEnd &&
+        TRIPLE_SLASH_DIRECTIVE.test(text);
+      return {
+        tokenIndex,
+        lineTokens: /^eslint-(?:disable|enable)-line$/.test(eslintDirective ?? "")
+          ? (tokensByLine.get(lineAt(pos)) ?? null)
+          : null,
+        protected:
+          headerDirective ||
+          eslintDirective !== undefined ||
+          text.startsWith("/**") ||
+          text.startsWith("/*!") ||
+          DIRECTIVE.test(text),
+        start: pos,
+        end,
+        text,
+      };
     });
   if (source.startsWith("#!")) {
     const text = source.split(/\r?\n/, 1)[0];
-    comments.unshift({ tokenIndex: 0, text, start: 0, end: text.length });
+    comments.unshift({
+      tokenIndex: 0,
+      lineTokens: null,
+      protected: true,
+      text,
+      start: 0,
+      end: text.length,
+    });
   }
   return comments;
 }
 
-function mustPreserve(text: string): boolean {
-  return (
-    text.startsWith("#!") ||
-    text.startsWith("/**") ||
-    text.startsWith("/*!") ||
-    DIRECTIVE.test(text)
-  );
-}
-
 export function preservedDirectives(source: string, fileName: string): string[] {
   return commentRecords(source, fileName)
-    .filter(comment => mustPreserve(comment.text))
+    .filter(comment => comment.protected)
     .map(comment => {
       const nextLine = /next-line|@ts-(?:ignore|expect-error)/i.test(comment.text)
         ? source.slice(comment.end).split(/\r?\n/, 3).slice(0, 2).join("\n")
         : "";
-      return JSON.stringify([comment.tokenIndex, comment.text, nextLine]);
+      return JSON.stringify([comment.tokenIndex, comment.text, nextLine, comment.lineTokens]);
     });
 }
 
 function withoutOrdinaryComments(source: string, comments: CommentRecord[]): string {
   let result = "";
   let cursor = 0;
-  for (const { start, end, text } of comments) {
-    if (mustPreserve(text) || start < cursor) continue;
+  for (const comment of comments) {
+    const { start, end } = comment;
+    if (comment.protected || start < cursor) continue;
     const lineStart = source.lastIndexOf("\n", start - 1) + 1;
     const newline = source.indexOf("\n", end);
     const lineEnd = newline < 0 ? source.length : newline;
@@ -253,7 +295,7 @@ export function formatReport(report: ChangeReport): string {
   return lines.join("\n");
 }
 
-function main(): void {
+export function main(): void {
   let base = process.argv[2];
   if (!base) {
     console.error("Usage: yarn tsx scripts/comment-only-report.ts <base-commit>");
@@ -273,6 +315,8 @@ function main(): void {
   }
 }
 
-if (path.basename(process.argv[1] ?? "") === "comment-only-report.ts") {
-  main();
+export function runCliIfInvoked(entrypoint = process.argv[1]): void {
+  if (path.basename(entrypoint ?? "") === "comment-only-report.ts") main();
 }
+
+runCliIfInvoked();

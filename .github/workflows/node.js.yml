@@ -24,6 +24,11 @@ jobs:
           node-version-file: .node-version
           cache: yarn
       - run: yarn install --frozen-lockfile
+      - name: Install Elixir and Erlang
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes elixir erlang-base
+          elixir --version
       - name: Report comment-only changes
         if: github.event_name == 'pull_request'
         env:
