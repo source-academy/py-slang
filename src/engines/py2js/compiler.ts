@@ -604,11 +604,6 @@ function emitStmt(s: StmtNS.Stmt, indent: string, a: boolean, ctx: EmitCtx): str
       // header) so emitName's scope-chain walk resolves it to the outer
       // binding on its own.
       return "";
-    case "Assert":
-      if ((s as StmtNS.Assert).message) {
-        throw new Error("Assertion messages are not supported");
-      }
-      return `${indent}__py.assertCheck(${emitExpr((s as StmtNS.Assert).value, a, ctx)});\n`;
     case "FromImport": {
       // The imported values are resolved (module loaded, converted to
       // native PyValues) in an async pre-pass before this chunk compiles —
