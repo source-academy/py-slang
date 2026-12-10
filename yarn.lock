@@ -1754,6 +1754,7 @@ __metadata:
     "@sourceacademy/runner-e-stepper": "npm:^0.0.2"
     "@sourceacademy/runner-module-loader": "npm:^0.0.1"
     "@sourceacademy/runner-stepper": "npm:^0.1.0"
+    "@sourceacademy/torch": "npm:0.1.0"
     "@sourceacademy/wasm-util": "npm:^1.0.6"
     "@types/fast-levenshtein": "npm:^0.0.4"
     "@types/jest": "npm:^29.5.14"
@@ -1849,6 +1850,13 @@ __metadata:
   peerDependencies:
     "@sourceacademy/conductor": ^0.8.0
   checksum: 10c0/c4c9a26d534b78afce6e03b6f888adf0ffc2e67f7558440f0093858456570b825291f08f12de4e9377aeaa7525f610a5464559d4c3804ccc67e84a210a5c394e
+  languageName: node
+  linkType: hard
+
+"@sourceacademy/torch@npm:0.1.0":
+  version: 0.1.0
+  resolution: "@sourceacademy/torch@npm:0.1.0"
+  checksum: 10c0/bc6408d374a23080d3581ac06edbfd02f94215a9d2c27c38913a7b2ef99d5eadcec5f8b496dba4fac44341a216bded3412622f5b66152253373d969cdbbf7431
   languageName: node
   linkType: hard
 

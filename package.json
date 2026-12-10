@@ -93,6 +93,7 @@
     "@sourceacademy/runner-e-stepper": "^0.0.2",
     "@sourceacademy/runner-module-loader": "^0.0.1",
     "@sourceacademy/runner-stepper": "^0.1.0",
+    "@sourceacademy/torch": "0.1.0",
     "@sourceacademy/wasm-util": "^1.0.6",
     "commander": "^14.0.3",
     "fast-levenshtein": "^3.0.0",

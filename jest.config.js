@@ -20,6 +20,7 @@ module.exports = {
       "<rootDir>/node_modules/@sourceacademy/conductor/dist/conductor/util/index.js",
   },
   transform: {
+    "\\.py$": "<rootDir>/src/tests/raw-text-transformer.js",
     "^.+\\.tsx?$": [
       "ts-jest",
       {
@@ -66,6 +67,7 @@ module.exports = {
     "PyodideEvaluator\\.test\\.ts",
     "pyodide-import-analyzer\\.test\\.ts",
     "pyodide-modules\\.test\\.ts",
+    "pyodide-torch\\.test\\.ts",
   ],
   coverageReporters: ["lcov"],
 };

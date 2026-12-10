@@ -6,6 +6,7 @@ import type { PyProxy } from "pyodide/ffi";
 import { StmtNS } from "../ast-types";
 import { getImportRoots } from "../engines/pyodide/importAnalyzer";
 import { loadPyodideGeneric } from "../engines/pyodide/loadPyodide";
+import { loadTorch } from "../engines/pyodide/loadTorch";
 import { isJspiAvailable, registerModule } from "../engines/pyodide/moduleInterop";
 import { parse } from "../parser/parser-adapter";
 import { analyze } from "../resolver/analysis";
@@ -186,6 +187,7 @@ abstract class PyodideEvaluatorBase extends BasicEvaluator {
    * no FromImport of its own — REPL persistence means it could still call a
    * function an earlier chunk imported. */
   private hasImportedAnyModule = false;
+  private torchLoaded = false;
   /** The exec-wrapper PyCallable (see runChunk) - defined once, lazily, in
    * the internal namespace so its own name never leaks into student globals
    * or Resolver-visible bindings. */
@@ -283,6 +285,10 @@ abstract class PyodideEvaluatorBase extends BasicEvaluator {
    * either kind. */
   private async installMissingImports(pyodide: PyodideInterface, chunk: string): Promise<void> {
     const roots = await getImportRoots(pyodide, chunk);
+    if (roots.has("torch") && !this.torchLoaded) {
+      await loadTorch(pyodide, this.getInternalNamespace(pyodide));
+      this.torchLoaded = true;
+    }
     const candidates = [...roots].filter(root => !this.resolvedRoots.has(root));
     if (candidates.length === 0) return;
 
