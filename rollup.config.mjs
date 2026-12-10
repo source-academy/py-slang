@@ -56,7 +56,8 @@ const NODE_MODULE_BROWSER_SHIM_BANNER = [
   'if (typeof document === "undefined") { var document = { baseURI: "", currentScript: { tagName: "SCRIPT", src: (typeof location !== "undefined" ? location.href : "") } }; }',
 ].join("\n");
 
-// Lets `import source from "x.py"` give the file's text.
+// The Python bridge of @sourceacademy/torch has to run inside pyodide, so the single-file bundle
+// carries its text; a worker has no file system to read it from at run time.
 function rawPy() {
   return {
     name: "raw-py",
