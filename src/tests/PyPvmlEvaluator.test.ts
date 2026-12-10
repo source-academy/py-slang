@@ -10,18 +10,23 @@ import {
 /** Minimal IRunnerPlugin mock: PyPvmlEvaluator calls sendResult/sendError/
  * sendOutput on its `conductor`, plus registerPlugin/hostLoadPlugin once at
  * construction time (registerAutoCompletePlugin). */
-function makeMockConductor() {
+function makeMockConductor(answers: string[] = []) {
   const results: unknown[] = [];
+  const prompts: (string | undefined)[] = [];
   const errors: unknown[] = [];
   const outputs: string[] = [];
   const conductor = {
     sendResult: (r: unknown) => results.push(r),
     sendError: (e: unknown) => errors.push(e),
     sendOutput: (m: string) => outputs.push(m),
+    requestInput: (prompt?: string) => {
+      prompts.push(prompt);
+      return Promise.resolve(answers.shift() ?? "");
+    },
     registerPlugin: () => undefined,
     hostLoadPlugin: () => Promise.resolve(),
   } as unknown as IRunnerPlugin;
-  return { conductor, results, errors, outputs };
+  return { conductor, results, errors, outputs, prompts };
 }
 
 describe("PyPvmlEvaluator", () => {
@@ -187,5 +192,71 @@ describe("PyPvmlEvaluator1..4 (chapter selection)", () => {
     await evaluator.evaluateChunk("for x in [1, 2, 3]:\n    x\n");
 
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("PyPvmlEvaluator input()", () => {
+  test("returns the host's line, and the prompt is written and passed on", async () => {
+    const { conductor, errors, outputs, prompts } = makeMockConductor(["Ada"]);
+    await new PyPvmlEvaluator(conductor).evaluateChunk(
+      "name = input('name? ')\nprint('hi ' + name)\n",
+    );
+    expect(errors).toEqual([]);
+    expect(prompts).toEqual(["name? "]);
+    expect(outputs).toEqual(["name? ", "hi Ada"]);
+  });
+
+  test("without a prompt, nothing is written", async () => {
+    const { conductor, errors, outputs, prompts } = makeMockConductor(["7"]);
+    await new PyPvmlEvaluator(conductor).evaluateChunk("print(input())\n");
+    expect(errors).toEqual([]);
+    expect(prompts).toEqual([undefined]);
+    expect(outputs).toEqual(["7"]);
+  });
+
+  test("works from inside a function, a loop, and a tail call", async () => {
+    const { conductor, errors, outputs } = makeMockConductor(["1", "2", "3", "4"]);
+    await new PyPvmlEvaluator(conductor).evaluateChunk(
+      "def ask():\n    return input()\ndef tail():\n    return ask()\n" +
+        "total = ''\nfor i in range(3):\n    total = total + ask()\nprint(total)\nprint(tail())\n",
+    );
+    expect(errors).toEqual([]);
+    expect(outputs).toEqual(["123", "4"]);
+  });
+
+  test("works as a value: f = input; f()", async () => {
+    const { conductor, errors, outputs } = makeMockConductor(["x"]);
+    await new PyPvmlEvaluator(conductor).evaluateChunk("f = input\nprint(f())\n");
+    expect(errors).toEqual([]);
+    expect(outputs).toEqual(["x"]);
+  });
+
+  test("a non-string prompt is converted like print does", async () => {
+    const { conductor, prompts } = makeMockConductor(["a"]);
+    await new PyPvmlEvaluator(conductor).evaluateChunk("input(42)\n");
+    expect(prompts).toEqual(["42"]);
+  });
+
+  test("more than one argument is a TypeError", async () => {
+    const { conductor, errors } = makeMockConductor();
+    await new PyPvmlEvaluator(conductor).evaluateChunk("input('a', 'b')\n");
+    expect((errors[0] as Error).message).toContain("input() takes at most 1 argument (2 given)");
+  });
+
+  test("an answer persists into the next chunk", async () => {
+    const { conductor, errors, outputs } = makeMockConductor(["5"]);
+    const evaluator = new PyPvmlEvaluator(conductor);
+    await evaluator.evaluateChunk("n = input()\n");
+    await evaluator.evaluateChunk("print(n + '!')\n");
+    expect(errors).toEqual([]);
+    expect(outputs).toEqual(["5!"]);
+  });
+
+  test("is an error inside a callback of a primitive, which cannot wait", async () => {
+    const { conductor, errors } = makeMockConductor(["x"]);
+    await new PyPvmlEvaluator4(conductor).evaluateChunk(
+      "def f():\n    return input()\napply_in_underlying_python(f, [])\n",
+    );
+    expect((errors[0] as Error).message).toContain("cannot call input() from inside a callback");
   });
 });

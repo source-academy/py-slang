@@ -38,7 +38,7 @@ jobs:
           deploy_key: ${{ secrets.DOCS_DEPLOY_SSH_KEY }}
           publish_dir: docs/python
           external_repository: source-academy/docs.sourceacademy.org
-          publish_branch: master
+          publish_branch: main
           # Publish into the /python subfolder so the docs are served at
           # https://docs.sourceacademy.org/python/ alongside the Source docs.
           destination_dir: python

@@ -10,6 +10,7 @@ import { ErrorType } from "@sourceacademy/conductor/common";
 import { ExprNS, StmtNS } from "../../ast-types";
 import * as error from "../../errors/errors";
 import { ConditionNotBoolError, UnsupportedOperandTypeError } from "../../errors/errors";
+import { isStackOverflow } from "../../errors/recursion";
 import { Group } from "../../stdlib/utils";
 import { Token, TokenType } from "../../tokenizer";
 import { CSEBreak, RecursivePartial, Result } from "../../types";
@@ -47,6 +48,7 @@ import {
   ListAssmtInstr,
   ListInstr,
   ModuleFunctionCallInstr,
+  Node as CseNode,
   PopInstr,
   UnOpInstr,
   WhileInstr,
@@ -274,6 +276,26 @@ export async function runCSEMachine(
   return result !== undefined ? result : { type: "none" };
 }
 
+// A step can recurse on the JavaScript stack outside the machine's own control stack (comparing two
+// deeply nested or cyclic lists, say). When that stack runs out, the error is Python's
+// RecursionError, as in CPython, not the engine's RangeError.
+async function withRecursionError(
+  code: string,
+  context: Context,
+  node: CseNode,
+  step: () => Promise<unknown> | unknown,
+): Promise<void> {
+  try {
+    await step();
+  } catch (e) {
+    if (isStackOverflow(e)) {
+      const stmtOrExpr = isStatementSequence(node) ? node.body[0] : node;
+      handleRuntimeError(context, new error.RecursionError(code, stmtOrExpr));
+    }
+    throw e;
+  }
+}
+
 /**
  * Generator function that yields the state of the CSE Machine at each step.
  *
@@ -375,14 +397,8 @@ export async function* generateCSEMachineStateStream(
       if (!isDeclaredEvaluator(nodeKind)) {
         handleRuntimeError(context, new UnknownEvaluatorError(node.kind));
       }
-      await cmdEvaluators[nodeKind](
-        code,
-        node as never,
-        context,
-        control,
-        stash,
-        isPrelude,
-        variant,
+      await withRecursionError(code, context, node, () =>
+        cmdEvaluators[nodeKind](code, node as never, context, control, stash, isPrelude, variant),
       );
 
       if (context.runtime.break && context.runtime.debuggerOn) {
@@ -399,14 +415,9 @@ export async function* generateCSEMachineStateStream(
       if (!isDeclaredEvaluator(instrType)) {
         handleRuntimeError(context, new UnknownEvaluatorError(command.instrType));
       }
-      await cmdEvaluators[instrType](
-        code,
-        command as never,
-        context,
-        control,
-        stash,
-        isPrelude,
-        variant,
+      const instr = command;
+      await withRecursionError(code, context, instr.srcNode, () =>
+        cmdEvaluators[instrType](code, instr as never, context, control, stash, isPrelude, variant),
       );
       checkStackOverFlow(code, command, context, control, recursionLimit);
     }

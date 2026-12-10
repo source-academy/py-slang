@@ -32,6 +32,9 @@ import {
 
 export { PRIMITIVE_FUNCTIONS } from "./primitives";
 
+/** The index of `input`, whose implementation waits for the host: see PVMLInterpreter#readInput. */
+export const INPUT_PRIMITIVE_INDEX = 130;
+
 /**
  * Primitive-index -> minimum-argument-count lookup used by `arity()` (case
  * 96 below) when its argument is a first-class primitive reference (e.g.
@@ -1173,9 +1176,10 @@ export function executePrimitive(
     case 129: // math_ulp(x) — see math_nextafter above.
       return unaryMath(args, "math_ulp", ulp, variant);
 
-    case 130: // input — see PRIMITIVE_FUNCTIONS' doc comment: a real CSE feature this
-      // synchronous interpreter has no async-stdin equivalent of.
-      throw new PVMLInterpreterError("input() is not supported by the PVML-in-browser pathway");
+    case INPUT_PRIMITIVE_INDEX:
+      // The interpreter parks calls of `input` for its async driver loop (see PVMLInterpreter's
+      // readInput) and never dispatches them here.
+      throw new PVMLInterpreterError("input() cannot be called from here");
 
     default:
       throw new PVMLInterpreterError(`Unknown primitive function index: ${primitiveIndex}`);
