@@ -276,11 +276,9 @@ export async function runCSEMachine(
   return result !== undefined ? result : { type: "none" };
 }
 
-/**
- * Runs one step of the machine. A step can recurse on the JavaScript stack outside the machine's
- * own control stack (comparing two deeply nested or cyclic lists, say): when the JavaScript stack
- * runs out, the error is Python's RecursionError, as in CPython, not the engine's RangeError.
- */
+// A step can recurse on the JavaScript stack outside the machine's own control stack (comparing two
+// deeply nested or cyclic lists, say). When that stack runs out, the error is Python's
+// RecursionError, as in CPython, not the engine's RangeError.
 async function withRecursionError(
   code: string,
   context: Context,
