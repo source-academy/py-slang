@@ -1,7 +1,5 @@
-/**
- * `import torch` in the pyodide evaluator, against the real @sourceacademy/torch. Loads a real
- * pyodide runtime, so it runs in `yarn test:pyodide`.
- */
+// `import torch` in the pyodide evaluator, against the real @sourceacademy/torch. It loads a real
+// pyodide runtime, so it runs in `yarn test:pyodide`, not in `yarn test`.
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { PyodideEvaluatorFull } from "../conductor/PyodideEvaluator";
 
