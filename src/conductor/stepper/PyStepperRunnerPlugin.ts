@@ -40,8 +40,7 @@ export class PythonStepperRunnerPlugin extends BaseStepperRunnerPlugin<StmtNS.Fi
     this.stepLimit = stepLimit;
   }
 
-  /** Overrides the step limit baked in at construction — used to apply the host-configured
-   * `/__cse_config__` value (see `runConfig.ts`), which isn't known until the first run. */
+  /** Sets the most steps that a run records, replacing the limit given at construction. */
   setStepLimit(stepLimit: number): void {
     this.stepLimit = stepLimit;
   }
