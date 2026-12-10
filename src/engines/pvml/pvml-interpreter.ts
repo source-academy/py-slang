@@ -182,10 +182,8 @@ export class PVMLInterpreter {
    * so an extern call reaching it throws; and plain `execute()` refuses
    * extern calls up front via `allowExtern`). */
   private pendingExtern?: { extern: PVMLExtern; args: PVMLBoxType[] };
-  /** Answers `input()`: the host's request for a line of text. Absent when nothing can answer. */
   private readonly requestInput?: (prompt?: string) => Promise<string>;
-  /** `input` as an extern: parked like an imported module function, since waiting for the host is
-   * async (see `pendingExtern`). */
+  // Parked like an imported module function, since waiting for the host is async.
   private readonly inputExtern: PVMLExtern = {
     type: "extern",
     name: "input",
@@ -1915,7 +1913,7 @@ export class PVMLInterpreter {
     }
   }
 
-  /** Writes the prompt like CPython (to stdout, without a newline), then waits for the host's line. */
+  // The prompt goes to the output without a newline, as in CPython, before the wait.
   private async readInput(args: PVMLBoxType[]): Promise<PVMLBoxType> {
     if (args.length > 1) {
       throw new PVMLInterpreterError(
@@ -1930,7 +1928,6 @@ export class PVMLInterpreter {
     return this.requestInput(prompt);
   }
 
-  /** Parks a call of `input` for `executeAsync`'s driver loop, as dispatchCall does for an extern. */
   private parkInput(args: PVMLBoxType[]): void {
     if (!this.allowExtern) {
       throw new PVMLInterpreterError(
