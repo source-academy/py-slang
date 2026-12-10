@@ -1,8 +1,6 @@
-/**
- * `==` on lists that nest too deeply, or that contain themselves, recurses on the JavaScript stack
- * of the engine. As in CPython, the result is a RecursionError, not a RangeError of the engine.
- * Shallow nesting and a list compared with itself still work.
- */
+// `==` on lists that nest too deeply, or that contain themselves, recurses on the JavaScript stack
+// of the engine. As in CPython, the result is a RecursionError, not a RangeError of the engine.
+// Shallow nesting and a list compared with itself still work.
 import { runCodePy2Js } from "../engines/py2js";
 import { runCodePvmlInterpreter } from "../pvml-runner";
 import { runCode, VARIANT_GROUPS } from "../runner";
