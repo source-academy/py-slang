@@ -6,6 +6,7 @@ import commonjs from "@rollup/plugin-commonjs";
 import nodePolyfills from "rollup-plugin-polyfill-node";
 import replace from "@rollup/plugin-replace";
 import wasm from "@rollup/plugin-wasm";
+import { readFileSync } from "node:fs";
 
 // Env EVALUATOR is set by scripts/build.ts.
 const EVALUATOR = process.env.EVALUATOR;
@@ -55,8 +56,20 @@ const NODE_MODULE_BROWSER_SHIM_BANNER = [
   'if (typeof document === "undefined") { var document = { baseURI: "", currentScript: { tagName: "SCRIPT", src: (typeof location !== "undefined" ? location.href : "") } }; }',
 ].join("\n");
 
+// The Python bridge of @sourceacademy/torch has to run inside pyodide, so the single-file bundle
+// carries its text; a worker has no file system to read it from at run time.
+function rawPy() {
+  return {
+    name: "raw-py",
+    load(id) {
+      if (id.endsWith(".py")) return `export default ${JSON.stringify(readFileSync(id, "utf-8"))};`;
+    },
+  };
+}
+
 function plugins() {
   return [
+    rawPy(),
     replace({
       preventAssignment: true,
       values: { __EVALUATOR__: EVALUATOR },
