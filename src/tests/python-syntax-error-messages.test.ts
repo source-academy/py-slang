@@ -1,7 +1,7 @@
 /**
- * The messages of syntax errors follow CPython's (py-slang#186): the text after the position is the
- * text of CPython's SyntaxError or IndentationError. CPython's own verdict is computed with `python3`;
- * the second block skips itself without it.
+ * The messages of syntax errors follow CPython's: the text after the position is the text of
+ * CPython's SyntaxError or IndentationError. CPython's own verdict is computed with `python3`; the
+ * second block skips itself without it.
  */
 import { spawnSync } from "child_process";
 import { parse } from "../parser";
@@ -18,6 +18,8 @@ const CASES: [string, string][] = [
   ["x = (1 + 2\n", "SyntaxError at line 1, column 5: '(' was never closed"],
   ["x = [1,\n", "SyntaxError at line 1, column 5: '[' was never closed"],
   ["def f():\n    return (\n", "SyntaxError at line 2, column 12: '(' was never closed"],
+  ["x = ([1\n", "SyntaxError at line 1, column 6: '[' was never closed"],
+  ["constructor = (1\n", "SyntaxError at line 1, column 15: '(' was never closed"],
   ["print(1))\n", "SyntaxError at line 1, column 9: unmatched ')'"],
   ["x = 1]\n", "SyntaxError at line 1, column 6: unmatched ']'"],
   [

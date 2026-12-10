@@ -14,8 +14,12 @@ export interface Expected {
   types: Set<string>;
 }
 
-const CLOSER_OF: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
-const CLOSERS = new Set(Object.values(CLOSER_OF));
+const CLOSER_OF = new Map([
+  ["(", ")"],
+  ["[", "]"],
+  ["{", "}"],
+]);
+const CLOSERS = new Set(CLOSER_OF.values());
 const BLOCK_HEADERS = new Set([
   "if",
   "elif",
@@ -35,7 +39,7 @@ function openBrackets(tokens: moo.Token[], upTo: number): moo.Token[] {
   const stack: moo.Token[] = [];
   for (let i = 0; i < upTo; i++) {
     const token = tokens[i];
-    if (text(token) in CLOSER_OF) stack.push(token);
+    if (CLOSER_OF.has(text(token))) stack.push(token);
     else if (CLOSERS.has(text(token))) stack.pop();
   }
   return stack;
@@ -85,7 +89,7 @@ export function describeSyntaxProblem(
   if (failing && CLOSERS.has(text(failing))) {
     const open = openBrackets(tokens, index).pop();
     if (!open) return { kind: "SyntaxError", text: `unmatched '${text(failing)}'`, ...position };
-    if (CLOSER_OF[text(open)] !== text(failing)) {
+    if (CLOSER_OF.get(text(open)) !== text(failing)) {
       const where = open.line === failing.line ? "" : ` on line ${open.line}`;
       return {
         kind: "SyntaxError",
@@ -96,7 +100,7 @@ export function describeSyntaxProblem(
   }
 
   if (!failing || text(failing) === "") {
-    const open = openBrackets(tokens, index).shift();
+    const open = openBrackets(tokens, index).pop();
     if (open) {
       return {
         kind: "SyntaxError",
