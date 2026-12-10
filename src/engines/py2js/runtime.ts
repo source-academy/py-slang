@@ -333,14 +333,14 @@ export function pyStr(v: PyValue): string {
 export const isPairShaped = (v: PyValue): v is [PyValue, PyValue] =>
   Array.isArray(v) && v.length === 2;
 
-/** Whether `v` is a proper linked list: a chain of 2-element cons cells terminated by None, as
- * opposed to an arbitrary pair or an N-element (N≠2) literal list. */
 const PY_VALUE_OPS: LlistOps<PyValue> = {
   parts: v => (isPairShaped(v) ? v : undefined),
   isNone: v => v === null,
   leaf: v => toPythonString(toDisplayValue(v), true),
 };
 
+/** Whether `v` is a proper linked list: a chain of 2-element cons cells terminated by None, as
+ * opposed to an arbitrary pair or an N-element (N≠2) literal list. */
 export function isProperList(v: PyValue): boolean {
   return isProperChain(v, PY_VALUE_OPS);
 }
