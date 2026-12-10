@@ -8,9 +8,11 @@ import {
   trueDivideInts,
 } from "../../stdlib/py-arithmetic";
 import { compareCodePoints } from "../../stdlib/py-strings";
+import { toPythonString } from "../../stdlib/utils";
 import { numericCompare, pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types";
-import { executePrimitive } from "./builtins";
+import { executePrimitive, INPUT_PRIMITIVE_INDEX } from "./builtins";
+import { pvmlBoxToCseValue } from "./cse-interop";
 import {
   FreeVariableUnboundError,
   IndexError,
@@ -180,6 +182,15 @@ export class PVMLInterpreter {
    * so an extern call reaching it throws; and plain `execute()` refuses
    * extern calls up front via `allowExtern`). */
   private pendingExtern?: { extern: PVMLExtern; args: PVMLBoxType[] };
+  /** Answers `input()`: the host's request for a line of text. Absent when nothing can answer. */
+  private readonly requestInput?: (prompt?: string) => Promise<string>;
+  /** `input` as an extern: parked like an imported module function, since waiting for the host is
+   * async (see `pendingExtern`). */
+  private readonly inputExtern: PVMLExtern = {
+    type: "extern",
+    name: "input",
+    fn: async args => this.readInput(args),
+  };
   private currentCallLocation?: { start: number; end: number };
   private readonly onCallLocation?: (start: number, end: number) => void;
   /** See the constructor option of the same name. */
@@ -217,6 +228,8 @@ export class PVMLInterpreter {
       onCallLocation?: (start: number, end: number) => void;
       /** Receives `draw_data`'s arguments — see `executePrimitive`'s parameter of the same name. */
       drawData?: (args: PVMLBoxType[]) => void;
+      /** Answers `input()`, with its prompt if it has one. Without it, `input()` is an error. */
+      requestInput?: (prompt?: string) => Promise<string>;
       /**
        * Set only when `program` was compiled with `targetsPynter: true` (see
        * PVMLCompiler's `targetsPynter` field doc) — e.g. via the assembler's
@@ -248,6 +261,7 @@ export class PVMLInterpreter {
     this.onOutput = options?.sendOutput ?? (() => {});
     this.onCallLocation = options?.onCallLocation;
     this.drawData = options?.drawData;
+    this.requestInput = options?.requestInput;
     this.legacyArraySemantics = options?.legacyArraySemantics ?? false;
 
     if (options) {
@@ -1687,6 +1701,10 @@ export class PVMLInterpreter {
       // PVMLPrimitive's `boundArgs` doc comment (used by stream()'s
       // recursive continuation).
       const fullArgs = func.boundArgs ? [...func.boundArgs, ...args] : args;
+      if (func.primitiveIndex === INPUT_PRIMITIVE_INDEX) {
+        this.parkInput(fullArgs);
+        return;
+      }
       const result = executePrimitive(
         func.primitiveIndex,
         fullArgs,
@@ -1827,8 +1845,14 @@ export class PVMLInterpreter {
         // executeAsync's driver loop (or invokeValueAsync, below) does, so there is no way to
         // honour this nested call from here. Surface a clear error rather than deadlocking on a
         // result that will never arrive.
-        const name = this.pendingExtern.extern.name;
+        const { extern } = this.pendingExtern;
+        const name = extern.name;
         this.pendingExtern = undefined;
+        if (extern === this.inputExtern) {
+          throw new PVMLInterpreterError(
+            "RuntimeError: cannot call input() from inside a callback that was itself invoked by a primitive",
+          );
+        }
         throw new PVMLInterpreterError(
           `RuntimeError: cannot call imported module function '${name}' from inside a ` +
             `callback that was itself invoked by a module or primitive`,
@@ -1891,6 +1915,34 @@ export class PVMLInterpreter {
     }
   }
 
+  /** Writes the prompt like CPython (to stdout, without a newline), then waits for the host's line. */
+  private async readInput(args: PVMLBoxType[]): Promise<PVMLBoxType> {
+    if (args.length > 1) {
+      throw new PVMLInterpreterError(
+        `TypeError: input() takes at most 1 argument (${args.length} given)`,
+      );
+    }
+    if (!this.requestInput) {
+      throw new PVMLInterpreterError("RuntimeError: input() is not available here");
+    }
+    const prompt = args.length > 0 ? toPythonString(pvmlBoxToCseValue(args[0])) : undefined;
+    if (prompt !== undefined) this.onOutput(prompt);
+    return this.requestInput(prompt);
+  }
+
+  /** Parks a call of `input` for `executeAsync`'s driver loop, as dispatchCall does for an extern. */
+  private parkInput(args: PVMLBoxType[]): void {
+    if (!this.allowExtern) {
+      throw new PVMLInterpreterError(
+        "RuntimeError: input() can only be called under executeAsync() (synchronous execute() cannot wait for input)",
+      );
+    }
+    if (this.pendingExtern) {
+      throw new Error("Internal error: input() dispatched while another call is pending");
+    }
+    this.pendingExtern = { extern: this.inputExtern, args };
+  }
+
   private callPrimitive(primitiveIndex: number, numArgs: number): void {
     if (__DEBUG__) debug(`[CALLP] primitiveIndex=${primitiveIndex}, numArgs=${numArgs}`);
 
@@ -1901,6 +1953,11 @@ export class PVMLInterpreter {
         throw new Error(`Stack underflow in primitive call while popping argument ${i}/${numArgs}`);
       }
       args[i] = this.pop();
+    }
+
+    if (primitiveIndex === INPUT_PRIMITIVE_INDEX) {
+      this.parkInput(args);
+      return;
     }
 
     if (__DEBUG__)
