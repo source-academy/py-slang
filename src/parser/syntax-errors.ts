@@ -85,10 +85,16 @@ function missingBlock(
  * there are some.
  */
 export function describeSyntaxProblem(
-  tokens: moo.Token[],
-  index: number,
+  allTokens: moo.Token[],
+  failingIndex: number,
   expected: Expected,
 ): SyntaxProblem {
+  // The lexer closes open blocks with dedents at the end of the input; they are not part of what
+  // the programmer wrote, so a parse that stops among them stopped at the end of the input.
+  let end = allTokens.length;
+  while (end > 0 && allTokens[end - 1].type === "dedent") end--;
+  const tokens = allTokens.slice(0, end);
+  const index = Math.min(failingIndex, end);
   const failing = tokens[index];
   const last = tokens[tokens.length - 1];
   const at = failing ?? last;
@@ -131,7 +137,11 @@ export function describeSyntaxProblem(
     return missingBlock(tokens, index, at, position);
   }
 
-  if ((!failing || failing.type === "newline") && expected.literals.has(":")) {
+  if (
+    (!failing || failing.type === "newline") &&
+    expected.literals.has(":") &&
+    isBlockHeader(headerBefore(tokens, index))
+  ) {
     return { kind: "SyntaxError", text: "expected ':'", ...position };
   }
 

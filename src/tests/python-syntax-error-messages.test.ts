@@ -9,6 +9,11 @@ import { ParseError } from "../parser/parse-error";
 
 const CASES: [string, string][] = [
   ["def f()\n    i = 3\n", "SyntaxError at line 1, column 8: expected ':'"],
+  ["x = lambda a\n", "SyntaxError at line 1, column 13: invalid syntax"],
+  [
+    "if True:\n    if True:",
+    "IndentationError at line 2, column 13: expected an indented block after 'if' statement on line 2",
+  ],
   ["if x\n    pass\n", "SyntaxError at line 1, column 5: expected ':'"],
   ["x = 1\nif x\n    pass\n", "SyntaxError at line 2, column 5: expected ':'"],
   ["while True\n    pass\n", "SyntaxError at line 1, column 11: expected ':'"],
