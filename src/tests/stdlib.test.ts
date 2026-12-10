@@ -1303,6 +1303,25 @@ describe("Standard Library Tests", () => {
     // true at §1/§2 — genuinely false at §3, not just "untested" there — so
     // it's deliberately not run through Pynter at all here.
     generateNativePynterTestCases(mathTests, 3);
+    // Native Pynter's str() and repr() are minimal: they cover None, bool, int, float, complex and
+    // string, and give "<function>" for any function (a native function has no name).
+    const nativeStrRepr: TestCases = {
+      "str and repr": [
+        ...miscTests["str and repr"].filter(
+          ([code]) => !code.includes("lambda") && !code.includes("\\n"),
+        ),
+        ["str(lambda x: x)", "<function>", null],
+        ["repr(lambda x: x)", "<function>", null],
+        ["def f(x):\n    return x\nstr(f)", "<function>", null],
+        ["str(2j)", "2j", null],
+        // The test harness reads the last line of the output, so the newline is compared in code.
+        ['str("a\\nb") == "a\\nb"', true, null],
+        ['repr("a\\tb") == "\'a\\\\tb\'"', true, null],
+        ["str([1, 2, 3])", "[1, 2, 3]", null],
+        ["repr([1, 'a'])", "[1, 'a']", null],
+      ],
+    };
+    generateNativePynterTestCases(nativeStrRepr, 3);
     generateNativePynterTestCases(mathIntArgTypeErrorTests, 3);
     // Unlike native Pynter, PVML-in-browser isn't restricted to §3, so
     // miscTests' §1-specific restrictions can be checked directly at §1.
