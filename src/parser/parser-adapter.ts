@@ -7,8 +7,26 @@ import { StmtNS } from "../ast-types";
 import pythonLexer from "./lexer";
 import { ParseError } from "./parse-error";
 import grammar from "./python-grammar";
+import { describeSyntaxProblem, type Expected } from "./syntax-errors";
 
 export { ParseError };
+
+interface NearleyColumn {
+  scannable: { rule: { symbols: unknown[] }; dot: number }[];
+}
+
+/** The terminals that the parser would have accepted as its token number `index`. */
+function expectedAt(parser: nearley.Parser, index: number): Expected {
+  const expected: Expected = { literals: new Set(), types: new Set() };
+  // Nearley keeps its chart of states on the parser but does not type it.
+  const table = (parser as unknown as { table: NearleyColumn[] }).table;
+  for (const state of table[index]?.scannable ?? []) {
+    const symbol = state.rule.symbols[state.dot] as { literal?: unknown; type?: unknown };
+    if (typeof symbol.literal === "string") expected.literals.add(symbol.literal);
+    if (typeof symbol.type === "string") expected.types.add(symbol.type);
+  }
+  return expected;
+}
 
 /**
  * NearleyParser - Drop-in replacement for the old Parser class
@@ -40,7 +58,7 @@ export class NearleyParser {
 
       // Check if we got results
       if (parser.results.length === 0) {
-        throw new Error("Unexpected end of input - no parse results");
+        throw this.syntaxError(parser, pythonLexer.tokens.length);
       }
 
       // Ambiguous grammar is a bug — fail loudly so tests catch it
@@ -52,26 +70,28 @@ export class NearleyParser {
     } catch (error: unknown) {
       // Transform Nearley errors to match our error format
       const err = error as {
-        token?: { value?: string; type?: string; line?: number; col?: number };
+        token?: unknown;
+        offset?: number;
       };
       if (error instanceof ParseError) {
         // Raised by a rule of the grammar, which does not have the source.
         if (!error.source) error.source = this.source;
         throw error;
       }
-      if (err.token) {
-        const token = err.token;
-        const line = token.line || 0;
-        const col = token.col || 0;
-        throw new ParseError(
-          `Unexpected token: ${token.value || token.type} at line ${line}, column ${col}`,
-          line,
-          col,
-          this.source,
-        );
-      }
+      if (err.token && err.offset !== undefined) throw this.syntaxError(parser, err.offset);
       throw error;
     }
+  }
+
+  /** The error for a parse that stopped at token `index` (one past the last when input ran out). */
+  private syntaxError(parser: nearley.Parser, index: number): ParseError {
+    const problem = describeSyntaxProblem(pythonLexer.tokens, index, expectedAt(parser, index));
+    return new ParseError(
+      `${problem.kind} at line ${problem.line}, column ${problem.col}: ${problem.text}`,
+      problem.line,
+      problem.col,
+      this.source,
+    );
   }
 }
 
