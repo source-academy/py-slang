@@ -1,8 +1,6 @@
-/**
- * set_timeout(f, t) / clear_all_timeout() on the CSE machine: the callback runs on a machine of
- * its own after the chunk that scheduled it has finished, with the output streams re-attached,
- * and an error it raises is reported instead of being lost. Fake timers keep the suite fast.
- */
+// set_timeout(f, t) / clear_all_timeout() on the CSE machine: the callback runs on a machine of
+// its own after the chunk that scheduled it has finished, with the output streams re-attached,
+// and an error it raises is reported instead of being lost. Fake timers keep the suite fast.
 import { makeEvaluatorTestHarness } from "./evaluatorTestHarness";
 
 const harness = (variant = 3) => makeEvaluatorTestHarness("pycse", variant);

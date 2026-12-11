@@ -351,6 +351,7 @@ export class PVMLInterpreter {
   async executeAsync(): Promise<PVMLBoxType> {
     this.prepareEntry();
     this.allowExtern = true;
+    const entryFrame = this.currentFrame;
     if (this.timers) chunkStarted(this.timers);
     try {
       while (!this.halted && this.currentFrame) {
@@ -361,6 +362,17 @@ export class PVMLInterpreter {
           this.push(await extern.fn(args, (f, a) => this.invokeValueAsync(f, a)));
         }
       }
+    } catch (error) {
+      // The timers the chunk scheduled run on this interpreter next, so they must not inherit
+      // the frames and call depth of the failure.
+      if (entryFrame) {
+        entryFrame.stack = [];
+        this.currentFrame = entryFrame;
+      }
+      this.callDepth = 1;
+      this.halted = true;
+      this.pendingExtern = undefined;
+      throw error;
     } finally {
       this.allowExtern = false;
       if (this.timers) chunkFinished(this.timers);
