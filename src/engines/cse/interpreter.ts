@@ -965,7 +965,7 @@ const cmdEvaluators: CmdEvaluators = {
         const progEnv = getProgramEnvironment(context) ?? currentEnv;
         pyDefineVariable(context, instr.symbol, value, progEnv);
       } else if (isNonlocal) {
-        pySetNonlocalVariable(code, context, instr.symbol, value, instr.srcNode as ExprNS.Expr);
+        pySetNonlocalVariable(code, context, instr.symbol, value, instr.srcNode);
       } else {
         pyDefineVariable(context, instr.symbol, value);
       }

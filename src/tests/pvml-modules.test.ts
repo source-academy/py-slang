@@ -203,7 +203,7 @@ async function makeTestModule(dh: IDataHandler): Promise<IModulePlugin> {
     { returnType: DataType.BOOLEAN, args: [DataType.BOOLEAN] },
     // eslint-disable-next-line @typescript-eslint/require-await
     async function* (b: TypedValue<DataType.BOOLEAN>) {
-      return { type: DataType.BOOLEAN, value: !b.value } as TypedValue<DataType.BOOLEAN>;
+      return { type: DataType.BOOLEAN, value: !b.value };
     },
   );
 
@@ -214,7 +214,7 @@ async function makeTestModule(dh: IDataHandler): Promise<IModulePlugin> {
       return {
         type: DataType.CONST_STRING,
         value: s.value.toUpperCase(),
-      } as TypedValue<DataType.CONST_STRING>;
+      };
     },
   );
 

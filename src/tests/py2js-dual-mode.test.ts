@@ -88,7 +88,7 @@ sample(wrapper)`;
       const slowThing = (() => 999n) as unknown as PyValue & { asyncOnly?: boolean };
       slowThing.asyncOnly = true;
       return {
-        slow_thing: slowThing as unknown as PyValue,
+        slow_thing: slowThing,
         sample: ((fn: PyValue) => {
           try {
             rt.callSync(fn, []);

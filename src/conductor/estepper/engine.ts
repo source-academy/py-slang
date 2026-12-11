@@ -301,7 +301,7 @@ export class Machine {
       return progEnv;
     }
     if (isNonlocal) {
-      pySetNonlocalVariable(this.code, this.context, name, value, src as unknown as ExprNS.Expr);
+      pySetNonlocalVariable(this.code, this.context, name, value, src);
       for (let f: Environment | null = env.tail; f; f = f.tail) {
         if (Object.prototype.hasOwnProperty.call(f.head, name)) return f;
       }

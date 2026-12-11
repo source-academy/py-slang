@@ -90,7 +90,7 @@ function serialiseFunction(f: PVMLIR, targetMaxOpcode?: number): ImFunction {
     switch (opcode) {
       case OpCodes.LDCI:
       case OpCodes.LGCI:
-        if (!Number.isInteger(instr.arg1 as number)) {
+        if (!Number.isInteger(instr.arg1)) {
           throw new Error(
             `Non-integral operand to LDCI/LDGI: ${instr.arg1} (this is a compiler bug)`,
           );

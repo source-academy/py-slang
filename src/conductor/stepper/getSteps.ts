@@ -270,7 +270,7 @@ function serializeStep(step: Step): SerializedStepperStep {
     if (Array.isArray(value)) return value.map(serializeValue);
     if (isNode(value)) return serializeNode(value);
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>)) {
+    for (const key of Object.keys(value)) {
       out[key] = serializeValue((value as Record<string, unknown>)[key]);
     }
     return out;
