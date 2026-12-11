@@ -1317,6 +1317,10 @@ describe("Standard Library Tests", () => {
         // The test harness reads the last line of the output, so the newline is compared in code.
         ['str("a\\nb") == "a\\nb"', true, null],
         ['repr("a\\tb") == "\'a\\\\tb\'"', true, null],
+        ['repr("a\\x01b") == "\'a\\\\x01b\'"', true, null],
+        ['repr("a\\x7fb") == "\'a\\\\x7fb\'"', true, null],
+        ['repr("a\\rb") == "\'a\\\\rb\'"', true, null],
+        ["repr(\"it's\") == '\"it\\'s\"'", true, null],
         ["str([1, 2, 3])", "[1, 2, 3]", null],
         ["repr([1, 'a'])", "[1, 'a']", null],
       ],
