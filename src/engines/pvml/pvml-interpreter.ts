@@ -18,6 +18,7 @@ import {
   INPUT_PRIMITIVE_INDEX,
   SET_TIMEOUT_PRIMITIVE_INDEX,
 } from "./builtins";
+import { runsWithoutModuleCalls } from "./sync-eligibility";
 import { chunkFinished, chunkStarted, whenNoChunkRuns, type PVMLTimers } from "./timers";
 import { pvmlBoxToCseValue } from "./cse-interop";
 import {
@@ -43,6 +44,7 @@ import {
   PVMLClosure,
   PVMLEnvironment,
   PVMLExtern,
+  PVMLHostCall,
   PVMLIR,
   PVMLIterator,
   PVMLProgram,
@@ -190,6 +192,10 @@ export class PVMLInterpreter {
    * extern calls up front via `allowExtern`). */
   private pendingExtern?: { extern: PVMLExtern; args: PVMLBoxType[] };
   private readonly requestInput?: (prompt?: string) => Promise<string>;
+  private readonly hostCall: PVMLHostCall = Object.assign(
+    (f: PVMLBoxType, a: PVMLBoxType[]) => this.invokeValueAsync(f, a),
+    { sync: (f: PVMLBoxType, a: PVMLBoxType[]) => this.invokeValueIfSync(f, a) },
+  );
   private readonly timers?: PVMLTimers;
   // Parked like an imported module function, since waiting for the host is async.
   private readonly inputExtern: PVMLExtern = {
@@ -358,7 +364,7 @@ export class PVMLInterpreter {
         if (this.pendingExtern) {
           const { extern, args } = this.pendingExtern;
           this.pendingExtern = undefined;
-          this.push(await extern.fn(args, (f, a) => this.invokeValueAsync(f, a)));
+          this.push(await extern.fn(args, this.hostCall));
         }
       }
     } finally {
@@ -1844,6 +1850,19 @@ export class PVMLInterpreter {
    * discarded by sound_matrix's fire-and-forget `void drainGenerator(...)` -
    * the recursion just stopped with no visible error.
    */
+  // The synchronous counterpart of invokeValueAsync for a call that cannot reach a module
+  // function (see runsWithoutModuleCalls). A call with no frame running, such as a timer
+  // callback after its chunk has finished, has nowhere to run and takes the asynchronous path.
+  private invokeValueIfSync(
+    func: PVMLBoxType,
+    args: PVMLBoxType[],
+  ): { value: PVMLBoxType } | undefined {
+    if (!this.currentFrame || this.pendingExtern || !runsWithoutModuleCalls(func)) {
+      return undefined;
+    }
+    return { value: this.invokeValue(func, args) };
+  }
+
   private async invokeValueAsync(func: PVMLBoxType, args: PVMLBoxType[]): Promise<PVMLBoxType> {
     const origFrame = this.currentFrame;
     const wasAllowExtern = this.allowExtern;
@@ -1855,7 +1874,7 @@ export class PVMLInterpreter {
         if (this.pendingExtern) {
           const { extern, args: externArgs } = this.pendingExtern;
           this.pendingExtern = undefined;
-          this.push(await extern.fn(externArgs, (f, a) => this.invokeValueAsync(f, a)));
+          this.push(await extern.fn(externArgs, this.hostCall));
           continue;
         }
         this.step();
