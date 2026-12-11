@@ -1913,7 +1913,16 @@ export class PVMLInterpreter {
       timers.chain = timers.chain
         .then(async () => {
           await whenNoChunkRuns(timers);
-          if (timers.generation === generation) await this.invokeValueAsync(callee, []);
+          if (timers.generation !== generation) return;
+          // A callback that fails leaves its frames behind, which the next one must not inherit.
+          const { currentFrame, callDepth } = this;
+          try {
+            await this.invokeValueAsync(callee, []);
+          } finally {
+            this.currentFrame = currentFrame;
+            this.callDepth = callDepth;
+            this.pendingExtern = undefined;
+          }
         })
         .catch(error => timers.onError(error))
         .finally(() => timers.onPendingWorkChange?.(-1));

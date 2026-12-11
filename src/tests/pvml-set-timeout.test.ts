@@ -178,3 +178,19 @@ set_timeout(second, 10)
   expect(errors).toEqual([]);
   expect(outputs.join("")).toBe("");
 });
+
+test("a callback that fails by deep recursion does not break the next one", async () => {
+  const { conductor, outputs, errors } = makeMockConductor();
+  const evaluator = new PyPvmlEvaluator3(conductor);
+  await evaluator.evaluateChunk(`
+def deep(n):
+    return 1 + deep(n + 1)
+def fine():
+    print("fine")
+set_timeout(lambda: deep(0), 10)
+set_timeout(fine, 20)
+`);
+  await jest.advanceTimersByTimeAsync(20);
+  expect(errors.length).toBe(1);
+  expect(outputs.join("")).toBe("fine");
+});
