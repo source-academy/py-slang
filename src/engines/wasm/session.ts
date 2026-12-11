@@ -127,10 +127,11 @@ export class WasmSession {
             return jspi ? jspi.promising(fn) : fn;
           },
           saveState: () => {
-            const env = this.global(CURR_ENV).value as number;
             const stack = this.global(SHADOW_STACK_PTR).value as number;
             return () => {
-              this.global(CURR_ENV).value = env;
+              // Read from the stack the collector updates, not from an address saved before the
+              // call, which a collection may have made stale.
+              this.global(CURR_ENV).value = this.globalFrame();
               this.global(SHADOW_STACK_PTR).value = stack;
             };
           },

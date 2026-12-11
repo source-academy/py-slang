@@ -21,7 +21,10 @@ export interface WasmTimerSession {
   exclusive(task: () => Promise<void>): Promise<void>;
   /** Wraps a call into the instance that may wait for an imported module function. */
   enter<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R | Promise<R>;
-  /** Remembers the stack and environment pointers; the function returned puts them back. */
+  /**
+   * Remembers the stack pointer; the function returned puts it back and recovers the global
+   * environment, which a collection during the call may have moved.
+   */
   saveState(): () => void;
   /** Starts collecting what the code prints, apart from what earlier runs printed. */
   startOutput(): void;
@@ -41,6 +44,9 @@ export class WasmTimers {
   private tableCreated = false;
   private readonly freeSlots: number[] = [];
   private readonly pending = new Map<number, ReturnType<typeof setTimeout>>();
+  // Slots whose timer has fired but whose callback waits for the session; clearAll cancels them
+  // too. The ticket tells a cancelled wait from a later one that reused the slot.
+  private readonly queued = new Map<number, object>();
 
   constructor(
     private readonly memory: WebAssembly.Memory,
@@ -92,8 +98,10 @@ export class WasmTimers {
     view.setBigUint64(at + 4, value, true);
     const id = setTimeout(() => {
       this.pending.delete(slot);
+      const ticket = {};
+      this.queued.set(slot, ticket);
       void this.session
-        .exclusive(() => this.fire(slot))
+        .exclusive(() => this.fire(slot, ticket))
         .catch(error =>
           this.hooks.onError(error instanceof Error ? error : new Error(String(error))),
         )
@@ -111,6 +119,8 @@ export class WasmTimers {
       this.hooks.onPendingWorkChange?.(-1);
     }
     this.pending.clear();
+    for (const slot of this.queued.keys()) this.release(view, slot);
+    this.queued.clear();
   }
 
   private release(view: DataView, slot: number): void {
@@ -120,7 +130,9 @@ export class WasmTimers {
     this.freeSlots.push(slot);
   }
 
-  private async fire(slot: number): Promise<void> {
+  private async fire(slot: number, ticket: object): Promise<void> {
+    if (this.queued.get(slot) !== ticket) return;
+    this.queued.delete(slot);
     const exports = this.session.getExports();
     if (!exports) throw new Error("WASM exports not initialised");
     const view = new DataView(this.memory.buffer);

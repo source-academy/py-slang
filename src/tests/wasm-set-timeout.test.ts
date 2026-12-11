@@ -6,6 +6,9 @@
  */
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { PyWasmEvaluator3 } from "../conductor/PyWasmEvaluator";
+import { WasmTimers, type WasmTimerSession } from "../engines/wasm/timers";
+import { SHADOW_STACK_SLOT_SIZE, TYPE_TAG } from "../engines/wasm/runtime";
+import type { WasmExports } from "../engines/wasm/types";
 
 function makeMockConductor() {
   const errors: { message: string }[] = [];
@@ -153,4 +156,68 @@ test("the first argument must be a function", async () => {
   const evaluator = new PyWasmEvaluator3(conductor);
   await evaluator.evaluateChunk("set_timeout(1, 10)");
   expect(errors.length).toBe(1);
+});
+
+test("a callback that triggers garbage collection leaves the globals of later chunks intact", async () => {
+  const { conductor, outputs, errors } = makeMockConductor();
+  const evaluator = new PyWasmEvaluator3(conductor);
+  await evaluator.evaluateChunk(`
+keep = [7, 8, 9]
+def churn():
+    total = 0
+    for i in range(400):
+        junk = [i] * 500
+        total = total + len(junk)
+    print(total)
+set_timeout(churn, 10)
+`);
+  await jest.advanceTimersByTimeAsync(10);
+  await evaluator.evaluateChunk("print(keep[1])");
+  expect(errors).toEqual([]);
+  expect(printed(outputs)).toEqual(["200000", "8"]);
+});
+
+test("clear_all_timeout cancels a callback whose timer fired but waits for the session", async () => {
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const memoryEnd = memory.buffer.byteLength;
+  const started: number[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => (release = resolve));
+  const exports = {
+    malloc: () => 1024,
+    makeList: (pointer: number) => {
+      const view = new DataView(memory.buffer);
+      const entry = memoryEnd - SHADOW_STACK_SLOT_SIZE;
+      view.setUint32(entry, TYPE_TAG.LIST, true);
+      view.setBigUint64(entry + 4, BigInt(pointer) << 32n, true);
+    },
+    applyClosureBegin: (_tag: number, value: bigint) => started.push(Number(value)),
+    applyClosureFinish: () => undefined,
+  } as unknown as WasmExports;
+  const session: WasmTimerSession = {
+    getExports: () => exports,
+    exclusive: async task => {
+      await gate;
+      await task();
+    },
+    enter: fn => fn,
+    saveState: () => () => undefined,
+    startOutput: () => undefined,
+    takeOutput: () => [],
+  };
+  const changes: number[] = [];
+  const timers = new WasmTimers(memory, memoryEnd, session, {
+    onOutput: () => undefined,
+    onError: () => undefined,
+    onPendingWorkChange: delta => changes.push(delta),
+  });
+  timers.createTable(exports);
+  timers.schedule(TYPE_TAG.CLOSURE, 1n, 10);
+  timers.schedule(TYPE_TAG.CLOSURE, 2n, 10);
+  await jest.advanceTimersByTimeAsync(10);
+  timers.clearAll();
+  release();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(started).toEqual([]);
+  expect(changes.reduce((a, b) => a + b, 0)).toBe(0);
 });
