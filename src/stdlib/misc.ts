@@ -1,6 +1,7 @@
 import { ExprNS } from "../ast-types";
 import { Context } from "../engines/cse/context";
 import { handleRuntimeError } from "../engines/cse/error";
+import { callFromTimer } from "../engines/cse/interpreter";
 import {
   BigIntValue,
   BoolValue,
@@ -431,48 +432,63 @@ export class MiscBuiltins {
     return { type: "none" };
   }
 
-  // set_timeout(f, t): schedules f to be called with no arguments after t
-  // milliseconds, without blocking the calling code (source-academy/py-slang#311).
-  // Mirrors the sound_matrix module's existing JS set_timeout(f, t) (same
-  // signature and units), moved into the language itself rather than staying
-  // module-gated, since it's a capability of the evaluator, not of any one
-  // module.
-  //
-  // Not yet implemented on the CSE machine: f must still be callable when the
-  // real timer fires, which may be well after this evaluate() run has
-  // finished and context.control/context.stash have been torn down — the CSE
-  // machine has no way to resume a closure call from cold today (unlike
-  // PVML's invokeValueAsync, built for sound_matrix's own set_timeout, or
-  // py2js, where a compiled Python function already is a plain JS closure and
-  // needs no re-entry machinery at all — see
-  // src/engines/py2js/runtime.ts). Implemented only by py2js for now; this
-  // entry exists so the name resolves consistently across engines.
+  // set_timeout(f, t) schedules f() to run t milliseconds later without blocking the caller, and
+  // clear_all_timeout() cancels every callback that has not run yet. The callback runs after the
+  // chunk that scheduled it has finished, so it gets a machine of its own (callFromTimer) and the
+  // evaluator that owns the context decides when it may run and where its output goes.
   @Validate(2, 2, "set_timeout", true)
   static set_timeout(
-    _args: Value[],
-    _source: string,
+    args: Value[],
+    source: string,
     command: ExprNS.Call,
     context: Context,
   ): NoneValue {
-    handleRuntimeError(
-      context,
-      new UserError("set_timeout is not yet supported by the CSE machine", command),
-    );
+    const [callee, delay] = args;
+    const host = context.timeouts.host;
+    if (host === null) {
+      handleRuntimeError(
+        context,
+        new UserError("set_timeout is not available in this environment", command),
+      );
+    }
+    if (callee.type !== "closure" && callee.type !== "builtin") {
+      handleRuntimeError(context, new TypeError(source, command, context, callee.type));
+    }
+    if (delay.type !== "bigint" && delay.type !== "number") {
+      handleRuntimeError(context, new TypeError(source, command, context, delay.type));
+    }
+    const milliseconds = Number(delay.value);
+    const { pending, generation } = context.timeouts;
+    const id = setTimeout(() => {
+      pending.delete(id);
+      host
+        .runCallback(async () => {
+          if (context.timeouts.generation === generation) {
+            await callFromTimer(context, callee, source);
+          }
+        })
+        .finally(() => host.pendingWorkChanged(-1));
+    }, milliseconds);
+    pending.add(id);
+    host.pendingWorkChanged(1);
+    return { type: "none" };
   }
 
-  // clear_all_timeout(): cancels every pending set_timeout callback scheduled
-  // so far. See set_timeout above for why this is CSE-unsupported for now.
   @Validate(0, 0, "clear_all_timeout", true)
   static clear_all_timeout(
     _args: Value[],
     _source: string,
-    command: ExprNS.Call,
+    _command: ExprNS.Call,
     context: Context,
   ): NoneValue {
-    handleRuntimeError(
-      context,
-      new UserError("clear_all_timeout is not yet supported by the CSE machine", command),
-    );
+    const { host, pending } = context.timeouts;
+    for (const id of pending) {
+      clearTimeout(id);
+      host?.pendingWorkChanged(-1);
+    }
+    pending.clear();
+    context.timeouts.generation += 1;
+    return { type: "none" };
   }
 }
 for (const builtin of Object.getOwnPropertyNames(MiscBuiltins)) {

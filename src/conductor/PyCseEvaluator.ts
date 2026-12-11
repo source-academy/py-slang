@@ -60,6 +60,10 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     registerAutoCompletePlugin(conductor, variant);
     this.preludeText = groups.map(g => g.prelude ?? "").join("\n");
     this.dataHandler = new GenericDataHandler(variant);
+    this.context.timeouts.host = {
+      runCallback: body => this.enqueue(() => this.runTimerCallback(body)),
+      pendingWorkChanged: delta => (delta > 0 ? this.beginPendingWork() : this.endPendingWork()),
+    };
     this.csePlugin = this.registerCsePlugin();
     this.dataVisualizerPlugin = this.registerDataVisualizer();
     this.installBuiltins();
@@ -112,7 +116,34 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     if (this.context.errors.length > 0) throw this.context.errors;
   }
 
-  async evaluateChunk(chunk: string): Promise<void> {
+  // Chunks and timer callbacks share one machine, so they run one at a time.
+  private idle: Promise<unknown> = Promise.resolve();
+
+  private enqueue(task: () => Promise<void>): Promise<void> {
+    const result = this.idle.then(task);
+    this.idle = result.catch(() => undefined);
+    return result;
+  }
+
+  private async runTimerCallback(body: () => Promise<void>): Promise<void> {
+    const output = createBufferedOutputStream();
+    try {
+      this.attachStreams(output);
+      await body();
+      output.flush(this.conductor);
+    } catch (error) {
+      output.flush(this.conductor);
+      await this.reportErrors(error, "");
+    } finally {
+      await destroyStreams(this.context);
+    }
+  }
+
+  evaluateChunk(chunk: string): Promise<void> {
+    return this.enqueue(() => this.runChunk(chunk));
+  }
+
+  private async runChunk(chunk: string): Promise<void> {
     const output = createBufferedOutputStream();
     const script = chunk + "\n";
     try {
