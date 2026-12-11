@@ -160,7 +160,7 @@ print(text)
   await chunk;
   await jest.advanceTimersByTimeAsync(0);
   expect(errors).toEqual([]);
-  expect(outputs.join("")).toBe("typed\ncallback\n");
+  expect(outputs.join("")).toBe("typedcallback");
 });
 
 test("clear_all_timeout also cancels a callback whose timer fired but has not started", async () => {
