@@ -75,6 +75,11 @@ describe("PyodideEvaluator1", () => {
 
       expect(errors).toHaveLength(1);
       expect(outputs).toEqual([]);
+
+      // The constructor starts loading pyodide right away, and the chunk above is rejected
+      // without waiting for it. Let that load finish before the test ends: Jest 30 throws if
+      // code `import()`s something after its test is over.
+      await evaluator["pyodide"];
     },
     PYODIDE_TIMEOUT,
   );
