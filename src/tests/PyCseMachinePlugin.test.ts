@@ -875,3 +875,18 @@ else:
     expect(breakpointLine(snapshots, breakpointSteps[1])).toBe(3);
   });
 });
+
+describe("cyclic lists", () => {
+  it("collects snapshots of a list that contains itself, with and without print", async () => {
+    for (const code of ["a = [1]\na[0] = a\nprint(a)\n", "a = [1]\na[0] = a\n"]) {
+      const snapshots = await runAndCollect(code);
+      expect(snapshots.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("formats a list that contains itself with a marker", () => {
+    const xs: Value = { type: "list", value: [bigint(1n)] };
+    (xs as { value: Value[] }).value[0] = xs;
+    expect(formatValue(xs)).toBe("[[...]]");
+  });
+});
