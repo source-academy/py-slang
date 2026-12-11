@@ -4,6 +4,7 @@
  */
 
 export { clearStringCache, codePoints } from "./values";
+import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { PyError, UnsupportedError } from "./errors";
 import {
   bool,
@@ -74,7 +75,7 @@ function repeatCount(n: bigint, unit: number): number {
 
 let comparisonDepth = 0;
 
-/** Comparing lists that contain themselves recurses; CPython stops at its recursion limit. */
+/** Ordering lists that contain themselves recurses; CPython stops at its recursion limit. */
 function nested<T>(compare: () => T): T {
   if (comparisonDepth >= 1000) {
     throw new PyError("RecursionError", "maximum recursion depth exceeded in comparison");
@@ -88,6 +89,11 @@ function nested<T>(compare: () => T): T {
 }
 
 export function pyEquals(a: PyValue, b: PyValue): boolean {
+  return structurallyEqual<PyValue>(a, b, (x, y, top) => equalsStep(x, y, top));
+}
+
+function equalsStep(a: PyValue, b: PyValue, top: boolean): EqualityStep<PyValue> {
+  if (!top && sameObject(a, b)) return true;
   const x = asNum(a);
   const y = asNum(b);
   if (x && y) {
@@ -108,11 +114,12 @@ export function pyEquals(a: PyValue, b: PyValue): boolean {
       const other = (b as typeof a).obj;
       if (a.obj === other) return true;
       if (a.obj.elements.length !== other.elements.length) return false;
-      return nested(() =>
-        a.obj.elements.every(
-          (e, i) => sameObject(e, other.elements[i]) || pyEquals(e, other.elements[i]),
-        ),
-      );
+      return {
+        leftKey: a.obj,
+        rightKey: other,
+        left: a.obj.elements,
+        right: other.elements,
+      };
     }
     case "function":
       return a.obj === (b as typeof a).obj;

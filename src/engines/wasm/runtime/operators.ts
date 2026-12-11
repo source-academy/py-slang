@@ -9,7 +9,7 @@ import {
   type WasmInstruction,
 } from "@sourceacademy/wasm-util";
 import { IS_TAG_GCABLE, MALLOC_FX } from "./gc";
-import { LIST_REPEAT_FX, LIST_SLOT_TAG_LOAD_FX, LIST_SLOT_VAL_LOAD_FX } from "./list";
+import { LIST_REPEAT_FX } from "./list";
 import {
   CHAPTER,
   DATA_END,
@@ -18,7 +18,7 @@ import {
   TYPE_TAG,
   getErrorIndex,
 } from "./metadata";
-import { POP_SHADOW_STACK_FX, SILENT_PUSH_SHADOW_STACK_FX } from "./shadowStack";
+import { POP_SHADOW_STACK_FX } from "./shadowStack";
 import { BOOLISE_FX } from "./stdlib";
 import {
   MAKE_BOOL_FX,
@@ -958,113 +958,16 @@ export const COMPARISON_OP_FX = wasm
   );
 
 /**
- * Structural equality for list/tuple `==`/`!=` (see COMPARISON_OP_FX's
- * fallback above): same length, and every element pair recursively equal.
- * Recurses through COMPARISON_OP_FX itself (called by name, not by direct
- * reference -- this function is defined after it, and the two are mutually
- * recursive: list elements can themselves be lists) so nested lists, and
- * elements of every other type (string, numeric, complex, None, closures),
- * get exactly the same comparison logic already implemented there, with no
- * separate re-implementation to drift from it. Self-referential lists
- * without shared identity exhaust the call stack, mirroring CPython's
- * RecursionError on such comparisons (same as CSE's structuralEquals).
+ * Structural equality for list/tuple `==`/`!=` (see COMPARISON_OP_FX's fallback above). The
+ * host walks the lists iteratively (a recursive walk would run out of the 8KB shadow stack at
+ * about 300 levels, and never end on a list that contains itself), and compares every other
+ * pair of elements through the exported COMPARISON_OP_FX, so that logic is not repeated.
  */
 export const LIST_STRUCT_EQ_FX = wasm
   .func("$_list_struct_eq")
   .params({ $x_val: i64, $y_val: i64 })
   .results(i32)
-  .locals({
-    $len_x: i32,
-    $len_y: i32,
-    $i: i32,
-    $ex_tag: i32,
-    $ex_val: i64,
-    $ey_tag: i32,
-    $ey_val: i64,
-    $eq_tag: i32,
-    $eq_val: i64,
-  })
-  .body(
-    // The same list (same packed length and address) is equal to itself, as in CSE's
-    // structuralEquals: a container compares by `x is y or x == y`.
-    wasm.if(i64.eq(local.get("$x_val"), local.get("$y_val"))).then(wasm.return(i32.const(1))),
-    local.set("$len_x", i32.wrap_i64(local.get("$x_val"))),
-    local.set("$len_y", i32.wrap_i64(local.get("$y_val"))),
-    wasm.if(i32.ne(local.get("$len_x"), local.get("$len_y"))).then(wasm.return(i32.const(0))),
-
-    wasm.loop("$loop").body(
-      wasm.if(i32.ge_s(local.get("$i"), local.get("$len_x"))).then(wasm.return(i32.const(1))),
-
-      local.set(
-        "$ex_tag",
-        wasm.call(LIST_SLOT_TAG_LOAD_FX).args(local.get("$x_val"), local.get("$i")),
-      ),
-      local.set(
-        "$ex_val",
-        wasm.call(LIST_SLOT_VAL_LOAD_FX).args(local.get("$x_val"), local.get("$i")),
-      ),
-      local.set(
-        "$ey_tag",
-        wasm.call(LIST_SLOT_TAG_LOAD_FX).args(local.get("$y_val"), local.get("$i")),
-      ),
-      local.set(
-        "$ey_val",
-        wasm.call(LIST_SLOT_VAL_LOAD_FX).args(local.get("$y_val"), local.get("$i")),
-      ),
-
-      // The same float (the same bit pattern, as in PyPy) or the same complex number (the same
-      // allocation) is identical, hence equal, even with a nan inside: `[math_nan] == [math_nan]`
-      // is True, while `math_nan == math_nan` stays False.
-      wasm
-        .if(
-          i32.and(
-            i32.and(
-              i32.eq(local.get("$ex_tag"), local.get("$ey_tag")),
-              i32.or(
-                i32.eq(local.get("$ex_tag"), i32.const(TYPE_TAG.FLOAT)),
-                i32.eq(local.get("$ex_tag"), i32.const(TYPE_TAG.COMPLEX)),
-              ),
-            ),
-            i64.eq(local.get("$ex_val"), local.get("$ey_val")),
-          ),
-        )
-        .then(local.set("$i", i32.add(local.get("$i"), i32.const(1))), wasm.br("$loop")),
-
-      wasm
-        .if(wasm.call(IS_TAG_GCABLE).args(local.get("$ex_tag")))
-        .then(
-          wasm.call(SILENT_PUSH_SHADOW_STACK_FX).args(local.get("$ex_tag"), local.get("$ex_val")),
-        ),
-      wasm
-        .if(wasm.call(IS_TAG_GCABLE).args(local.get("$ey_tag")))
-        .then(
-          wasm.call(SILENT_PUSH_SHADOW_STACK_FX).args(local.get("$ey_tag"), local.get("$ey_val")),
-        ),
-
-      wasm
-        .call(COMPARISON_OP_FX)
-        .args(
-          local.get("$ex_tag"),
-          local.get("$ex_val"),
-          local.get("$ey_tag"),
-          local.get("$ey_val"),
-          i32.const(COMPARISON_OP_TAG.EQ),
-        ),
-      wasm.raw`(local.set $eq_val) (local.set $eq_tag)`,
-
-      wasm.if(i64.eqz(local.get("$eq_val"))).then(wasm.return(i32.const(0))),
-
-      local.set("$i", i32.add(local.get("$i"), i32.const(1))),
-      wasm.br("$loop"),
-    ),
-
-    // Every path through the loop above returns explicitly; this is
-    // structurally unreachable, but the function's declared (result i32)
-    // still needs *something* after a void-typed loop statement to satisfy
-    // validation (see NEG_FX/ARITHMETIC_OP_FX's identical trailing
-    // unreachable() for the same reason).
-    wasm.unreachable(),
-  );
+  .body(wasm.call("$_host_list_eq").args(local.get("$x_val"), local.get("$y_val")));
 
 /**
  * `not`'s sole operand, `and`/`or`'s *left* operand, and an `if`/`elif`

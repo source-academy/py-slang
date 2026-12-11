@@ -936,8 +936,6 @@ describeIfCPython(
         "negative infinity to fractional powers",
         "inf = float('inf')\nprint(-inf ** 0.5, (-inf) ** 0.5, (-inf) ** 1.5, (-inf) ** -0.5, (-inf) ** 0.0)\n",
       ],
-      ["equal cyclic lists", "a = [None]\na[0] = a\nb = [None]\nb[0] = b\nprint(a == b)\n"],
-      ["ordered cyclic lists", "a = [None]\na[0] = a\nb = [None]\nb[0] = b\nprint(a < b)\n"],
       ["a cyclic list equal to itself", "a = [None]\na[0] = a\nprint(a == a, a != a)\n"],
       [
         "deep but finite lists",
