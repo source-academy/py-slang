@@ -164,19 +164,25 @@ print(text)
 });
 
 test("clear_all_timeout also cancels a callback whose timer fired but has not started", async () => {
-  const { conductor, outputs, errors } = makeMockConductor();
+  let answer: (text: string) => void = () => undefined;
+  const { conductor, outputs, errors } = makeMockConductor(
+    () => new Promise<string>(resolve => (answer = resolve)),
+  );
   const evaluator = new PyPvmlEvaluator3(conductor);
-  await evaluator.evaluateChunk(`
-def first():
-    clear_all_timeout()
-def second():
+  const chunk = evaluator.evaluateChunk(`
+def never():
     print("never")
-set_timeout(first, 10)
-set_timeout(second, 10)
+set_timeout(never, 10)
+set_timeout(never, 10)
+input()
+clear_all_timeout()
 `);
-  await jest.advanceTimersByTimeAsync(10);
+  await jest.advanceTimersByTimeAsync(50);
+  answer("");
+  await chunk;
+  await jest.advanceTimersByTimeAsync(50);
   expect(errors).toEqual([]);
-  expect(outputs.join("")).toBe("");
+  expect(outputs.join("")).not.toContain("never");
 });
 
 test("a callback that fails by deep recursion does not break the next one", async () => {
