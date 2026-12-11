@@ -11,6 +11,7 @@ import { ExprNS, StmtNS } from "../../ast-types";
 import * as error from "../../errors/errors";
 import { ConditionNotBoolError, UnsupportedOperandTypeError } from "../../errors/errors";
 import { isStackOverflow } from "../../errors/recursion";
+import { parse } from "../../parser/parser-adapter";
 import { Group } from "../../stdlib/utils";
 import { Token, TokenType } from "../../tokenizer";
 import { CSEBreak, RecursivePartial, Result } from "../../types";
@@ -168,6 +169,47 @@ export async function evaluate(
     return await displayError(context, error, ErrorType.EVALUATOR_RUNTIME);
   } finally {
     context.runtime.isRunning = false;
+  }
+}
+
+const TIMEOUT_CALLBACK = "__timeout_callback__";
+
+/**
+ * Calls `callee` with no arguments on a machine of its own, as a set_timeout timer does after
+ * the chunk that scheduled it has finished. The caller's control and stash are put back
+ * afterwards.
+ */
+export async function callFromTimer(context: Context, callee: Value, code: string): Promise<void> {
+  const program = parse(`${TIMEOUT_CALLBACK}()\n`);
+  // A callback that failed leaves its frames behind; FileInput drops them too.
+  while (!["global", "programEnvironment", "prelude"].includes(currentEnvironment(context).name)) {
+    popEnvironment(context);
+  }
+  const environment = currentEnvironment(context);
+  const { control, stash } = context;
+  Object.defineProperty(environment.head, TIMEOUT_CALLBACK, {
+    value: callee,
+    configurable: true,
+  });
+  context.control = new Control(program);
+  context.stash = new Stash();
+  context.runtime.isRunning = true;
+  try {
+    await runCSEMachine(
+      code,
+      context,
+      context.control,
+      context.stash,
+      -1,
+      1024,
+      context.variant,
+      false,
+    );
+  } finally {
+    delete environment.head[TIMEOUT_CALLBACK];
+    context.runtime.isRunning = false;
+    context.control = control;
+    context.stash = stash;
   }
 }
 
