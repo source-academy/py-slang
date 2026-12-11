@@ -2,6 +2,8 @@
 // compares, and two lists that contain themselves are equal when they have the same shape (CPython
 // raises a RecursionError for these; the specification only says that `==` yields a bool).
 import { runCodePy2Js } from "../engines/py2js";
+import { compileToWasmAndRun } from "../engines/wasm";
+import { WASM_GROUPS } from "../engines/wasm/groups";
 import { runCodePvmlInterpreter } from "../pvml-runner";
 import { runCode, VARIANT_GROUPS } from "../runner";
 
@@ -14,6 +16,18 @@ const engines: [string, (code: string) => Promise<string>][] = [
   ["cse", code => runCode(code, 3)],
   ["py2js", code => Promise.resolve(runCodePy2Js(code, 3).output)],
   ["pvml", code => runCodePvmlInterpreter(code, 3, { groups: VARIANT_GROUPS[3] })],
+  [
+    "wasm",
+    async code => {
+      const { errors, prints } = await compileToWasmAndRun(code, false, {
+        chapter: 3,
+        groups: WASM_GROUPS[3],
+        pageCount: 512,
+      });
+      if (errors.length > 0) throw new Error(errors.map(e => e.message).join("\n"));
+      return prints.join("\n");
+    },
+  ],
 ];
 
 const outcome = async (run: () => Promise<string>): Promise<string> => {

@@ -4,7 +4,7 @@
  */
 export type EqualityStep<T> =
   | boolean
-  | { leftKey: object; rightKey: object; left: readonly T[]; right: readonly T[] };
+  | { leftKey: unknown; rightKey: unknown; left: readonly T[]; right: readonly T[] };
 
 /**
  * Structural equality that neither recurses on the host stack nor loops on a cycle.
@@ -19,7 +19,7 @@ export function structurallyEqual<T>(
   right: T,
   step: (left: T, right: T, top: boolean) => EqualityStep<T>,
 ): boolean {
-  const assumed = new Map<object, Set<object>>();
+  const assumed = new Map<unknown, Set<unknown>>();
   const pending: [T, T][] = [];
   let next: [T, T] | undefined = [left, right];
   let top = true;

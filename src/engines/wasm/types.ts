@@ -17,6 +17,14 @@ export type WasmExports = {
   malloc: (amount: number) => number;
   peekShadowStack: (index: number) => [number, bigint];
   getListElement: (listTag: number, listValue: bigint, index: number) => [number, bigint];
+  /** The `==`/`!=`/ordering comparison of two values; `op` is a COMPARISON_OP_TAG. */
+  compare: (
+    xTag: number,
+    xValue: bigint,
+    yTag: number,
+    yValue: bigint,
+    op: number,
+  ) => [number, bigint];
   /**
    * Invokes an arbitrary closure value from outside any compiled call site
    * — see runtime/environments.ts's APPLY_HOST_CLOSURE_BEGIN_FX doc
