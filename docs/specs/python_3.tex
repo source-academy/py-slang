@@ -21,7 +21,9 @@ Compared to Python \S 2, Python \S 3 has the following changes:
   \item function
     \lstinline{is_list} is available, with its obvious meaning
   \item operators \texttt{==} and \texttt{!=} can be applied to
-    arguments of any type
+    arguments of any type. Lists are compared element by element;
+    two lists that contain themselves are equal if they have the
+    same shape, where CPython raises a \texttt{RecursionError}
 \end{itemize}
 
 \input python_3_bnf

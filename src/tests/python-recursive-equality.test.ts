@@ -1,6 +1,6 @@
-// `==` on lists that nest too deeply, or that contain themselves, recurses on the JavaScript stack
-// of the engine. As in CPython, the result is a RecursionError, not a RangeError of the engine.
-// Shallow nesting and a list compared with itself still work.
+// `==` walks lists without recursing on the JavaScript stack of the engine, so very deep nesting
+// compares, and two lists that contain themselves are equal when they have the same shape (CPython
+// raises a RecursionError for these; the specification only says that `==` yields a bool).
 import { runCodePy2Js } from "../engines/py2js";
 import { runCodePvmlInterpreter } from "../pvml-runner";
 import { runCode, VARIANT_GROUPS } from "../runner";
@@ -29,12 +29,29 @@ describe.each(engines)("%s", (_, run) => {
     expect(await outcome(() => run(nested(100)))).toBe("True");
   });
 
-  test.each([20000, 100000])("nesting of %i levels is a RecursionError", async depth => {
-    expect(await outcome(() => run(nested(depth)))).toContain("RecursionError");
+  test.each([20000, 100000])("nesting of %i levels compares", async depth => {
+    expect(await outcome(() => run(nested(depth)))).toBe("True");
   });
 
-  test("two lists that contain themselves are a RecursionError", async () => {
-    expect(await outcome(() => run(CYCLES))).toContain("RecursionError");
+  test("nesting that differs only at the bottom is unequal", async () => {
+    const code = nested(100000).replace("y = [1]", "y = [2]");
+    expect(await outcome(() => run(code))).toBe("False");
+  });
+
+  test("two lists that contain themselves are equal", async () => {
+    expect(await outcome(() => run(CYCLES))).toBe("True");
+  });
+
+  test("cycles of different shape are unequal", async () => {
+    const code =
+      "a = [1]\na[0] = a\nb = [1]\nc = [b]\nb[0] = c\nd = [2, 0]\nd[0] = d\nprint(a == b)\nprint(a == d)\n";
+    expect(await outcome(() => run(code))).toBe("True\nFalse");
+  });
+
+  test("a cycle through a pair of shared lists terminates", async () => {
+    const code =
+      "x = [1, None]\nx[1] = x\ny = [1, [1, [1, None]]]\ny[1][1][1] = y\nprint(x == y)\n";
+    expect(await outcome(() => run(code))).toBe("True");
   });
 
   test("a list that contains itself equals itself", async () => {
