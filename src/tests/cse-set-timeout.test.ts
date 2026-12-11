@@ -144,16 +144,24 @@ set_timeout(later, 10)
 });
 
 test("clear_all_timeout also cancels a callback whose timer fired but has not started", async () => {
-  const h = harness();
-  await h.evaluate(`
-def first():
-    clear_all_timeout()
-def second():
+  let answer: (text: string) => void = () => undefined;
+  const h = makeEvaluatorTestHarness(
+    "pycse",
+    3,
+    () => new Promise<string>(resolve => (answer = resolve)),
+  );
+  const chunk = h.evaluate(`
+def never():
     print("never")
-set_timeout(first, 10)
-set_timeout(second, 10)
+set_timeout(never, 10)
+set_timeout(never, 10)
+input()
+clear_all_timeout()
 `);
-  await jest.advanceTimersByTimeAsync(10);
+  await jest.advanceTimersByTimeAsync(50);
+  answer("");
+  await chunk;
+  await jest.advanceTimersByTimeAsync(50);
   expect(h.errors).toEqual([]);
-  expect(h.outputs.join("")).toBe("");
+  expect(h.outputs.join("")).not.toContain("never");
 });
