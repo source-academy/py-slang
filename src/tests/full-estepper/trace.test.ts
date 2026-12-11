@@ -281,6 +281,18 @@ describe("errors", () => {
     expect(result.error?.kind).toBe("RecursionError");
   });
 
+  test("== on lists that contain themselves terminates", () => {
+    const result = evaluate("a = [1]\na[0] = a\nb = [1]\nb[0] = b\nprint(a == b)\n");
+    expect(result.error).toBeNull();
+    expect(result.output).toBe("True\n");
+  });
+
+  test("ordering two lists that contain themselves finds them equal", () => {
+    const result = evaluate("a = [1]\na[0] = a\nb = [1]\nb[0] = b\nprint(a < b, a <= b)\n");
+    expect(result.error).toBeNull();
+    expect(result.output).toBe("False True\n");
+  });
+
   test("there is no tail call elimination: Python has none", () => {
     // 1100 nested tail calls: a recursion error in CPython, and here
     const result = evaluate("def f(n):\n    return 0 if n == 0 else f(n - 1)\nf(1100)\n");

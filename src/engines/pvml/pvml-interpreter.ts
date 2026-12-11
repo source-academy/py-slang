@@ -8,6 +8,7 @@ import {
   trueDivideInts,
 } from "../../stdlib/py-arithmetic";
 import { compareCodePoints } from "../../stdlib/py-strings";
+import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { toPythonString } from "../../stdlib/utils";
 import { numericCompare, pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types";
@@ -1181,15 +1182,8 @@ export class PVMLInterpreter {
     }
   }
 
-  /** Whether `value` is a NaN float, or a complex value with a NaN real or
-   * imaginary component — mirrors the CSE machine's own isNaNValue
-   * (cse/operators.ts). Used to guard the top-level identity shortcut in
-   * `valuesEqual` below (see its doc comment) — never called on array
-   * elements, where `structuralElementsEqual`'s own `identical()`-based
-   * shortcut (which *does* treat matching-payload NaN as identical, since an
-   * unboxed number here has no other notion of identity — see `identical`'s
-   * own doc comment) is what CSE's container-comparison rule actually needs.
-   */
+  /** Whether `value` is a NaN float, or a complex value with a NaN real or imaginary component
+   * (mirrors the CSE machine's isNaNValue in cse/operators.ts). */
   private static isNaNValue(value: PVMLBoxType): boolean {
     if (typeof value === "number") return Number.isNaN(value);
     if (value instanceof PyComplexNumber)
@@ -1198,86 +1192,21 @@ export class PVMLInterpreter {
   }
 
   /**
-   * Structural equality between two *array elements* reached while recursing
-   * through `valuesEqual` (never called on the top-level operands — see
-   * `valuesEqual`'s own doc comment for why the shortcut here would be wrong
-   * there). Mirrors CSE's structuralEquals (cse/operators.ts): checks `x is
-   * y` (via `identical`) before `x == y`, so a list containing NaN still
-   * equals itself — CPython's own container-comparison rule (list/tuple/dict
-   * equality short-circuits identical elements before ever calling their
-   * `__eq__`), which is what makes `[math_nan] == [math_nan]` true even
-   * though bare `math_nan == math_nan` (guarded at the top level, above)
-   * isn't.
-   */
-  private static structuralElementsEqual(
-    left: PVMLBoxType,
-    right: PVMLBoxType,
-    restrictChapter12: boolean,
-    op: "==" | "!=",
-    variant: number,
-  ): boolean {
-    if (
-      restrictChapter12 &&
-      (isExcludedFromChapter12Equality(left) || isExcludedFromChapter12Equality(right))
-    ) {
-      throw new UnsupportedOperandTypeError(variant, op, getPVMLType(left), getPVMLType(right));
-    }
-    if (PVMLInterpreter.identical(left, right)) return true;
-    if (isArithmeticValue(left) && isArithmeticValue(right)) {
-      return PVMLInterpreter.numericEquals(left, right);
-    }
-    if (
-      isPVMLObject(left) &&
-      left.type === "array" &&
-      isPVMLObject(right) &&
-      right.type === "array"
-    ) {
-      return (
-        left.elements.length === right.elements.length &&
-        left.elements.every((el, i) =>
-          PVMLInterpreter.structuralElementsEqual(
-            el,
-            right.elements[i],
-            restrictChapter12,
-            op,
-            variant,
-          ),
-        )
-      );
-    }
-    return false;
-  }
-
-  /**
-   * Structural equality between any two PVML values, matching Python/CPython
-   * semantics (mirrors the CSE machine's own structuralEquals/
-   * handleExpandedEquality split in cse/operators.ts, which is the
-   * authoritative reference this is checked against — see
-   * operator-conformance-pvml.test.ts): numeric values compare across
-   * int/float/complex via numericEquals; lists compare element-wise,
-   * recursively (via structuralElementsEqual, which — unlike this top-level
-   * function — *does* apply CPython's identity-before-equality container
-   * shortcut); every other value compares by reference (`===`), which
-   * already gives correct by-value semantics for JS primitives boxed here
-   * (strings, None/null) and correct reference semantics for the rest
-   * (closures, primitives, iterators) — CSE has no separate value-equality
-   * notion for those either, see structuralEquals' own "by reference"
-   * fallback.
+   * Structural equality between two PVML values, matching Python/CPython semantics (mirrors the
+   * CSE machine's own structuralEquals/handleExpandedEquality split in cse/operators.ts, which
+   * is the authoritative reference this is checked against — see
+   * operator-conformance-pvml.test.ts): numeric values compare across int/float/complex via
+   * numericEquals; lists compare element-wise; every other value compares by reference (`===`),
+   * which already gives correct by-value semantics for JS primitives boxed here (strings,
+   * None/null) and correct reference semantics for the rest (closures, primitives, iterators).
    *
-   * A top-level NaN operand (a NaN float, or a complex value with a NaN
-   * component) is unequal to everything, even the very same object/binding
-   * (CPython: `nan == nan` is False even for one shared `nan`) — checked
-   * *before* the identity shortcut below, mirroring CSE's
-   * handleExpandedEquality, which applies this same guard before ever
-   * calling structuralEquals, specifically so the identity shortcut still
-   * fires for a NaN *element* nested inside a list (structuralElementsEqual
-   * above), just not for the top-level comparison itself.
+   * A top-level NaN operand is unequal to everything, even the very same object (CPython:
+   * `nan == nan` is False even for one shared `nan`). The elements of a list instead compare by
+   * `x is y or x == y` (via `identical`), which is what makes `[math_nan] == [math_nan]` true.
    *
-   * `restrictChapter12`, when set, re-applies `isExcludedFromChapter12Equality`
-   * at *every* level of recursion, not just the top-level operands — so a
-   * bool/function nested inside a list is still an error at §1/§2 (e.g.
-   * `pair(1, 2) == pair(True, 3)`), not a silently-wrong bool. `op` is only
-   * used to build that error's message.
+   * `restrictChapter12`, when set, re-applies `isExcludedFromChapter12Equality` at every
+   * level, so a bool/function nested inside a list is still an error at §1/§2 (e.g.
+   * `pair(1, 2) == pair(True, 3)`). `op` is only used to build that error's message.
    */
   private static valuesEqual(
     left: PVMLBoxType,
@@ -1286,14 +1215,31 @@ export class PVMLInterpreter {
     op: "==" | "!=" = "==",
     variant: number = 4,
   ): boolean {
+    return structurallyEqual<PVMLBoxType>(left, right, (l, r, top) =>
+      PVMLInterpreter.equalityStep(l, r, top, restrictChapter12, op, variant),
+    );
+  }
+
+  private static equalityStep(
+    left: PVMLBoxType,
+    right: PVMLBoxType,
+    top: boolean,
+    restrictChapter12: boolean,
+    op: "==" | "!=",
+    variant: number,
+  ): EqualityStep<PVMLBoxType> {
     if (
       restrictChapter12 &&
       (isExcludedFromChapter12Equality(left) || isExcludedFromChapter12Equality(right))
     ) {
       throw new UnsupportedOperandTypeError(variant, op, getPVMLType(left), getPVMLType(right));
     }
-    if (PVMLInterpreter.isNaNValue(left) || PVMLInterpreter.isNaNValue(right)) return false;
-    if (left === right) return true;
+    if (top) {
+      if (PVMLInterpreter.isNaNValue(left) || PVMLInterpreter.isNaNValue(right)) return false;
+      if (left === right) return true;
+    } else if (PVMLInterpreter.identical(left, right)) {
+      return true;
+    }
     if (isArithmeticValue(left) && isArithmeticValue(right)) {
       return PVMLInterpreter.numericEquals(left, right);
     }
@@ -1303,18 +1249,13 @@ export class PVMLInterpreter {
       isPVMLObject(right) &&
       right.type === "array"
     ) {
-      return (
-        left.elements.length === right.elements.length &&
-        left.elements.every((el, i) =>
-          PVMLInterpreter.structuralElementsEqual(
-            el,
-            right.elements[i],
-            restrictChapter12,
-            op,
-            variant,
-          ),
-        )
-      );
+      if (left.elements.length !== right.elements.length) return false;
+      return {
+        leftKey: left.elements,
+        rightKey: right.elements,
+        left: left.elements,
+        right: right.elements,
+      };
     }
     return false;
   }
