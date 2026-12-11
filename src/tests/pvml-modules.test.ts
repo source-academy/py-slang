@@ -2,6 +2,7 @@ import type { IModulePlugin } from "@sourceacademy/conductor/module";
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { DataType, IDataHandler, TypedValue } from "@sourceacademy/conductor/types";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
+import type { ModuleDataHandler } from "../modules/dataHandlerTypes";
 import { PyPvmlEvaluator1, PyPvmlEvaluator4 } from "../conductor/PyPvmlEvaluator";
 
 /** Minimal IRunnerPlugin mock, mirroring PyPvmlEvaluator.test.ts's, plus a
@@ -138,6 +139,24 @@ async function makeTestModule(dh: IDataHandler): Promise<IModulePlugin> {
     },
   );
 
+  // Mirrors a module (sound's play) that tries the synchronous fast path first: reports how many
+  // of 3 samples the fast path served, summing the values either way.
+  const sampleWaveFast = await dh.closure_make(
+    { returnType: DataType.PAIR, args: [DataType.CLOSURE] },
+    async function* (wave: TypedValue<DataType.CLOSURE>) {
+      let sum = 0;
+      let fast = 0;
+      const typed = wave as TypedValue<DataType.CLOSURE, DataType.NUMBER>;
+      for (let i = 0; i < 3; i += 1) {
+        let result = (dh as unknown as ModuleDataHandler).closure_call_sync?.(typed, [num(i)]);
+        if (result !== undefined) fast += 1;
+        else result = yield* dh.closure_call(typed, [num(i)], DataType.NUMBER);
+        sum += result.value;
+      }
+      return dh.pair_make(num(sum), num(fast));
+    },
+  );
+
   // Mirrors sound's simultaneously(list(sine_sound(...), sine_sound(...))): a *third* extern
   // (combineWaves) creates its own brand-new closure whose own body, when later sampled, calls
   // back into two other module-crossing closures - a genuinely deeper chain than makeWave's
@@ -240,6 +259,7 @@ async function makeTestModule(dh: IDataHandler): Promise<IModulePlugin> {
       { symbol: "make_pair", value: makePair },
       { symbol: "make_wave", value: makeWave },
       { symbol: "sample_wave", value: sampleWave },
+      { symbol: "sample_wave_fast", value: sampleWaveFast },
       { symbol: "combine_waves", value: combineWaves },
       { symbol: "schedule_later", value: scheduleLater },
       { symbol: "sum_list", value: sumList },
@@ -265,6 +285,54 @@ function makeFakeLoader(dh: IDataHandler) {
     },
   };
 }
+
+describe("PyPvmlEvaluator synchronous module callbacks", () => {
+  async function run(code: string) {
+    const { conductor, errors, outputs } = makeMockConductor();
+    await new PyPvmlEvaluator4(conductor).evaluateChunk(
+      "from testmod import sample_wave_fast, double\n" + code,
+    );
+    return { errors, outputs: outputs.join("") };
+  }
+
+  test("a student function without calls to unknown functions takes the fast path", async () => {
+    const { errors, outputs } = await run(
+      "def wave(t):\n    return t * 2 + 1\nprint(sample_wave_fast(wave))\n",
+    );
+    expect(errors).toEqual([]);
+    expect(outputs).toContain("[9.0, 3.0]");
+  });
+
+  test("a lambda and a primitive take the fast path", async () => {
+    const { outputs } = await run(
+      "print(sample_wave_fast(lambda t: math_sin(t) * 0))\nprint(sample_wave_fast(abs))\n",
+    );
+    expect(outputs).toContain("[0.0, 3.0]");
+    expect(outputs).toContain("[3.0, 3.0]");
+  });
+
+  test("a student function that calls a module function falls back and still works", async () => {
+    const { errors, outputs } = await run(
+      "def wave(t):\n    return double(t)\nprint(sample_wave_fast(wave))\n",
+    );
+    expect(errors).toEqual([]);
+    expect(outputs).toContain("[6.0, 0.0]");
+  });
+
+  test("a student function that calls another function falls back", async () => {
+    const { errors, outputs } = await run(
+      "def inner(t):\n    return t + 1\ndef wave(t):\n    return inner(t)\nprint(sample_wave_fast(wave))\n",
+    );
+    expect(errors).toEqual([]);
+    expect(outputs).toContain("[6.0, 0.0]");
+  });
+
+  test("a result that is not a scalar is reported, not retried", async () => {
+    const { errors } = await run("def wave(t):\n    return [t]\nsample_wave_fast(wave)\n");
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as Error).message).toContain("synchronous module callback");
+  });
+});
 
 describe("PyPvmlEvaluator module imports", () => {
   test("reports a module type error at the imported call site", async () => {

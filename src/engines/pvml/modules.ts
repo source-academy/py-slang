@@ -2,6 +2,7 @@ import { readCompoundElements } from "../../modules/compound";
 import { DataType, TypedValue } from "@sourceacademy/conductor/types";
 import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
 import { PRIMITIVE_MIN_ARGS } from "./builtins";
+import { PVMLInterpreterError } from "./errors";
 import { PVMLBoxType, PVMLExtern, PVMLHostCall, getPVMLType, isPVMLObject } from "./types";
 
 /** Converts a conductor module value into a PVML runtime value. `name` is
@@ -76,6 +77,40 @@ export async function moduleToPvml(
       return extern;
     }
   }
+}
+
+// Only scalar conversions are safe on the synchronous callback path.
+function moduleToPvmlSync(value: TypedValue<DataType>): { value: PVMLBoxType } | undefined {
+  switch (value.type) {
+    case DataType.NUMBER:
+    case DataType.BOOLEAN:
+    case DataType.CONST_STRING:
+      return { value: value.value };
+    case DataType.VOID:
+    case DataType.EMPTY_LIST:
+      return { value: null };
+    case DataType.OPAQUE:
+      return { value: { type: "opaque", value } };
+    default:
+      return undefined;
+  }
+}
+
+function pvmlToModuleSync(value: PVMLBoxType): TypedValue<DataType> | undefined {
+  if (value === null || value === undefined) return { type: DataType.EMPTY_LIST, value: null };
+  switch (typeof value) {
+    case "number":
+      return { type: DataType.NUMBER, value };
+    case "bigint":
+      return { type: DataType.NUMBER, value: Number(value) };
+    case "boolean":
+      return { type: DataType.BOOLEAN, value };
+    case "string":
+      return { type: DataType.CONST_STRING, value };
+  }
+  return isPVMLObject(value) && value.type === "opaque"
+    ? (value.value as TypedValue<DataType.OPAQUE>)
+    : undefined;
 }
 
 /** Converts a PVML runtime value into a conductor module value — the reverse
@@ -174,6 +209,31 @@ export async function pvmlToModule(
           const result = await callPvml(value, pvmlArgs);
           return pvmlToModule(dh, result, callPvml);
         }
+        // closure_call_sync finds this twin. Like py2js's, it only takes scalar arguments and
+        // gives scalar results; undefined (nothing has run) sends the caller to the asynchronous
+        // path, and a result that is not a scalar cannot be returned and must not be retried.
+        (
+          callback as typeof callback & {
+            sync?: (...a: TypedValue<DataType>[]) => TypedValue<DataType> | undefined;
+          }
+        ).sync = (...args: TypedValue<DataType>[]): TypedValue<DataType> | undefined => {
+          if (!callPvml.sync) return undefined;
+          const pvmlArgs: PVMLBoxType[] = [];
+          for (const arg of args) {
+            const converted = moduleToPvmlSync(arg);
+            if (converted === undefined) return undefined;
+            pvmlArgs.push(converted.value);
+          }
+          const outcome = callPvml.sync(value, pvmlArgs);
+          if (outcome === undefined) return undefined;
+          const result = pvmlToModuleSync(outcome.value);
+          if (result === undefined) {
+            throw new PVMLInterpreterError(
+              "TypeError: the function returned a value that cannot be produced by a synchronous module callback",
+            );
+          }
+          return result;
+        };
         return dh.closure_make(
           { returnType: DataType.ANY, args: Array(arity).fill(DataType.ANY) },
           callback,
