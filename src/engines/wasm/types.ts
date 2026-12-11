@@ -15,6 +15,7 @@ export type WasmExports = {
   makePair: (tag1: number, value1: bigint, tag2: number, value2: bigint) => [number, bigint];
   makeNone: () => [number, bigint];
   malloc: (amount: number) => number;
+  makeList: (pointer: number, length: number) => [number, bigint];
   peekShadowStack: (index: number) => [number, bigint];
   getListElement: (listTag: number, listValue: bigint, index: number) => [number, bigint];
   /** The `==`/`!=`/ordering comparison of two values; `op` is a COMPARISON_OP_TAG. */

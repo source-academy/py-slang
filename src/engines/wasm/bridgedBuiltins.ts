@@ -31,7 +31,8 @@ const entry = (
 ): BridgedBuiltin[] => names.map(name => ({ name, group, arity, variadic }));
 
 export const BRIDGED_BUILTINS: BridgedBuiltin[] = [
-  ...entry("misc", 0, ["random_random", "time_time"]),
+  ...entry("misc", 0, ["random_random", "time_time", "clear_all_timeout"]),
+  ...entry("misc", 2, ["set_timeout"]),
   ...entry("misc", 1, ["abs", "real", "imag", "is_number", "is_integer"]),
   ...entry("misc", 1, ["round"], true),
   ...entry("misc", 0, ["complex"], true),
@@ -96,8 +97,6 @@ export const BRIDGED_BUILTINS: BridgedBuiltin[] = [
 export const WASM_UNSUPPORTED_BUILTINS: ReadonlySet<string> = new Set([
   "input",
   "breakpoint",
-  "set_timeout",
-  "clear_all_timeout",
   "print_llist",
   "apply_in_underlying_python",
 ]);

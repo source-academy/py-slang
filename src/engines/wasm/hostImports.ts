@@ -14,6 +14,7 @@ import {
   GC_OBJECT_HEADER_SIZE,
   TYPE_TAG,
 } from "./runtime";
+import type { WasmTimers } from "./timers";
 import type { WasmExports } from "./types";
 
 /** Encodes `text` as UTF-8 into freshly `malloc`'d WASM memory and tags it
@@ -75,6 +76,8 @@ export type HostRuntimeState = {
   output: string[];
   rawOutputs: [number, bigint][];
   wasmExports: WasmExports | null;
+  /** The set_timeout timers, when the runtime has a host to run callbacks (see WasmSession). */
+  timers?: WasmTimers;
 };
 
 export function createHostImports(
@@ -208,7 +211,12 @@ export function createHostImports(
       },
     },
     builtin: {
-      call: createBuiltinBridge(memory, () => runtime.wasmExports, dataEnd),
+      call: createBuiltinBridge(
+        memory,
+        () => runtime.wasmExports,
+        dataEnd,
+        () => runtime.timers,
+      ),
     },
     stringify: {
       /**
