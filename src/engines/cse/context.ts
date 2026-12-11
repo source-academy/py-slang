@@ -8,6 +8,7 @@ import { Control } from "./control";
 import { Environment } from "./environment";
 import { BuiltinValue, Stash, Value } from "./stash";
 import { InputStreamContext, WritableContext } from "./streams";
+import { Timeouts } from "./timeouts";
 import { Node } from "./types";
 
 export interface DrawingService {
@@ -35,6 +36,7 @@ export class Context {
 
         flushStdout?: () => void;
       };
+  public readonly timeouts = new Timeouts();
   public errors: RuntimeSourceError[] = [];
   public prelude: string | null = null;
   // Chapters 1-2 display cons cells as pairs; later chapters display lists.

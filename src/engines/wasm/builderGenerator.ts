@@ -371,6 +371,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       makeNone: wasm.export("makeNone").func(MAKE_NONE_FX.name),
       makeComplex: wasm.export("makeComplex").func(MAKE_COMPLEX_FX.name),
       malloc: wasm.export("malloc").func(MALLOC_FX.name),
+      makeList: wasm.export("makeList").func(MAKE_LIST_FX.name),
       peekShadowStack: wasm.export("peekShadowStack").func(PEEK_SHADOW_STACK_FX.name),
       compare: wasm.export("compare").func(COMPARISON_OP_FX.name),
       getListElement: wasm.export("getListElement").func(DEBUG_GET_LIST_ELEMENT_FX.name),

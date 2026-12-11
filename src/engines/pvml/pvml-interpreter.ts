@@ -12,8 +12,14 @@ import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equalit
 import { toPythonString } from "../../stdlib/utils";
 import { numericCompare, pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types";
-import { executePrimitive, INPUT_PRIMITIVE_INDEX } from "./builtins";
+import {
+  CLEAR_ALL_TIMEOUT_PRIMITIVE_INDEX,
+  executePrimitive,
+  INPUT_PRIMITIVE_INDEX,
+  SET_TIMEOUT_PRIMITIVE_INDEX,
+} from "./builtins";
 import { runsWithoutModuleCalls } from "./sync-eligibility";
+import { chunkFinished, chunkStarted, whenNoChunkRuns, type PVMLTimers } from "./timers";
 import { pvmlBoxToCseValue } from "./cse-interop";
 import {
   FreeVariableUnboundError,
@@ -190,6 +196,7 @@ export class PVMLInterpreter {
     (f: PVMLBoxType, a: PVMLBoxType[]) => this.invokeValueAsync(f, a),
     { sync: (f: PVMLBoxType, a: PVMLBoxType[]) => this.invokeValueIfSync(f, a) },
   );
+  private readonly timers?: PVMLTimers;
   // Parked like an imported module function, since waiting for the host is async.
   private readonly inputExtern: PVMLExtern = {
     type: "extern",
@@ -235,6 +242,8 @@ export class PVMLInterpreter {
       drawData?: (args: PVMLBoxType[]) => void;
       /** Answers `input()`, with its prompt if it has one. Without it, `input()` is an error. */
       requestInput?: (prompt?: string) => Promise<string>;
+      /** Runs `set_timeout` callbacks. Without it, `set_timeout` does nothing. */
+      timers?: PVMLTimers;
       /**
        * Set only when `program` was compiled with `targetsPynter: true` (see
        * PVMLCompiler's `targetsPynter` field doc) — e.g. via the assembler's
@@ -267,6 +276,7 @@ export class PVMLInterpreter {
     this.onCallLocation = options?.onCallLocation;
     this.drawData = options?.drawData;
     this.requestInput = options?.requestInput;
+    this.timers = options?.timers;
     this.legacyArraySemantics = options?.legacyArraySemantics ?? false;
 
     if (options) {
@@ -347,6 +357,7 @@ export class PVMLInterpreter {
   async executeAsync(): Promise<PVMLBoxType> {
     this.prepareEntry();
     this.allowExtern = true;
+    if (this.timers) chunkStarted(this.timers);
     try {
       while (!this.halted && this.currentFrame) {
         this.step();
@@ -358,6 +369,7 @@ export class PVMLInterpreter {
       }
     } finally {
       this.allowExtern = false;
+      if (this.timers) chunkFinished(this.timers);
     }
     return this.finishResult();
   }
@@ -1650,6 +1662,7 @@ export class PVMLInterpreter {
         this.parkInput(fullArgs);
         return;
       }
+      if (this.runTimerPrimitive(func.primitiveIndex, fullArgs)) return;
       const result = executePrimitive(
         func.primitiveIndex,
         fullArgs,
@@ -1873,6 +1886,72 @@ export class PVMLInterpreter {
     }
   }
 
+  // set_timeout and clear_all_timeout need the interpreter itself, to run the callback later, so
+  // they are not in executePrimitive. Returns false when there is no host to run callbacks.
+  private runTimerPrimitive(primitiveIndex: number, args: PVMLBoxType[]): boolean {
+    const timers = this.timers;
+    if (!timers) return false;
+    if (primitiveIndex === CLEAR_ALL_TIMEOUT_PRIMITIVE_INDEX) {
+      if (args.length !== 0) {
+        throw new PVMLInterpreterError(
+          `TypeError: clear_all_timeout() takes exactly 0 arguments (${args.length} given)`,
+        );
+      }
+      for (const id of timers.pending) {
+        clearTimeout(id);
+        timers.onPendingWorkChange?.(-1);
+      }
+      timers.pending.clear();
+      timers.generation += 1;
+      this.push(undefined);
+      return true;
+    }
+    if (primitiveIndex !== SET_TIMEOUT_PRIMITIVE_INDEX) return false;
+    if (args.length !== 2) {
+      throw new PVMLInterpreterError(
+        `TypeError: set_timeout() takes exactly 2 arguments (${args.length} given)`,
+      );
+    }
+    const [callee, delay] = args;
+    if (
+      !isPVMLObject(callee) ||
+      (callee.type !== "closure" && callee.type !== "primitive" && callee.type !== "extern")
+    ) {
+      throw new PVMLInterpreterError(
+        `TypeError: set_timeout() expects a function as its first argument, got '${getPVMLType(callee)}'`,
+      );
+    }
+    if (typeof delay !== "bigint" && typeof delay !== "number") {
+      throw new PVMLInterpreterError(
+        `TypeError: set_timeout() expects a number as its second argument, got '${getPVMLType(delay)}'`,
+      );
+    }
+    const generation = timers.generation;
+    const id = setTimeout(() => {
+      timers.pending.delete(id);
+      timers.chain = timers.chain
+        .then(async () => {
+          await whenNoChunkRuns(timers);
+          if (timers.generation !== generation) return;
+          // A callback that fails leaves its frames behind, which the next one must not inherit.
+          const { currentFrame, callDepth } = this;
+          try {
+            await this.invokeValueAsync(callee, []);
+          } finally {
+            this.currentFrame = currentFrame;
+            this.callDepth = callDepth;
+            this.pendingExtern = undefined;
+          }
+        })
+        .catch(error => timers.onError(error))
+        .finally(() => timers.onPendingWorkChange?.(-1));
+    }, Number(delay));
+    timers.pending.add(id);
+    timers.onPendingWorkChange?.(1);
+    this.push(undefined);
+    return true;
+  }
+
   // The prompt goes to the output without a newline, as in CPython, before the wait.
   private async readInput(args: PVMLBoxType[]): Promise<PVMLBoxType> {
     if (args.length > 1) {
@@ -1916,6 +1995,7 @@ export class PVMLInterpreter {
       this.parkInput(args);
       return;
     }
+    if (this.runTimerPrimitive(primitiveIndex, args)) return;
 
     if (__DEBUG__)
       debug(

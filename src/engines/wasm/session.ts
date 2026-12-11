@@ -32,6 +32,7 @@ import {
   TO_SPACE_START_PTR,
   TO_SPACE_END_PTR,
 } from "./runtime";
+import { WasmTimers, type WasmTimerHooks } from "./timers";
 import { wasmMiscPrelude } from "./wasmPrelude";
 import {
   PARSE_TREE_STRINGS,
@@ -91,6 +92,9 @@ export class WasmSession {
       dh: GenericDataHandler;
       onCallLocation: (start: number, end: number) => void;
       setSource: (source: string) => void;
+      /** Receives what set_timeout callbacks print, their errors and their pending work. Without
+       * it, set_timeout is not available. */
+      timers?: WasmTimerHooks;
     },
   ) {
     // Same layout as BuilderGenerator's non-session module globals.
@@ -111,6 +115,45 @@ export class WasmSession {
         new WebAssembly.Global({ value: "i32", mutable: true }, initial[name]),
       );
     }
+    if (host.timers) {
+      this.timers = new WasmTimers(
+        this.memory,
+        this.memoryEnd,
+        {
+          getExports: () => this.runtimeState.wasmExports,
+          exclusive: task => this.exclusive(task),
+          enter: fn => {
+            const jspi = getJspi();
+            return jspi ? jspi.promising(fn) : fn;
+          },
+          saveState: () => {
+            const stack = this.global(SHADOW_STACK_PTR).value as number;
+            return () => {
+              // Read from the stack the collector updates, not from an address saved before the
+              // call, which a collection may have made stale.
+              this.global(CURR_ENV).value = this.globalFrame();
+              this.global(SHADOW_STACK_PTR).value = stack;
+            };
+          },
+          startOutput: () => {
+            this.runtimeState.output = [];
+          },
+          takeOutput: () => this.runtimeState.output,
+        },
+        host.timers,
+      );
+      this.runtimeState.timers = this.timers;
+    }
+  }
+
+  private readonly timers?: WasmTimers;
+  private idle: Promise<unknown> = Promise.resolve();
+
+  // Chunks and timer callbacks share one heap and one stack, so they run one at a time.
+  private exclusive(task: () => Promise<void>): Promise<void> {
+    const result = this.idle.then(task);
+    this.idle = result.catch(() => undefined);
+    return result;
   }
 
   private global(name: (typeof SHARED_STATE_GLOBALS)[number]): WebAssembly.Global {
@@ -146,7 +189,19 @@ export class WasmSession {
   /** Compiles `code` as the next chunk and runs it. Like compileToWasmAndRun: compile failures
    * come back as `errors`; in interactive mode a runtime error is thrown, carrying what was
    * printed before it. */
-  async runChunk(
+  runChunk(
+    code: string,
+    interactive: boolean,
+    prepared?: PreparedModuleBindings,
+  ): Promise<WasmRunResult | WasmInteractiveRunResult> {
+    let result: Promise<WasmRunResult | WasmInteractiveRunResult> | undefined;
+    return this.exclusive(async () => {
+      result = this.runChunkNow(code, interactive, prepared);
+      await result;
+    }).then(() => result!);
+  }
+
+  private async runChunkNow(
     code: string,
     interactive: boolean,
     prepared?: PreparedModuleBindings,
@@ -235,6 +290,7 @@ export class WasmSession {
       this.applyTable.set(tag, wasmExports.apply);
     }
     this.runtimeState.wasmExports = wasmExports;
+    this.timers?.createTable(wasmExports);
     this.runtimeState.output = [];
     this.runtimeState.rawOutputs = [];
 
@@ -280,7 +336,7 @@ export class WasmSession {
       };
     } finally {
       const frame = this.globalFrame();
-      this.global(SHADOW_STACK_PTR).value = this.memoryEnd;
+      this.global(SHADOW_STACK_PTR).value = this.memoryEnd - (this.timers?.reservedStackBytes ?? 0);
       this.global(CURR_ENV).value = frame;
     }
   }

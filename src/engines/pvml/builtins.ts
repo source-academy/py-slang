@@ -35,6 +35,8 @@ export { PRIMITIVE_FUNCTIONS } from "./primitives";
 
 /** The index of `input`, whose implementation waits for the host: see PVMLInterpreter#readInput. */
 export const INPUT_PRIMITIVE_INDEX = 130;
+export const SET_TIMEOUT_PRIMITIVE_INDEX = 133;
+export const CLEAR_ALL_TIMEOUT_PRIMITIVE_INDEX = 134;
 
 /**
  * Primitive-index -> minimum-argument-count lookup used by `arity()` (case
@@ -1098,7 +1100,8 @@ export function executePrimitive(
     case 132: // breakpoint — a no-op without a debugger attached.
       return undefined;
 
-    case 133: // set_timeout — a no-op: there is no event loop here to run the callback on. Still
+    case SET_TIMEOUT_PRIMITIVE_INDEX: // a no-op here: with no host to run a callback there is no event loop (see
+      // PVMLInterpreter's timers option). Still
       // checks its arity (exactly 2, like CSE's and py2js's), so a malformed call fails the same way.
       if (args.length !== 2)
         throw new MissingRequiredPositionalError(
@@ -1106,7 +1109,7 @@ export function executePrimitive(
         );
       return undefined;
 
-    case 134: // clear_all_timeout — nothing is ever scheduled, so nothing to clear. Exactly 0 arguments.
+    case CLEAR_ALL_TIMEOUT_PRIMITIVE_INDEX: // nothing is ever scheduled, so nothing to clear. Exactly 0 arguments.
       if (args.length !== 0)
         throw new MissingRequiredPositionalError(
           `clear_all_timeout() takes exactly 0 arguments (${args.length} given)`,

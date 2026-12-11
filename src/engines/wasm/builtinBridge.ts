@@ -8,6 +8,7 @@ import { Context } from "../cse/context";
 import type { Value } from "../cse/stash";
 import { BRIDGED_BUILTINS } from "./bridgedBuiltins";
 import { GC_OBJECT_HEADER_SIZE, TYPE_TAG } from "./runtime";
+import type { WasmTimers } from "./timers";
 import type { WasmExports } from "./types";
 
 /** A Call node whose callee carries the builtin's name, so errors that name
@@ -98,6 +99,7 @@ export function createBuiltinBridge(
   memory: WebAssembly.Memory,
   getExports: () => WasmExports | null,
   dataEnd: number,
+  getTimers: () => WasmTimers | undefined = () => undefined,
 ) {
   const context = new Context();
   const table = BRIDGED_BUILTINS.map(entry => {
@@ -124,6 +126,12 @@ export function createBuiltinBridge(
     const exports = getExports();
     if (!exports) throw new Error("WASM exports not initialised");
     const { entry, call, node } = table[id];
+    if (entry.name === "set_timeout" || entry.name === "clear_all_timeout") {
+      return timerCall(entry.name, getTimers(), [
+        [t1, v1],
+        [t2, v2],
+      ]);
+    }
     const raw: [number, bigint][] = [
       [t1, v1],
       [t2, v2],
@@ -160,4 +168,31 @@ export function createBuiltinBridge(
     }
     return encodeResult(exports, entry.name, result);
   };
+}
+
+// set_timeout's callback is a closure, which decodeArgument cannot represent, so the timers read
+// the raw (tag, value) pairs.
+function timerCall(
+  name: string,
+  timers: WasmTimers | undefined,
+  args: [number, bigint][],
+): [number, bigint] {
+  if (!timers) throw new Error(`RuntimeError: ${name}() is not available here`);
+  if (name === "clear_all_timeout") {
+    timers.clearAll();
+  } else {
+    const [[callee, calleeValue], [delay, delayValue]] = args;
+    if (callee !== TYPE_TAG.CLOSURE) {
+      throw new Error("TypeError: set_timeout() expects a function as its first argument");
+    }
+    if (delay !== TYPE_TAG.INT && delay !== TYPE_TAG.FLOAT) {
+      throw new Error("TypeError: set_timeout() expects a number as its second argument");
+    }
+    const milliseconds =
+      delay === TYPE_TAG.INT
+        ? Number(delayValue)
+        : new DataView(new BigInt64Array([delayValue]).buffer).getFloat64(0, true);
+    timers.schedule(callee, calleeValue, milliseconds);
+  }
+  return [TYPE_TAG.NONE, 0n];
 }

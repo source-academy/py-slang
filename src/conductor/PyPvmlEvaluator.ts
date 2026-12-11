@@ -6,6 +6,7 @@ import { StmtNS } from "../ast-types";
 import { moduleToPvml } from "../engines/pvml/modules";
 import { PVMLCompiler } from "../engines/pvml/pvml-compiler";
 import { PVMLInterpreter } from "../engines/pvml/pvml-interpreter";
+import { createPVMLTimers } from "../engines/pvml/timers";
 import { PVMLBoxType } from "../engines/pvml/types";
 import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE } from "../errors";
 import { parse } from "../parser/parser-adapter";
@@ -30,6 +31,11 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
   private readonly dataHandler: GenericDataHandler;
 
   private moduleLoader?: ModuleLoaderRunnerPlugin;
+
+  private readonly timers = createPVMLTimers(
+    error => this.conductor.sendError(new EvaluatorError(error)),
+    delta => (delta > 0 ? this.beginPendingWork() : this.endPendingWork()),
+  );
 
   private readonly dataVisualizerPlugin?: PvmlDataVisualizerRunnerPlugin;
 
@@ -75,6 +81,7 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
       sendOutput: msg => this.conductor.sendOutput(msg),
       requestInput: prompt => this.conductor.requestInput(prompt),
       globalEnv: this.globalEnv,
+      timers: this.timers,
       programText: script,
       variant: this.variant,
       onCallLocation: (start, end) => this.dataHandler.setCurrentCallLocation(start, end),
