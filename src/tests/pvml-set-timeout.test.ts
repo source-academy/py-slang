@@ -6,14 +6,14 @@
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { PyPvmlEvaluator1, PyPvmlEvaluator3 } from "../conductor/PyPvmlEvaluator";
 
-function makeMockConductor() {
+function makeMockConductor(requestInput: () => Promise<string> = () => Promise.resolve("")) {
   const errors: { message: string }[] = [];
   const outputs: string[] = [];
   const conductor = {
     sendResult: () => undefined,
     sendError: (e: { message: string }) => errors.push(e),
     sendOutput: (m: string) => outputs.push(m),
-    requestInput: () => Promise.resolve(""),
+    requestInput,
     registerPlugin: () => undefined,
     hostLoadPlugin: () => Promise.resolve(),
   } as unknown as IRunnerPlugin;
@@ -139,4 +139,42 @@ set_timeout(later, 5)
 `);
   await jest.advanceTimersByTimeAsync(5);
   expect(outputs).toEqual(["ok"]);
+});
+
+test("a callback waits while the chunk that scheduled it waits for input", async () => {
+  let answer: (text: string) => void = () => undefined;
+  const { conductor, outputs, errors } = makeMockConductor(
+    () => new Promise<string>(resolve => (answer = resolve)),
+  );
+  const evaluator = new PyPvmlEvaluator3(conductor);
+  const chunk = evaluator.evaluateChunk(`
+def later():
+    print("callback")
+set_timeout(later, 10)
+text = input()
+print(text)
+`);
+  await jest.advanceTimersByTimeAsync(50);
+  expect(outputs.join("")).not.toContain("callback");
+  answer("typed");
+  await chunk;
+  await jest.advanceTimersByTimeAsync(0);
+  expect(errors).toEqual([]);
+  expect(outputs.join("")).toBe("typed\ncallback\n");
+});
+
+test("clear_all_timeout also cancels a callback whose timer fired but has not started", async () => {
+  const { conductor, outputs, errors } = makeMockConductor();
+  const evaluator = new PyPvmlEvaluator3(conductor);
+  await evaluator.evaluateChunk(`
+def first():
+    clear_all_timeout()
+def second():
+    print("never")
+set_timeout(first, 10)
+set_timeout(second, 10)
+`);
+  await jest.advanceTimersByTimeAsync(10);
+  expect(errors).toEqual([]);
+  expect(outputs.join("")).toBe("");
 });

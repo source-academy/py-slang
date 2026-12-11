@@ -18,7 +18,7 @@ import {
   INPUT_PRIMITIVE_INDEX,
   SET_TIMEOUT_PRIMITIVE_INDEX,
 } from "./builtins";
-import type { PVMLTimers } from "./timers";
+import { chunkFinished, chunkStarted, whenNoChunkRuns, type PVMLTimers } from "./timers";
 import { pvmlBoxToCseValue } from "./cse-interop";
 import {
   FreeVariableUnboundError,
@@ -351,6 +351,7 @@ export class PVMLInterpreter {
   async executeAsync(): Promise<PVMLBoxType> {
     this.prepareEntry();
     this.allowExtern = true;
+    if (this.timers) chunkStarted(this.timers);
     try {
       while (!this.halted && this.currentFrame) {
         this.step();
@@ -362,6 +363,7 @@ export class PVMLInterpreter {
       }
     } finally {
       this.allowExtern = false;
+      if (this.timers) chunkFinished(this.timers);
     }
     return this.finishResult();
   }
@@ -1881,6 +1883,7 @@ export class PVMLInterpreter {
         timers.onPendingWorkChange?.(-1);
       }
       timers.pending.clear();
+      timers.generation += 1;
       this.push(undefined);
       return true;
     }
@@ -1904,10 +1907,14 @@ export class PVMLInterpreter {
         `TypeError: set_timeout() expects a number as its second argument, got '${getPVMLType(delay)}'`,
       );
     }
+    const generation = timers.generation;
     const id = setTimeout(() => {
       timers.pending.delete(id);
       timers.chain = timers.chain
-        .then(() => this.invokeValueAsync(callee, []))
+        .then(async () => {
+          await whenNoChunkRuns(timers);
+          if (timers.generation === generation) await this.invokeValueAsync(callee, []);
+        })
         .catch(error => timers.onError(error))
         .finally(() => timers.onPendingWorkChange?.(-1));
     }, Number(delay));
