@@ -3,10 +3,17 @@ import pythonLexer from "../../parser/lexer";
 import { toAstToken } from "../../parser/token-bridge";
 import { pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types/value-types";
+import { structurallyEqual } from "../../stdlib/structural-equality";
 import { escape, toPythonFloat } from "../../stdlib/utils";
 import { createBuiltinBridge } from "./builtinBridge";
 import { MetacircularGenerator } from "./metacircularGenerator";
-import { ARITHMETIC_OP_TAG, ERROR_MAP, GC_OBJECT_HEADER_SIZE, TYPE_TAG } from "./runtime";
+import {
+  ARITHMETIC_OP_TAG,
+  COMPARISON_OP_TAG,
+  ERROR_MAP,
+  GC_OBJECT_HEADER_SIZE,
+  TYPE_TAG,
+} from "./runtime";
 import type { WasmExports } from "./types";
 
 /** Encodes `text` as UTF-8 into freshly `malloc`'d WASM memory and tags it
@@ -145,6 +152,60 @@ export function createHostImports(
       },
       log_raw: (tag: number, value: bigint) => captureRaw(tag, value),
       log_hostref: (index: bigint) => capture(hostrefDisplay(index)),
+    },
+    equality: {
+      // `==` on lists and tuples (see LIST_STRUCT_EQ_FX). Comparing elements never allocates,
+      // so no list moves while this walk holds their addresses.
+      lists: (xValue: bigint, yValue: bigint): number => {
+        if (!runtime.wasmExports) throw new Error("WASM exports not initialised");
+        const { compare } = runtime.wasmExports;
+        const view = new DataView(memory.buffer);
+        const slots = (list: bigint) => {
+          const length = Number(list & 0xffffffffn);
+          const address = Number(list >> 32n) + GC_OBJECT_HEADER_SIZE;
+          return { address, length };
+        };
+        const slotTag = (address: number, i: number) => view.getUint32(address + i * 12, true);
+        const slotValue = (address: number, i: number) =>
+          view.getBigUint64(address + i * 12 + 4, true);
+        type Element = [number, bigint];
+        const elements = (list: bigint): Element[] => {
+          const { address, length } = slots(list);
+          return Array.from({ length }, (_, i) => [slotTag(address, i), slotValue(address, i)]);
+        };
+        const isList = (tag: number) => tag === TYPE_TAG.LIST || tag === TYPE_TAG.TUPLE;
+        return structurallyEqual<Element>(
+          [TYPE_TAG.LIST, xValue],
+          [TYPE_TAG.LIST, yValue],
+          (x, y) => {
+            const [xTag, xVal] = x;
+            const [yTag, yVal] = y;
+            if (xVal === yVal && xTag === yTag && isList(xTag)) return true;
+            if (isList(xTag) && xTag === yTag) {
+              if (slots(xVal).length !== slots(yVal).length) return false;
+              return {
+                leftKey: xVal,
+                rightKey: yVal,
+                left: elements(xVal),
+                right: elements(yVal),
+              };
+            }
+            // The same float or complex number (the same bit pattern or allocation) is equal to
+            // itself even when it is a nan, inside a list.
+            if (
+              xTag === yTag &&
+              (xTag === TYPE_TAG.FLOAT || xTag === TYPE_TAG.COMPLEX) &&
+              xVal === yVal
+            ) {
+              return true;
+            }
+            const [, result] = compare(xTag, xVal, yTag, yVal, COMPARISON_OP_TAG.EQ);
+            return result !== 0n;
+          },
+        )
+          ? 1
+          : 0;
+      },
     },
     builtin: {
       call: createBuiltinBridge(memory, () => runtime.wasmExports, dataEnd),

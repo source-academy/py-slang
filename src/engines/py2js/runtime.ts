@@ -66,6 +66,7 @@ import {
 } from "../../stdlib/py-arithmetic";
 import { isProperChain, LlistOps, llistText } from "../../stdlib/llist-text";
 import { compareCodePoints } from "../../stdlib/py-strings";
+import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { numericCompare, pythonMod } from "../cse/utils";
 
 export type PyValue =
@@ -408,6 +409,22 @@ function sameNumber(a: PyValue, b: PyValue): boolean {
  * list/pair recursion, not just the top level.
  */
 function pyEquals(l: PyValue, r: PyValue, restrict: boolean, enclosing?: string): boolean {
+  return structurallyEqual<PyValue>(l, r, (a, b, top) =>
+    pyEqualsStep(a, b, restrict, top ? enclosing : undefined, top),
+  );
+}
+
+function pyEqualsStep(
+  l: PyValue,
+  r: PyValue,
+  restrict: boolean,
+  enclosing: string | undefined,
+  top: boolean,
+): EqualityStep<PyValue> {
+  // A container compares its elements by `x is y or x == y` (the Python reference; PyPy's
+  // identity of a float is its bit pattern), so a nan in a pair equals the same nan in another
+  // pair, while `math_nan == math_nan` on its own stays False.
+  if (!top && sameNumber(l, r)) return true;
   if (restrict && (typeof l === "boolean" || typeof l === "function")) {
     unsupported("==", l, r, restrict, enclosing);
   }
@@ -430,19 +447,11 @@ function pyEquals(l: PyValue, r: PyValue, restrict: boolean, enclosing?: string)
   if (isNum(l) && isNum(r)) return numericCompare(l, r) === 0;
   if (l === null && r === null) return true;
   if (Array.isArray(l) && Array.isArray(r)) {
-    // Identity shortcut first (mirrors CSE's structuralEquals — also lets a
-    // self-referential pair/list compare equal to itself without recursing
-    // forever, and chapter 3's pair mutators/list-assign can build exactly
-    // such a cycle). One representation for pairs and lists alike (see the
-    // file header), so this single branch is also what makes
-    // `pair(1, 2) == [1, 2]` compare True, matching CSE — there's no
-    // separate cross-type case to write, because there's no separate type.
+    // One representation for pairs and lists alike (see the file header), so this single branch
+    // is also what makes `pair(1, 2) == [1, 2]` compare True, matching CSE.
     if (l === r) return true;
     if (l.length !== r.length) return false;
-    // A container compares its elements by `x is y or x == y` (the Python reference; PyPy's
-    // identity of a float is its bit pattern), so a nan in a pair equals the same nan in
-    // another pair, while `math_nan == math_nan` on its own stays False.
-    return l.every((el, i) => sameNumber(el, r[i]) || pyEquals(el, r[i], restrict));
+    return { leftKey: l, rightKey: r, left: l, right: r };
   }
   return l === r; // strings by value; mixed types (incl. pair vs non-pair) are simply unequal
 }

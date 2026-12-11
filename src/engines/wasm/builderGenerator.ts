@@ -372,6 +372,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       makeComplex: wasm.export("makeComplex").func(MAKE_COMPLEX_FX.name),
       malloc: wasm.export("malloc").func(MALLOC_FX.name),
       peekShadowStack: wasm.export("peekShadowStack").func(PEEK_SHADOW_STACK_FX.name),
+      compare: wasm.export("compare").func(COMPARISON_OP_FX.name),
       getListElement: wasm.export("getListElement").func(DEBUG_GET_LIST_ELEMENT_FX.name),
       applyClosureBegin: wasm.export("applyClosureBegin").func(APPLY_HOST_CLOSURE_BEGIN_FX.name),
       applyClosureSetArg: wasm
@@ -409,6 +410,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
           .func("$_host_builtin_call")
           .params(i32, i32, i64, i32, i64, i32, i64)
           .results(i32, i64),
+        wasm.import("equality", "lists").func("$_host_list_eq").params(i64, i64).results(i32),
         wasm.import("stringify", "to_str").func("$_host_to_str").params(i32, i64).results(i32, i64),
         wasm
           .import("stringify", "to_repr")

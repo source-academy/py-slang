@@ -11,6 +11,7 @@ import { compareCodePoints } from "../../stdlib/py-strings";
 import { Context } from "./context";
 import { handleRuntimeError } from "./error";
 import { BigIntValue, ListValue, NumberValue, Value } from "./stash";
+import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { operatorTranslator } from "./types";
 import {
   floorDivideFloats,
@@ -181,8 +182,8 @@ function isOrderable(value: Value): boolean {
  * the very same object is CPython-False; handleExpandedEquality guards that
  * case before calling this function.)
  *
- * Self-referential lists without shared identity exhaust the stack, mirroring
- * CPython's RecursionError on such comparisons.
+ * The walk is iterative, and a pair of lists already under comparison is assumed equal, so
+ * self-referential lists of the same shape are equal rather than a RecursionError as in CPython.
  *
  * When `restrictChapter12` is set, every operand pair — including elements
  * reached by recursing into lists — is re-checked against
@@ -200,6 +201,20 @@ function structuralEquals(
   right: Value,
   restrictChapter12: boolean,
 ): boolean {
+  return structurallyEqual(left, right, (l, r) =>
+    structuralEqualsStep(code, command, context, operator, l, r, restrictChapter12),
+  );
+}
+
+function structuralEqualsStep(
+  code: string,
+  command: ExprNS.Binary,
+  context: Context,
+  operator: TokenType,
+  left: Value,
+  right: Value,
+  restrictChapter12: boolean,
+): EqualityStep<Value> {
   if (
     restrictChapter12 &&
     (excludedFromChapter12Equality(left) || excludedFromChapter12Equality(right))
@@ -270,22 +285,12 @@ function structuralEquals(
     return true;
   }
 
-  // Lists compare element-wise, recursively, as in Python
+  // Lists compare element-wise, as in Python
   if (left.type == "list" && right.type == "list") {
-    return (
-      left.value.length === right.value.length &&
-      left.value.every((element, i) =>
-        structuralEquals(
-          code,
-          command,
-          context,
-          operator,
-          element,
-          right.value[i],
-          restrictChapter12,
-        ),
-      )
-    );
+    if (left.value.length !== right.value.length) {
+      return false;
+    }
+    return { leftKey: left.value, rightKey: right.value, left: left.value, right: right.value };
   }
 
   // Remaining same-type values: by value where they carry one (e.g. strings),
