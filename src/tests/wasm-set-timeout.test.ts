@@ -1,9 +1,7 @@
-/**
- * set_timeout(f, t) / clear_all_timeout() on the WASM engine: the callback is kept in a list the
- * collector treats as a root, so it survives collections until its timer fires, and then runs on
- * the session's heap after the chunk that scheduled it has finished. Fake timers keep the suite
- * fast.
- */
+// set_timeout(f, t) / clear_all_timeout() on the WASM engine: the callback is kept in a list the
+// collector treats as a root, so it survives collections until its timer fires, and then runs on
+// the session's heap after the chunk that scheduled it has finished. Fake timers keep the suite
+// fast.
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { PyWasmEvaluator3 } from "../conductor/PyWasmEvaluator";
 import { WasmTimers, type WasmTimerSession } from "../engines/wasm/timers";
