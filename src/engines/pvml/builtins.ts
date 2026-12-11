@@ -5,6 +5,7 @@ import { numericCompare } from "../cse/utils";
 import { minArgMap, toPythonString } from "../../stdlib/utils";
 import { transform } from "../../stdlib/parser";
 import { nextafter, ulp } from "../../stdlib/floatSteps";
+import { LlistOps, llistText } from "../../stdlib/llist-text";
 // Imported only for their module-load side effect of populating
 // `minArgMap` (via each builtin's `@Validate` decorator, see stdlib/utils.ts)
 // — used below to build PRIMITIVE_MIN_ARGS for arity(). `../../stdlib/parser`
@@ -352,19 +353,12 @@ function isArrayPair(v: PVMLBoxType): v is Extract<PVMLBoxType, { type: "array" 
   return isPVMLObject(v) && v.type === "array" && v.elements.length === 2;
 }
 
-/** Whether `v` is `None` or a pair whose tail is itself a proper linked list -- mirrors
- * linked-list.ts's `_is_llist` on the CSE side. Head shape is irrelevant: only the tail chain must
- * reach `None`, so e.g. `pair(llist(1, 2), llist(3, 4))` counts as a proper list of two elements.
- * Iterative -- `printLlistText` below calls this once per *distinct* tail-chain suffix it renders
- * (see its own doc comment), so a recursive version here would make the whole walk O(N^2) on a long
- * chain, and risk a stack overflow on a long chain by itself regardless. */
-function isProperLlist(v: PVMLBoxType): boolean {
-  let current = v;
-  while (isArrayPair(current)) {
-    current = current.elements[1];
-  }
-  return current === null;
-}
+const PVML_BOX_OPS: LlistOps<PVMLBoxType> = {
+  parts: v =>
+    isArrayPair(v) ? (v.elements as unknown as readonly [PVMLBoxType, PVMLBoxType]) : undefined,
+  isNone: v => v === null,
+  leaf: v => llistLeafRepr(v),
+};
 
 /**
  * Python repr of a scalar (non-pair) leaf value for `print_llist`'s box-and-pointer text. PVML has
@@ -380,36 +374,9 @@ function llistLeafRepr(v: PVMLBoxType): string {
   return "<function>";
 }
 
-/**
- * Box-and-pointer text for a linked list or pair, matching linked-list.ts's `_print_llist` on the
- * CSE side: a proper list (tail chain reaching `None`) renders as `llist(a, b, c)`; anything else
- * renders as `[head, tail]`, recursing the same way at every level (so a proper-list *element*, e.g.
- * inside an improper pair, still renders as `llist(...)`, not `[...]`). Plain recursion, no
- * memoization keyed by value/object identity -- see the case 97 comment for why that matters.
- *
- * `isKnownImproper` avoids re-running `isProperLlist` on every tail suffix while unrolling an
- * improper structure's bracket notation: once a tail position is known to continue an improper
- * chain, the rest of that chain can only ever be improper too, so `helper` skips straight to the
- * bracket case instead of re-walking the remaining tail to confirm it again. A *head* always gets a
- * fresh check (`isKnownImproper: false`), since it's an independent substructure that may itself be
- * a proper list.
- */
+/** Box-and-pointer text for a linked list or pair, the same as the CSE machine's (see llistText). */
 function printLlistText(v: PVMLBoxType): string {
-  function helper(n: PVMLBoxType, isKnownImproper: boolean): string {
-    if (isKnownImproper || !isProperLlist(n)) {
-      if (!isArrayPair(n)) return llistLeafRepr(n);
-      return `[${helper(n.elements[0], false)}, ${helper(n.elements[1], true)}]`;
-    }
-
-    const parts: string[] = [];
-    let current = n;
-    while (isArrayPair(current)) {
-      parts.push(helper(current.elements[0], false));
-      current = current.elements[1];
-    }
-    return `llist(${parts.join(", ")})`;
-  }
-  return helper(v, false);
+  return llistText(v, PVML_BOX_OPS);
 }
 
 /**

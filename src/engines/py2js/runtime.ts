@@ -64,6 +64,7 @@ import {
   toFloat,
   trueDivideInts,
 } from "../../stdlib/py-arithmetic";
+import { isProperChain, LlistOps, llistText } from "../../stdlib/llist-text";
 import { compareCodePoints } from "../../stdlib/py-strings";
 import { numericCompare, pythonMod } from "../cse/utils";
 
@@ -332,43 +333,21 @@ export function pyStr(v: PyValue): string {
 export const isPairShaped = (v: PyValue): v is [PyValue, PyValue] =>
   Array.isArray(v) && v.length === 2;
 
-/** Whether `v` is a proper linked list: a chain of 2-element cons cells
- * terminated by None, as opposed to an arbitrary pair or an N-element (N≠2)
- * literal list — mirrors isProperList in src/stdlib/linked-list.ts (the
- * distinction print_llist uses below). Iterative rather than (tail-)
- * recursive: JS engines don't guarantee TCO, so a long list would otherwise
- * risk a stack overflow — the same failure mode printLlist's own outer
- * list-walking `while` loop below already avoids. */
+const PY_VALUE_OPS: LlistOps<PyValue> = {
+  parts: v => (isPairShaped(v) ? v : undefined),
+  isNone: v => v === null,
+  leaf: v => toPythonString(toDisplayValue(v), true),
+};
+
+/** Whether `v` is a proper linked list: a chain of 2-element cons cells terminated by None, as
+ * opposed to an arbitrary pair or an N-element (N≠2) literal list. */
 export function isProperList(v: PyValue): boolean {
-  let current = v;
-  while (isPairShaped(current)) {
-    current = current[1];
-  }
-  return current === null;
+  return isProperChain(v, PY_VALUE_OPS);
 }
 
-/**
- * print_llist's box-and-pointer rendering — ports the CSE machine's
- * _print_llist/_is_llist (src/stdlib/linked-list.ts): a proper list renders
- * as `llist(a, b, c)`, any other 2-element cons cell as bracket notation
- * `[a, b]` (recursively), and anything else (including an N-element, N≠2,
- * literal list) via toPythonString's repr mode (reused directly, via
- * toDisplayValue, rather than re-implementing string escaping) — same as
- * CSE's `toPythonString(value, true)` leaf case.
- */
+/** print_llist's box-and-pointer text, the same as the CSE machine's (see llistText). */
 function printLlist(v: PyValue): string {
-  if (!isProperList(v)) {
-    if (!isPairShaped(v)) return toPythonString(toDisplayValue(v), true);
-    return `[${printLlist(v[0])}, ${printLlist(v[1])}]`;
-  }
-  let s = "llist(";
-  let current: PyValue = v;
-  while (isPairShaped(current)) {
-    s += printLlist(current[0]) + ", ";
-    current = current[1];
-  }
-  if (s.endsWith(", ")) s = s.slice(0, -2);
-  return s + ")";
+  return llistText(v, PY_VALUE_OPS);
 }
 
 const isNum = (v: PyValue): v is bigint | number => typeof v === "bigint" || typeof v === "number";
