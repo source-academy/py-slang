@@ -45,7 +45,7 @@ print(reduce(combine, 0, llist(1, 2, 3)))`;
         asyncOnly?: boolean;
       };
       slowThing.asyncOnly = true;
-      return { slow_thing: slowThing as unknown as PyValue };
+      return { slow_thing: slowThing };
     },
   });
 
@@ -86,7 +86,7 @@ print(reduce(combine, 0, llist(1, 2, 3)))`;
         asyncOnly?: boolean;
       };
       slowThing.asyncOnly = true;
-      return { slow_thing: slowThing as unknown as PyValue };
+      return { slow_thing: slowThing };
     },
   });
 
@@ -107,7 +107,7 @@ test("Py2JsSession (the conductor evaluator's own persistent-session API) propag
         probeCalls++;
         return Promise.resolve(100n);
       };
-      return { probe: probe as unknown as PyValue };
+      return { probe: probe };
     },
   });
 

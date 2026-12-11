@@ -274,9 +274,9 @@ export class WasmSession {
           hostrefDisplay(moduleContext, Number(index)),
         ),
         js: { memory: this.memory },
-        modules: moduleImports as WebAssembly.ModuleImports,
+        modules: moduleImports,
         state: { ...state, apply_table: this.applyTable },
-      } as WebAssembly.Imports);
+      });
       wasmExports = instantiated.instance.exports as WasmExports;
     } catch (error) {
       if (error instanceof Error) return createCompileFailureResult([error]);
@@ -286,7 +286,7 @@ export class WasmSession {
     const firstNewTag = this.build.tagBase;
     this.build = nextBuild;
     for (let tag = firstNewTag; tag < nextBuild.tagBase; tag++) {
-      this.applyTable.set(tag, wasmExports.apply as unknown as () => void);
+      this.applyTable.set(tag, wasmExports.apply);
     }
     this.runtimeState.wasmExports = wasmExports;
     this.timers?.createTable(wasmExports);
