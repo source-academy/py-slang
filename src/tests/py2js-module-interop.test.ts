@@ -443,8 +443,8 @@ describe("moduleToPython", () => {
     const envelope = rt.def2(
       "envelope",
       1,
-      (x: unknown) => rt.call(bumpFn as never, [x as number]),
-      async (x: unknown) => rt.acall(bumpFn as never, [x as number]),
+      (x: unknown) => rt.call(bumpFn, [x as number]),
+      async (x: unknown) => rt.acall(bumpFn, [x as number]),
     );
 
     const typed = await pythonToModule(rt, dh, envelope);

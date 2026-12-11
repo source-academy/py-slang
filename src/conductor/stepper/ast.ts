@@ -295,7 +295,7 @@ export function isEmptyList(node: StepNode): boolean {
 export function clone<T>(value: T, seen: Map<object, unknown> = new Map()): T {
   if (value !== null && typeof value === "object") {
     // Cyclic values (see {@link tieKnot}) clone to cyclic copies instead of recursing forever.
-    const prior = seen.get(value as object);
+    const prior = seen.get(value);
     if (prior !== undefined) return prior as T;
     if (Array.isArray(value)) {
       const arr: unknown[] = [];
@@ -304,8 +304,8 @@ export function clone<T>(value: T, seen: Map<object, unknown> = new Map()): T {
       return arr as unknown as T;
     }
     const out: Record<string, unknown> = {};
-    seen.set(value as object, out);
-    for (const key of Object.keys(value as Record<string, unknown>)) {
+    seen.set(value, out);
+    for (const key of Object.keys(value)) {
       out[key] = clone((value as Record<string, unknown>)[key], seen);
     }
     return out as T;

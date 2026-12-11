@@ -1516,7 +1516,7 @@ export const generateCPythonTestCases = (
           expect(result.output.map(comparable)).toEqual(output.map(comparable));
         }
 
-        const wanted = cpythonExpectedToComparable(expected as TestOutputValue);
+        const wanted = cpythonExpectedToComparable(expected);
         if (wanted === undefined || result.result === undefined) return; // not decodable; skip value check
         if (wanted.type === "float" && result.result?.type === "float") {
           const a = result.result.value;

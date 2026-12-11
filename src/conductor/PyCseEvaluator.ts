@@ -69,9 +69,7 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
 
   private registerCsePlugin(): CseMachinePlugin {
     // Local and published Conductor plugin types may differ.
-    const plugin = this.conductor.registerPlugin(
-      CseMachinePlugin as never,
-    ) as unknown as CseMachinePlugin;
+    const plugin = this.conductor.registerPlugin(CseMachinePlugin);
     if (this.variant >= 3) {
       void this.conductor.hostLoadPlugin(CSE_DIRECTORY_ID);
     }
