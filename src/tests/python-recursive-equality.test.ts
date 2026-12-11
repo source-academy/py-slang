@@ -6,6 +6,10 @@ import { compileToWasmAndRun } from "../engines/wasm";
 import { WASM_GROUPS } from "../engines/wasm/groups";
 import { runCodePvmlInterpreter } from "../pvml-runner";
 import { runCode, VARIANT_GROUPS } from "../runner";
+import linkedList from "../stdlib/linked-list";
+import math from "../stdlib/math";
+import misc from "../stdlib/misc";
+import { generateNativePynterTestCases, TestCases } from "./utils";
 
 const nested = (depth: number) =>
   `x = [1]\nfor i in range(${depth}):\n    x = [x]\ny = [1]\nfor i in range(${depth}):\n    y = [y]\nprint(x == y)\n`;
@@ -72,3 +76,25 @@ describe.each(engines)("%s", (_, run) => {
     expect(await outcome(() => run(SELF))).toBe("True\nFalse");
   });
 });
+
+// Native Pynter, when PYNTER_RUNNER_PATH is set. Its heap is small, so the nesting is shallower.
+const native: TestCases = {
+  "== on lists that nest deeply or contain themselves": [
+    [nested(100), null, ["True"]],
+    [nested(3000), null, ["True"]],
+    [CYCLES, null, ["True"]],
+    [SELF, null, ["True", "False"]],
+    [
+      "a = [1]\na[0] = a\nb = [1]\nc = [b]\nb[0] = c\nd = [2, 0]\nd[0] = d\nprint(a == b)\nprint(a == d)",
+      null,
+      ["True", "False"],
+    ],
+    [
+      "x = [1, None]\nx[1] = x\ny = [1, [1, [1, None]]]\ny[1][1][1] = y\nprint(x == y)",
+      null,
+      ["True"],
+    ],
+    ["u = [None, 2]\nu[0] = u\nv = [None, 3]\nv[0] = v\nprint(u == v)", null, ["False"]],
+  ],
+};
+generateNativePynterTestCases(native, 3, [misc, math, linkedList]);
