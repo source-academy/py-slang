@@ -251,7 +251,7 @@ describe("PyEStepperRunnerPlugin", () => {
 
   function setUp(stepLimit?: number) {
     const channel = new FakeChannel();
-    const plugin = new PyEStepperRunnerPlugin({} as any, [channel as any], 3);
+    const plugin = new PyEStepperRunnerPlugin({} as any, [channel], 3);
     if (stepLimit !== undefined) plugin.setStepLimit(stepLimit);
     plugin.setSource(CODE);
     return { channel, plugin };

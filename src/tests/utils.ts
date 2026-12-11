@@ -622,11 +622,10 @@ const NATIVE_PYNTER_SKIP_REASONS: {
     reason: "parse()/tokenize()/apply_in_underlying_python() aren't part of Python 3",
   },
   {
-    // Native Pynter's repr() escapes `\` and `'` but not control characters, and its str() and
-    // repr() do not recurse into lists (str_or_repr in pynter's vm/src/primitives.c).
-    matches: code =>
-      new Set(['repr("a\\tb") == "\'a\\\\tb\'"', "str([1, 2, 3])", "repr([1, 'a'])"]).has(code),
-    reason: "native str()/repr() do not escape control characters or recurse into lists",
+    // Native Pynter's str() and repr() do not recurse into lists (str_or_repr in pynter's
+    // vm/src/primitives.c).
+    matches: code => new Set(["str([1, 2, 3])", "repr([1, 'a'])"]).has(code),
+    reason: "native str()/repr() do not recurse into lists",
   },
   {
     // Each has its own individual, unrelated-to-complex-numbers root cause:
@@ -1516,7 +1515,7 @@ export const generateCPythonTestCases = (
           expect(result.output.map(comparable)).toEqual(output.map(comparable));
         }
 
-        const wanted = cpythonExpectedToComparable(expected as TestOutputValue);
+        const wanted = cpythonExpectedToComparable(expected);
         if (wanted === undefined || result.result === undefined) return; // not decodable; skip value check
         if (wanted.type === "float" && result.result?.type === "float") {
           const a = result.result.value;

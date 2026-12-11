@@ -59,7 +59,7 @@ class TraverseVisitor implements StmtNS.Visitor<void>, ExprNS.Visitor<void> {
   }
 
   visitAssignStmt(stmt: StmtNS.Assign): void {
-    traverseAST(stmt.target as ASTNode, this.fn);
+    traverseAST(stmt.target, this.fn);
     traverseAST(stmt.value, this.fn);
   }
 

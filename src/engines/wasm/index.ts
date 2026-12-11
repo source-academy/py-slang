@@ -163,7 +163,7 @@ export async function compileToWasmAndRun(
       ...createHostImports(memory, runtimeState, compileResult.dataEnd, index =>
         hostrefDisplay(prepared, Number(index)),
       ),
-      modules: moduleImports as WebAssembly.ModuleImports,
+      modules: moduleImports,
     });
 
     runtimeState.wasmExports = instantiated.instance.exports as WasmExports;
