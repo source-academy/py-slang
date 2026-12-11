@@ -129,3 +129,31 @@ set_timeout(later, 5)
   await jest.advanceTimersByTimeAsync(5);
   expect(h.outputs.join("")).toBe("ok\n");
 });
+
+test("a program may bind the name the machine uses internally", async () => {
+  const h = harness();
+  await h.evaluate(`
+__timeout_callback__ = 5
+def later():
+    print(__timeout_callback__)
+set_timeout(later, 10)
+`);
+  await jest.advanceTimersByTimeAsync(10);
+  expect(h.errors).toEqual([]);
+  expect(h.outputs.join("")).toBe("5\n");
+});
+
+test("clear_all_timeout also cancels a callback whose timer fired but has not started", async () => {
+  const h = harness();
+  await h.evaluate(`
+def first():
+    clear_all_timeout()
+def second():
+    print("never")
+set_timeout(first, 10)
+set_timeout(second, 10)
+`);
+  await jest.advanceTimersByTimeAsync(10);
+  expect(h.errors).toEqual([]);
+  expect(h.outputs.join("")).toBe("");
+});

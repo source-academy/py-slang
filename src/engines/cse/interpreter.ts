@@ -172,7 +172,13 @@ export async function evaluate(
   }
 }
 
-const TIMEOUT_CALLBACK = "__timeout_callback__";
+// A name the program has not bound, so that installing the callback cannot collide with (or
+// redefine) a user's variable.
+function freeCallbackName(head: object): string {
+  let name = "__timeout_callback__";
+  for (let i = 0; name in head; i++) name = `__timeout_callback_${i}__`;
+  return name;
+}
 
 /**
  * Calls `callee` with no arguments on a machine of its own, as a set_timeout timer does after
@@ -180,14 +186,15 @@ const TIMEOUT_CALLBACK = "__timeout_callback__";
  * afterwards.
  */
 export async function callFromTimer(context: Context, callee: Value, code: string): Promise<void> {
-  const program = parse(`${TIMEOUT_CALLBACK}()\n`);
   // A callback that failed leaves its frames behind; FileInput drops them too.
   while (!["global", "programEnvironment", "prelude"].includes(currentEnvironment(context).name)) {
     popEnvironment(context);
   }
   const environment = currentEnvironment(context);
+  const name = freeCallbackName(environment.head);
+  const program = parse(`${name}()\n`);
   const { control, stash } = context;
-  Object.defineProperty(environment.head, TIMEOUT_CALLBACK, {
+  Object.defineProperty(environment.head, name, {
     value: callee,
     configurable: true,
   });
@@ -206,7 +213,7 @@ export async function callFromTimer(context: Context, callee: Value, code: strin
       false,
     );
   } finally {
-    delete environment.head[TIMEOUT_CALLBACK];
+    delete environment.head[name];
     context.runtime.isRunning = false;
     context.control = control;
     context.stash = stash;

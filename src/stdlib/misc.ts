@@ -458,11 +458,15 @@ export class MiscBuiltins {
       handleRuntimeError(context, new TypeError(source, command, context, delay.type));
     }
     const milliseconds = Number(delay.value);
-    const { pending } = context.timeouts;
+    const { pending, generation } = context.timeouts;
     const id = setTimeout(() => {
       pending.delete(id);
       host
-        .runCallback(() => callFromTimer(context, callee, source))
+        .runCallback(async () => {
+          if (context.timeouts.generation === generation) {
+            await callFromTimer(context, callee, source);
+          }
+        })
         .finally(() => host.pendingWorkChanged(-1));
     }, milliseconds);
     pending.add(id);
@@ -483,6 +487,7 @@ export class MiscBuiltins {
       host?.pendingWorkChanged(-1);
     }
     pending.clear();
+    context.timeouts.generation += 1;
     return { type: "none" };
   }
 }

@@ -12,5 +12,8 @@ export interface TimeoutHost {
 /** The set_timeout timers of a Context. */
 export class Timeouts {
   host: TimeoutHost | null = null;
+  // Raised by clear_all_timeout so that callbacks whose timer has fired but that still wait in
+  // the evaluator's queue are cancelled too.
+  generation = 0;
   readonly pending = new Set<ReturnType<typeof setTimeout>>();
 }
