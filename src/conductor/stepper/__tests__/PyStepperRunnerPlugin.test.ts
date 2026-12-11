@@ -27,7 +27,7 @@ const RECURSION = "def f(n):\n    return 0 if n == 0 else f(n - 1)\nf(30)\n";
 
 function setUp(stepLimit?: number) {
   const channel = new FakeChannel();
-  const plugin = new PythonStepperRunnerPlugin({} as any, [channel as any], {}, stepLimit);
+  const plugin = new PythonStepperRunnerPlugin({} as any, [channel], {}, stepLimit);
   return { channel, plugin };
 }
 

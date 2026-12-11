@@ -140,7 +140,7 @@ async function pythonCallableToModule(
   node: StepNode,
   applyPythonCallable: ApplyPythonCallable,
 ): Promise<TypedValue<DataType.CLOSURE>> {
-  const arity = Number(applyBuiltin("arity", [node]).value as bigint);
+  const arity = Number(applyBuiltin("arity", [node]).value);
   async function* pyCallbackFunc(
     ...args: TypedValue<DataType>[]
   ): AsyncGenerator<void, TypedValue<DataType>, undefined> {

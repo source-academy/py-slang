@@ -412,7 +412,7 @@ export async function moduleToPython(
       // PyProxy classes are called directly to construct an instance (not
       // `new`'d) - same calling convention as any other PyProxy callable.
       const makeOpaque = ns.get("_SaOpaque") as PyProxy & ((t: number, v: number) => unknown);
-      return makeOpaque(value.type, value.value as unknown as number);
+      return makeOpaque(value.type, value.value);
     }
     case DataType.PAIR: {
       const { makePair } = await getPairHelpers(pyodide);
@@ -458,7 +458,7 @@ export async function moduleToPython(
             typedArgs.push({
               type: code % SA_CODE_BASE,
               value: Math.floor(code / SA_CODE_BASE),
-            } as TypedValue<DataType>);
+            });
             continue;
           }
           // Bailing to pyNoSync here is safe - nothing has run yet, so
@@ -494,7 +494,7 @@ export async function moduleToPython(
         return moduleToPython(pyodide, dh, step.value, name);
       };
 
-      return makeClosure(value.type, value.value as unknown as number, callSync, callAsync);
+      return makeClosure(value.type, value.value, callSync, callAsync);
     }
     case DataType.ARRAY:
       // No SICPy module traffics in ARRAY today - same scope cut the WASM
