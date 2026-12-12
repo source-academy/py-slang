@@ -5,7 +5,7 @@ const IN_NODE =
   typeof process !== "undefined" && process.versions != null && process.versions.node != null;
 
 /**
- * pyodide's browser entry point fetches its assets (asm.js, .wasm, stdlib
+ * pyodide's browser entry point fetches its assets (asm.mjs, .wasm, stdlib
  * zip) relative to `indexURL` via `fetch`; under Node there is no bundler
  * serving those, so this mirrors them into a local temp dir once per pyodide
  * version and points `indexURL` there instead.
@@ -19,7 +19,7 @@ async function ensureLocalPyodideAssets(baseUrl: string): Promise<string> {
   await fs.mkdir(dir, { recursive: true });
 
   const assets = [
-    { name: "pyodide.asm.js", mode: "text" as const },
+    { name: "pyodide.asm.mjs", mode: "text" as const },
     { name: "pyodide.asm.wasm", mode: "binary" as const },
     { name: "python_stdlib.zip", mode: "binary" as const },
     { name: "pyodide-lock.json", mode: "text" as const },
@@ -62,5 +62,5 @@ async function ensureLocalPyodideAssets(baseUrl: string): Promise<string> {
 export async function loadPyodideGeneric(): Promise<PyodideInterface> {
   const cdnBase = `https://cdn.jsdelivr.net/pyodide/v${version}/full/`;
   const indexURL = IN_NODE ? await ensureLocalPyodideAssets(cdnBase) : cdnBase;
-  return loadPyodide({ indexURL, fullStdLib: true });
+  return loadPyodide({ indexURL });
 }
