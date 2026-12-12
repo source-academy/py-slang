@@ -1,6 +1,6 @@
 import { i32, i64, wasm, WasmCall, WasmInstruction } from "@sourceacademy/wasm-util";
 import { Group, GroupName } from "../../stdlib/utils";
-import { BRIDGED_BUILTINS } from "./bridgedBuiltins";
+import { BRIDGED_BUILTINS, BridgedBuiltin } from "./bridgedBuiltins";
 import {
   ARITY_FX,
   BUILTIN_BRIDGE_FX,
@@ -97,11 +97,14 @@ const miscLib: LibFuncType[] = [
 ];
 
 /** Builtins run host-side through the `builtin.call` import (see bridgedBuiltins.ts). */
-const bridgedLib: LibFuncType[] = BRIDGED_BUILTINS.map(({ name, arity, variadic }, id) =>
-  funcHelper(name, arity as number, false, variadic).body((...args: WasmCall[]) => {
-    // The bridge takes exactly three argument slots; unused ones are None.
-    const slots = Array.from({ length: 3 }, (_, i) => args[i] ?? wasm.call(MAKE_NONE_FX));
-    return wasm.call(BUILTIN_BRIDGE_FX).args(i32.const(id), ...slots);
+const bridgedLib: (LibFuncType & { group: BridgedBuiltin["group"] })[] = BRIDGED_BUILTINS.map(
+  ({ name, arity, variadic, group }, id) => ({
+    group,
+    ...funcHelper(name, arity as number, false, variadic).body((...args: WasmCall[]) => {
+      // The bridge takes exactly three argument slots; unused ones are None.
+      const slots = Array.from({ length: 3 }, (_, i) => args[i] ?? wasm.call(MAKE_NONE_FX));
+      return wasm.call(BUILTIN_BRIDGE_FX).args(i32.const(id), ...slots);
+    }),
   }),
 );
 
@@ -164,16 +167,18 @@ export function makeLibraryFunctions(
   known?: ReadonlySet<string>,
 ): LibFuncType[] {
   const mentioned = new Set(script.match(/[A-Za-z_][A-Za-z_0-9]*/g));
+  const hasLinkedLists = groups.some(group => group.name === GroupName.LINKED_LISTS);
+  const bridged = bridgedLib.filter(
+    f => mentioned.has(f.name) && (f.group !== "linked-list" || hasLinkedLists),
+  );
   if (known) {
     return groups.some(group => group.name === GroupName.MISC)
-      ? bridgedLib.filter(f => mentioned.has(f.name) && !known.has(f.name))
+      ? bridged.filter(f => !known.has(f.name))
       : [];
   }
   return [
-    ...(groups.some(group => group.name === GroupName.MISC)
-      ? [...miscLib, ...bridgedLib.filter(f => mentioned.has(f.name))]
-      : []),
-    ...(groups.some(group => group.name === GroupName.LINKED_LISTS) ? linkedListLib : []),
+    ...(groups.some(group => group.name === GroupName.MISC) ? [...miscLib, ...bridged] : []),
+    ...(hasLinkedLists ? linkedListLib : []),
     ...(groups.some(group => group.name === GroupName.PAIRMUTATORS) ? pairMutatorLib : []),
     ...(groups.some(group => group.name === GroupName.LIST) ? listLib : []),
     ...(groups.some(group => group.name === GroupName.MCE) ? mceLib : []),

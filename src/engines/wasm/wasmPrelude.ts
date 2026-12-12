@@ -89,3 +89,25 @@ def stream(*xs):
             return pair(xs[i], lambda: build(i + 1))
     return build(0)
 `;
+
+const APPLY_MAX_ARGUMENTS = 8;
+
+/** `apply_in_underlying_python(f, xs)`: calls `f` with the elements of the linked list `xs`. The
+ * engine has no call with a spread argument, so the call is chosen by length, up to
+ * APPLY_MAX_ARGUMENTS arguments. */
+export const WASM_MCE_PRELUDE = `
+def apply_in_underlying_python(f, xs):
+    n = 0
+    rest = xs
+    while is_pair(rest):
+        n = n + 1
+        rest = tail(rest)
+${Array.from({ length: APPLY_MAX_ARGUMENTS + 1 }, (_, n) => {
+  const args = Array.from(
+    { length: n },
+    (_, i) => "head(" + "tail(".repeat(i) + "xs" + ")".repeat(i) + ")",
+  );
+  return `    if n == ${n}:\n        return f(${args.join(", ")})`;
+}).join("\n")}
+    error("apply_in_underlying_python: the WASM engine passes at most ${APPLY_MAX_ARGUMENTS} arguments")
+`;

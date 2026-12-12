@@ -216,6 +216,14 @@ export function createHostImports(
         () => runtime.wasmExports,
         dataEnd,
         () => runtime.timers,
+        (tag, value) => {
+          if (!runtime.wasmExports) throw new Error("WASM exports not initialised");
+          runtime.wasmExports.log(tag, value);
+          const rendered = runtime.output.pop();
+          if (rendered === undefined) throw new Error("print_llist: no rendered value");
+          return tag === TYPE_TAG.STRING ? escape(rendered) : rendered;
+        },
+        capture,
       ),
     },
     stringify: {

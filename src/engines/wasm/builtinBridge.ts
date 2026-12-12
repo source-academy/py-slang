@@ -1,5 +1,7 @@
 import { ExprNS } from "../../ast-types";
 import { RuntimeSourceError } from "../../errors";
+import linkedList from "../../stdlib/linked-list";
+import { LlistOps, llistText } from "../../stdlib/llist-text";
 import math from "../../stdlib/math";
 import misc from "../../stdlib/misc";
 import { Token, TokenType } from "../../tokenizer";
@@ -85,6 +87,8 @@ function encodeResult(exports: WasmExports, name: string, result: Value | undefi
       return exports.makeBool(result.value ? 1 : 0);
     case "complex":
       return exports.makeComplex(result.value.real, result.value.imag);
+    case "none":
+      return exports.makeNone();
     default:
       throw new Error(`SystemError: ${name} returned a value the WASM engine cannot represent`);
   }
@@ -100,10 +104,14 @@ export function createBuiltinBridge(
   getExports: () => WasmExports | null,
   dataEnd: number,
   getTimers: () => WasmTimers | undefined = () => undefined,
+  /** Python's repr of a value, as `log_list` shows a list element. */
+  render: (tag: number, value: bigint) => string = () => "",
+  print: (text: string) => void = () => undefined,
 ) {
   const context = new Context();
   const table = BRIDGED_BUILTINS.map(entry => {
-    const builtin = (entry.group === "math" ? math : misc).builtins.get(entry.name);
+    const group = entry.group === "math" ? math : entry.group === "misc" ? misc : linkedList;
+    const builtin = group.builtins.get(entry.name);
     if (builtin?.type !== "builtin") {
       throw new Error(`bridged builtin '${entry.name}' is missing from the ${entry.group} group`);
     }
@@ -131,6 +139,10 @@ export function createBuiltinBridge(
         [t1, v1],
         [t2, v2],
       ]);
+    }
+    if (entry.name === "print_llist") {
+      print(printLlist(memory, [t1, v1], render));
+      return [TYPE_TAG.NONE, 0n];
     }
     const raw: [number, bigint][] = [
       [t1, v1],
@@ -195,4 +207,36 @@ function timerCall(
     timers.schedule(callee, calleeValue, milliseconds);
   }
   return [TYPE_TAG.NONE, 0n];
+}
+
+type Slot = [number, bigint];
+
+// A pair is a 2-element list; its slots are 12 bytes (tag u32, value u64) after the GC header.
+// Rendering a leaf never allocates, so no pair moves while this walk holds addresses.
+function printLlist(
+  memory: WebAssembly.Memory,
+  root: Slot,
+  render: (tag: number, value: bigint) => string,
+): string {
+  const view = new DataView(memory.buffer);
+  const pairs = new Map<number, readonly [Slot, Slot]>();
+  const ops: LlistOps<Slot> = {
+    parts: ([tag, value]) => {
+      if (tag !== TYPE_TAG.LIST || (value & 0xffffffffn) !== 2n) return undefined;
+      const address = Number(value >> 32n) + GC_OBJECT_HEADER_SIZE;
+      let cell = pairs.get(address);
+      if (!cell) {
+        const slot = (i: number): Slot => [
+          view.getUint32(address + i * 12, true),
+          view.getBigUint64(address + i * 12 + 4, true),
+        ];
+        cell = [slot(0), slot(1)];
+        pairs.set(address, cell);
+      }
+      return cell;
+    },
+    isNone: ([tag]) => tag === TYPE_TAG.NONE,
+    leaf: ([tag, value]) => render(tag, value),
+  };
+  return llistText(root, ops);
 }
