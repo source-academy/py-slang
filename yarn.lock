@@ -1805,7 +1805,7 @@ __metadata:
     moo: "npm:^0.5.2"
     nearley: "npm:^2.20.1"
     prettier: "npm:^3.8.1"
-    pyodide: "npm:^0.29.3"
+    pyodide: "npm:^314.0.0"
     rollup: "npm:^4.59.0"
     rollup-plugin-polyfill-node: "npm:^0.13.0"
     ts-jest: "npm:^29.0.5"
@@ -5460,13 +5460,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pyodide@npm:^0.29.3":
-  version: 0.29.4
-  resolution: "pyodide@npm:0.29.4"
+"pyodide@npm:^314.0.0":
+  version: 314.0.8
+  resolution: "pyodide@npm:314.0.8"
   dependencies:
     "@types/emscripten": "npm:^1.41.4"
     ws: "npm:^8.5.0"
-  checksum: 10c0/46663db835971ca467672da4d95d47526ad31e23ea54e9cd3f8d8b27db15afa971b32e4832b920a8d139f70fc4f25db34349a2bb2f2f2758dc17893fc9962fb9
+  checksum: 10c0/17865fe5f82e4e6abafcbd38ae4c85d5b664a929c030a451a4978dd93c594e37f5925016b9ca319660b530583814cc0e3335165a13bc8a9b07ac2f3f3dc026fd
   languageName: node
   linkType: hard
 
