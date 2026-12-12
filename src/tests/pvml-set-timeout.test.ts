@@ -1,8 +1,6 @@
-/**
- * set_timeout(f, t) / clear_all_timeout() in PVML-in-browser: the callback runs after the chunk
- * that scheduled it has finished, on the interpreter that scheduled it, and an error it raises is
- * reported instead of being lost. Fake timers keep the suite fast.
- */
+// set_timeout(f, t) / clear_all_timeout() in PVML-in-browser: the callback runs after the chunk
+// that scheduled it has finished, on the interpreter that scheduled it, and an error it raises is
+// reported instead of being lost. Fake timers keep the suite fast.
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { PyPvmlEvaluator1, PyPvmlEvaluator3 } from "../conductor/PyPvmlEvaluator";
 
@@ -191,6 +189,23 @@ set_timeout(lambda: deep(0), 10)
 set_timeout(fine, 20)
 `);
   await jest.advanceTimersByTimeAsync(20);
+  expect(errors.length).toBe(1);
+  expect(outputs.join("")).toBe("fine");
+});
+
+test("a callback runs after the chunk that scheduled it failed by deep recursion", async () => {
+  const { conductor, outputs, errors } = makeMockConductor();
+  const evaluator = new PyPvmlEvaluator3(conductor);
+  await evaluator.evaluateChunk(`
+def deep(n):
+    return 1 + deep(n + 1)
+def fine():
+    print("fine")
+set_timeout(fine, 10)
+deep(0)
+`);
+  expect(errors.length).toBe(1);
+  await jest.advanceTimersByTimeAsync(10);
   expect(errors.length).toBe(1);
   expect(outputs.join("")).toBe("fine");
 });

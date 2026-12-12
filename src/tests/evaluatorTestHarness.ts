@@ -49,6 +49,7 @@ const EVALUATORS: Record<EvaluatorEngine, readonly EvaluatorConstructor[]> = {
 export function makeEvaluatorTestHarness(
   engine: EvaluatorEngine,
   variant = 1,
+  requestInput: () => Promise<string> = () => Promise.resolve(""),
 ): EvaluatorTestHarness {
   const errors: CapturedEvaluatorError[] = [];
   const outputs: string[] = [];
@@ -67,7 +68,7 @@ export function makeEvaluatorTestHarness(
     sendOutput: (output: string) => outputs.push(output),
     hostLoadPlugin: () => undefined,
     requestFile: () => Promise.resolve(null),
-    requestInput: () => Promise.resolve(""),
+    requestInput,
     registerPlugin: (...args: unknown[]) => {
       // ModuleLoaderRunnerPlugin is registered with (class, conductor,
       // interfacable evaluator). CSE's snapshot plugin has no extra args.
