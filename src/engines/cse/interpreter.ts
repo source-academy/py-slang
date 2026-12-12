@@ -251,7 +251,9 @@ async function evaluateImports(
     return;
   }
   if (context.evaluator === null || context.conductor === null) {
-    throw new Error("Context is not properly initialized with evaluator and conductor");
+    throw new Error(
+      "Importing a module is not available here: it needs a Source Academy host, and a headless run has no module loader",
+    );
   }
 
   for (const nodes of importNodeMap.values()) {
