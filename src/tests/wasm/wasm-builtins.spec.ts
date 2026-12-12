@@ -228,9 +228,7 @@ describe("every builtin a chapter offers is available", () => {
         for (const name of group.builtins.keys()) names.add(name);
         for (const match of group.prelude.matchAll(/^def ([A-Za-z0-9]\w*)/gm)) names.add(match[1]);
       }
-      // draw_data needs the data visualizer, which the WASM engine has no
-      // connection to (see the headless-CLI work in #478).
-      const expectedMissing = new Set([...WASM_UNSUPPORTED_BUILTINS, "draw_data"]);
+      const expectedMissing = new Set(WASM_UNSUPPORTED_BUILTINS);
 
       const missing: string[] = [];
       for (const name of names) {

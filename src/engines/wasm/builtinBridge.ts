@@ -2,12 +2,14 @@ import { ExprNS } from "../../ast-types";
 import { RuntimeSourceError } from "../../errors";
 import linkedList from "../../stdlib/linked-list";
 import { LlistOps, llistText } from "../../stdlib/llist-text";
+import dataVisualizer from "../../stdlib/dataVisualizer";
 import math from "../../stdlib/math";
 import misc from "../../stdlib/misc";
 import { Token, TokenType } from "../../tokenizer";
 import { PyComplexNumber } from "../../types/value-types";
 import { Context } from "../cse/context";
 import type { Value } from "../cse/stash";
+import type { PyValue } from "../py2js/runtime";
 import { BRIDGED_BUILTINS } from "./bridgedBuiltins";
 import { GC_OBJECT_HEADER_SIZE, TYPE_TAG } from "./runtime";
 import type { WasmTimers } from "./timers";
@@ -107,10 +109,16 @@ export function createBuiltinBridge(
   /** Python's repr of a value, as `log_list` shows a list element. */
   render: (tag: number, value: bigint) => string = () => "",
   print: (text: string) => void = () => undefined,
+  getDrawData: () => ((values: PyValue[]) => void) | undefined = () => undefined,
 ) {
   const context = new Context();
   const table = BRIDGED_BUILTINS.map(entry => {
-    const group = entry.group === "math" ? math : entry.group === "misc" ? misc : linkedList;
+    const group = {
+      math,
+      misc,
+      "linked-list": linkedList,
+      "data-visualizer": dataVisualizer,
+    }[entry.group];
     const builtin = group.builtins.get(entry.name);
     if (builtin?.type !== "builtin") {
       throw new Error(`bridged builtin '${entry.name}' is missing from the ${entry.group} group`);
@@ -149,24 +157,22 @@ export function createBuiltinBridge(
       [t2, v2],
       [t3, v3],
     ];
+    if (entry.name === "draw_data") {
+      const draw = getDrawData();
+      if (draw) {
+        const cache = new Map<string, PyValue>();
+        const values = [raw[0], ...restList(memory, raw[1])].map(([tag, val]) =>
+          drawValue(memory, dataEnd, tag, val, cache),
+        );
+        draw(values);
+      }
+      return [TYPE_TAG.NONE, 0n];
+    }
     const fixed = raw.slice(0, entry.arity);
     const args = fixed.map(([tag, val]) => decodeArgument(memory, dataEnd, tag, val));
     if (entry.variadic) {
-      // The rest list follows the fixed arguments: (ptr << 32 | length), with
-      // 12-byte (tag u32, value u64) elements after the GC header.
-      const [, listVal] = raw[entry.arity];
-      const pointer = Number(listVal >> 32n) + GC_OBJECT_HEADER_SIZE;
-      const length = Number(listVal & 0xffffffffn);
-      const view = new DataView(memory.buffer, pointer, length * 12);
-      for (let i = 0; i < length; i++) {
-        args.push(
-          decodeArgument(
-            memory,
-            dataEnd,
-            view.getUint32(i * 12, true),
-            view.getBigInt64(i * 12 + 4, true),
-          ),
-        );
+      for (const [tag, val] of restList(memory, raw[entry.arity])) {
+        args.push(decodeArgument(memory, dataEnd, tag, val));
       }
     }
     let result: Value | undefined;
@@ -210,6 +216,80 @@ function timerCall(
 }
 
 type Slot = [number, bigint];
+
+/** The elements of the rest list that follows a variadic builtin's fixed arguments: (ptr << 32 |
+ * length), with 12-byte (tag u32, value u64) elements after the GC header. */
+function restList(memory: WebAssembly.Memory, [, listVal]: Slot): Slot[] {
+  const pointer = Number(listVal >> 32n) + GC_OBJECT_HEADER_SIZE;
+  const length = Number(listVal & 0xffffffffn);
+  const view = new DataView(memory.buffer, pointer, length * 12);
+  return Array.from({ length }, (_, i) => [
+    view.getUint32(i * 12, true),
+    view.getBigInt64(i * 12 + 4, true),
+  ]);
+}
+
+/**
+ * A WASM value as the py2js value the data visualizer plugin draws. Lists become arrays, one per
+ * list address, so shared and cyclic structure keeps its identity; closures become placeholder
+ * functions, one per closure value. Nothing here allocates, so no list moves during the walk.
+ */
+function drawValue(
+  memory: WebAssembly.Memory,
+  dataEnd: number,
+  tag: number,
+  val: bigint,
+  cache: Map<string, PyValue>,
+): PyValue {
+  switch (tag) {
+    case TYPE_TAG.NONE:
+      return null;
+    case TYPE_TAG.LIST:
+    case TYPE_TAG.TUPLE: {
+      const key = `list:${val >> 32n}`;
+      const known = cache.get(key);
+      if (known) return known;
+      const array: PyValue[] = [];
+      cache.set(key, array);
+      const view = new DataView(memory.buffer);
+      const address = Number(val >> 32n) + GC_OBJECT_HEADER_SIZE;
+      for (let i = 0; i < Number(val & 0xffffffffn); i++) {
+        array.push(
+          drawValue(
+            memory,
+            dataEnd,
+            view.getUint32(address + i * 12, true),
+            view.getBigUint64(address + i * 12 + 4, true),
+            cache,
+          ),
+        );
+      }
+      return array;
+    }
+    case TYPE_TAG.CLOSURE:
+    case TYPE_TAG.HOSTREF: {
+      const key = `${tag}:${val}`;
+      let placeholder = cache.get(key);
+      if (!placeholder) {
+        placeholder = Object.assign(() => null, {
+          pyName: tag === TYPE_TAG.CLOSURE ? "closure" : "module value",
+          pyArity: -1,
+        });
+        cache.set(key, placeholder);
+      }
+      return placeholder;
+    }
+    default: {
+      const value = decodeArgument(memory, dataEnd, tag, val);
+      if (value.type === "bigint" || value.type === "number" || value.type === "string") {
+        return value.value;
+      }
+      if (value.type === "bool") return value.value;
+      if (value.type === "complex") return value.value;
+      return null;
+    }
+  }
+}
 
 // A pair is a 2-element list; its slots are 12 bytes (tag u32, value u64) after the GC header.
 // Rendering a leaf never allocates, so no pair moves while this walk holds addresses.

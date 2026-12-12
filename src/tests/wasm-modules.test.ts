@@ -24,7 +24,8 @@ function makeMockConductor(withModuleLoader: boolean = true) {
     registerPlugin: () => undefined,
     hostLoadPlugin: () => Promise.resolve(),
     ...(withModuleLoader && {
-      registerPlugin: (_cls: unknown, _conductor: unknown, evaluator: IDataHandler) => {
+      registerPlugin: (cls: { name: string }, _conductor: unknown, evaluator: IDataHandler) => {
+        if (cls.name.includes("DataVisualizer")) return { resetRun: () => Promise.resolve() };
         dataHandler = evaluator;
         return makeFakeLoader(evaluator);
       },

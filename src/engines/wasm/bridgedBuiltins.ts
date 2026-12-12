@@ -18,7 +18,7 @@
  */
 export type BridgedBuiltin = {
   name: string;
-  group: "misc" | "math" | "linked-list";
+  group: "misc" | "math" | "linked-list" | "data-visualizer";
   arity: 0 | 1 | 2 | 3;
   variadic: boolean;
 };
@@ -38,6 +38,7 @@ export const BRIDGED_BUILTINS: BridgedBuiltin[] = [
   ...entry("misc", 0, ["complex"], true),
   ...entry("misc", 0, ["breakpoint"], true),
   ...entry("linked-list", 1, ["print_llist"]),
+  ...entry("data-visualizer", 1, ["draw_data"], true),
   ...entry("math", 1, [
     "math_acos",
     "math_acosh",

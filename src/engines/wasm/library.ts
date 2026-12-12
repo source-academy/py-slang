@@ -103,7 +103,9 @@ const bridgedLib: (LibFuncType & { group: BridgedBuiltin["group"] })[] = BRIDGED
     ...funcHelper(name, arity as number, false, variadic).body((...args: WasmCall[]) => {
       // The bridge takes exactly three argument slots; unused ones are None.
       const slots = Array.from({ length: 3 }, (_, i) => args[i] ?? wasm.call(MAKE_NONE_FX));
-      return wasm.call(BUILTIN_BRIDGE_FX).args(i32.const(id), ...slots);
+      const call = wasm.call(BUILTIN_BRIDGE_FX).args(i32.const(id), ...slots);
+      // The bridge only returns numbers and None, so draw_data returns its first argument itself.
+      return name === "draw_data" ? [wasm.raw`${call} (drop) (drop)`, args[0]] : call;
     }),
   }),
 );
@@ -168,8 +170,12 @@ export function makeLibraryFunctions(
 ): LibFuncType[] {
   const mentioned = new Set(script.match(/[A-Za-z_][A-Za-z_0-9]*/g));
   const hasLinkedLists = groups.some(group => group.name === GroupName.LINKED_LISTS);
+  const hasDataVisualizer = groups.some(group => group.name === GroupName.DATA_VISUALIZER);
   const bridged = bridgedLib.filter(
-    f => mentioned.has(f.name) && (f.group !== "linked-list" || hasLinkedLists),
+    f =>
+      mentioned.has(f.name) &&
+      (f.group !== "linked-list" || hasLinkedLists) &&
+      (f.group !== "data-visualizer" || hasDataVisualizer),
   );
   if (known) {
     return groups.some(group => group.name === GroupName.MISC)

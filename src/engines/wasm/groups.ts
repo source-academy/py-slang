@@ -1,3 +1,4 @@
+import dataVisualizer from "../../stdlib/dataVisualizer";
 import linkedList from "../../stdlib/linked-list";
 import list from "../../stdlib/list";
 import pairmutator from "../../stdlib/pairmutator";
@@ -17,7 +18,7 @@ const wasmMce: Group = { ...mce, prelude: mce.prelude + WASM_MCE_PRELUDE };
  * the CLI so the two cannot drift. */
 export const WASM_GROUPS: Record<number, Group[]> = {
   1: [],
-  2: [linkedList],
-  3: [linkedList, pairmutator, list, wasmStream],
-  4: [linkedList, pairmutator, list, wasmStream, wasmMce],
+  2: [linkedList, dataVisualizer],
+  3: [linkedList, pairmutator, list, wasmStream, dataVisualizer],
+  4: [linkedList, pairmutator, list, wasmStream, wasmMce, dataVisualizer],
 };
