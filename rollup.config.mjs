@@ -67,9 +67,24 @@ function rawPy() {
   };
 }
 
+// Pyodide 314 imports "ws" on its Node-only path. The bundled package runs at
+// load and throws in a worker, because the util polyfill has no `types`.
+function stubWs() {
+  return {
+    name: "stub-ws",
+    resolveId(id) {
+      if (id === "ws") return "\0stub-ws";
+    },
+    load(id) {
+      if (id === "\0stub-ws") return "export default {};";
+    },
+  };
+}
+
 function plugins() {
   return [
     rawPy(),
+    stubWs(),
     replace({
       preventAssignment: true,
       values: { __EVALUATOR__: EVALUATOR },
