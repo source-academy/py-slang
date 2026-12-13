@@ -5,7 +5,8 @@ import { pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types/value-types";
 import { structurallyEqual } from "../../stdlib/structural-equality";
 import { escape, toPythonFloat } from "../../stdlib/utils";
-import { createBuiltinBridge } from "./builtinBridge";
+import { createBuiltinBridge, restList } from "./builtinBridge";
+import { getJspi } from "./moduleInterop";
 import { MetacircularGenerator } from "./metacircularGenerator";
 import {
   ARITHMETIC_OP_TAG,
@@ -81,7 +82,47 @@ export type HostRuntimeState = {
   timers?: WasmTimers;
   /** Draws the arguments of a draw_data call; absent where there is no data visualizer. */
   drawData?: (values: PyValue[]) => void;
+  /** See CompileOptions.requestInput and flushOutput. */
+  requestInput?: (prompt?: string) => Promise<string>;
+  flushOutput?: (prints: string[]) => void;
 };
+
+function createInput(memory: WebAssembly.Memory, runtime: HostRuntimeState) {
+  const jspi = getJspi();
+  if (!runtime.requestInput || !jspi) {
+    const reason = runtime.requestInput
+      ? "input() requires JS Promise Integration (JSPI), which this runtime does not support"
+      : "input() is not supported in this context (no input source configured)";
+    return () => {
+      throw new Error(`RuntimeError: ${reason}`);
+    };
+  }
+  const requestInput = runtime.requestInput;
+  return new jspi.Suspending(async (tag: number, value: bigint): Promise<[number, bigint]> => {
+    const exports = runtime.wasmExports;
+    if (!exports) throw new Error("WASM exports not initialised");
+    const args = restList(memory, [tag, value]);
+    if (args.length > 1) {
+      throw new Error(`TypeError: input() takes at most 1 argument (${args.length} given)`);
+    }
+    let prompt: string | undefined;
+    if (args.length === 1) {
+      exports.log(args[0][0], args[0][1]);
+      prompt = runtime.output.pop();
+    }
+    // CPython writes the prompt to stdout, without a newline, before it waits. Without a flush
+    // hook the text stays in the buffer, to be returned with the rest of the output.
+    if (runtime.flushOutput) {
+      const printed = runtime.output.splice(0);
+      if (prompt !== undefined) printed.push(prompt);
+      runtime.flushOutput(printed);
+    } else if (prompt !== undefined) {
+      runtime.output.push(prompt);
+    }
+    const answer = await requestInput(prompt);
+    return allocateWasmString(exports, memory, answer);
+  });
+}
 
 export function createHostImports(
   memory: WebAssembly.Memory,
@@ -159,6 +200,7 @@ export function createHostImports(
       log_raw: (tag: number, value: bigint) => captureRaw(tag, value),
       log_hostref: (index: bigint) => capture(hostrefDisplay(index)),
     },
+    io: { input: createInput(memory, runtime) },
     equality: {
       // `==` on lists and tuples (see LIST_STRUCT_EQ_FX). Comparing elements never allocates,
       // so no list moves while this walk holds their addresses.

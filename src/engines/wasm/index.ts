@@ -127,7 +127,13 @@ export async function compileToWasmAndRun(
     }
 
     const memory = new WebAssembly.Memory({ initial: options.pageCount ?? 1 });
-    const runtimeState: HostRuntimeState = { output: [], rawOutputs: [], wasmExports: null };
+    const runtimeState: HostRuntimeState = {
+      output: [],
+      rawOutputs: [],
+      wasmExports: null,
+      requestInput: options.requestInput,
+      flushOutput: options.flushOutput,
+    };
 
     // Imported-module support (see moduleInterop.ts). The modules.get/
     // modules.call imports are declared unconditionally in the compiled WAT,
@@ -184,7 +190,9 @@ export async function compileToWasmAndRun(
   // bindings (or without JSPI) it is the plain synchronous export, and the
   // awaits below are no-ops on its already-settled value.
   const runMain: () => [number, bigint] | Promise<[number, bigint]> =
-    prepared && jspi ? jspi.promising(wasmExports.main) : wasmExports.main;
+    (prepared || options.requestInput) && jspi
+      ? jspi.promising(wasmExports.main)
+      : wasmExports.main;
 
   if (!interactiveMode) {
     try {

@@ -91,10 +91,3 @@ export const BRIDGED_BUILTINS: BridgedBuiltin[] = [
   ...entry("math", 1, ["math_log", "math_perm"], true),
   ...entry("math", 0, ["math_gcd", "math_lcm"], true),
 ];
-
-/**
- * Stdlib builtins the WASM engine does not implement (yet): the resolver still
- * accepts them, since the other engines provide them, so the compiler reports
- * them as unsupported instead of as an undefined name.
- */
-export const WASM_UNSUPPORTED_BUILTINS: ReadonlySet<string> = new Set(["input"]);

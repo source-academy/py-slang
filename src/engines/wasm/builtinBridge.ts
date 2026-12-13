@@ -219,7 +219,7 @@ type Slot = [number, bigint];
 
 /** The elements of the rest list that follows a variadic builtin's fixed arguments: (ptr << 32 |
  * length), with 12-byte (tag u32, value u64) elements after the GC header. */
-function restList(memory: WebAssembly.Memory, [, listVal]: Slot): Slot[] {
+export function restList(memory: WebAssembly.Memory, [, listVal]: Slot): Slot[] {
   const pointer = Number(listVal >> 32n) + GC_OBJECT_HEADER_SIZE;
   const length = Number(listVal & 0xffffffffn);
   const view = new DataView(memory.buffer, pointer, length * 12);
@@ -229,11 +229,9 @@ function restList(memory: WebAssembly.Memory, [, listVal]: Slot): Slot[] {
   ]);
 }
 
-/**
- * A WASM value as the py2js value the data visualizer plugin draws. Lists become arrays, one per
- * list address, so shared and cyclic structure keeps its identity; closures become placeholder
- * functions, one per closure value. Nothing here allocates, so no list moves during the walk.
- */
+// A WASM value as the py2js value the data visualizer plugin draws. Lists become arrays, one per
+// list address, so shared and cyclic structure keeps its identity; closures become placeholder
+// functions, one per closure value. Nothing here allocates, so no list moves during the walk.
 function drawValue(
   memory: WebAssembly.Memory,
   dataEnd: number,

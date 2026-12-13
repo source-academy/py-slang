@@ -4,7 +4,6 @@
  * expectations, plus a sweep that every builtin a chapter offers resolves.
  */
 import { compileToWasmAndRun, importedNames, omitDefinitions } from "../../engines/wasm";
-import { WASM_UNSUPPORTED_BUILTINS } from "../../engines/wasm/bridgedBuiltins";
 import { WASM_GROUPS } from "../../engines/wasm/groups";
 import { runCode, VARIANT_GROUPS } from "../../runner";
 
@@ -228,22 +227,15 @@ describe("every builtin a chapter offers is available", () => {
         for (const name of group.builtins.keys()) names.add(name);
         for (const match of group.prelude.matchAll(/^def ([A-Za-z0-9]\w*)/gm)) names.add(match[1]);
       }
-      const expectedMissing = new Set(WASM_UNSUPPORTED_BUILTINS);
-
       const missing: string[] = [];
       for (const name of names) {
-        if (name.startsWith("_") || expectedMissing.has(name)) continue;
+        if (name.startsWith("_")) continue;
         const { error } = await runWasm(`f = ${name}\n`, chapter);
         if (error !== undefined) missing.push(name);
       }
       expect(missing).toEqual([]);
     }, 120000);
   }
-
-  it("unsupported builtins say so instead of claiming the name is undefined", async () => {
-    const { error } = await runWasm("f = input\n");
-    expect(error).toBe("NameError: 'input' is not supported by the WASM engine");
-  });
 });
 
 describe("print_llist, breakpoint and apply_in_underlying_python", () => {
