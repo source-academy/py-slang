@@ -229,11 +229,9 @@ export function restList(memory: WebAssembly.Memory, [, listVal]: Slot): Slot[] 
   ]);
 }
 
-/**
- * A WASM value as the py2js value the data visualizer plugin draws. Lists become arrays, one per
- * list address, so shared and cyclic structure keeps its identity; closures become placeholder
- * functions, one per closure value. Nothing here allocates, so no list moves during the walk.
- */
+// A WASM value as the py2js value the data visualizer plugin draws. Lists become arrays, one per
+// list address, so shared and cyclic structure keeps its identity; closures become placeholder
+// functions, one per closure value. Nothing here allocates, so no list moves during the walk.
 function drawValue(
   memory: WebAssembly.Memory,
   dataEnd: number,

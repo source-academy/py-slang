@@ -111,7 +111,7 @@ const bridgedLib: (LibFuncType & { group: BridgedBuiltin["group"] })[] = BRIDGED
   }),
 );
 
-/** input() takes at most one argument; the host checks that and reads the rest list. */
+// input() takes at most one argument; the host checks that and reads the rest list.
 const inputLib = {
   group: "misc" as const,
   ...funcHelper("input", 0, false, true).body(rest => wasm.call(INPUT_FX).args(rest)),

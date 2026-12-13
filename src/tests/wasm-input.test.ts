@@ -114,3 +114,13 @@ jspi("a REPL session answers input() in every chunk", async () => {
     "RuntimeError: input() requires JS Promise Integration (JSPI), which this runtime does not support",
   );
 });
+
+jspi("without a flush hook, earlier output and the prompt stay in the result", async () => {
+  const { prints, errors } = await compileToWasmAndRun(
+    "print('before')\ninput('p? ')\nprint('after')\n",
+    false,
+    { chapter: 1, groups: WASM_GROUPS[1], requestInput: () => Promise.resolve("x") },
+  );
+  expect(errors).toEqual([]);
+  expect(prints).toEqual(["before", "p? ", "after"]);
+});

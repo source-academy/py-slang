@@ -110,10 +110,15 @@ function createInput(memory: WebAssembly.Memory, runtime: HostRuntimeState) {
       exports.log(args[0][0], args[0][1]);
       prompt = runtime.output.pop();
     }
-    // CPython writes the prompt to stdout, without a newline, before it waits.
-    const printed = runtime.output.splice(0);
-    if (prompt !== undefined) printed.push(prompt);
-    runtime.flushOutput?.(printed);
+    // CPython writes the prompt to stdout, without a newline, before it waits. Without a flush
+    // hook the text stays in the buffer, to be returned with the rest of the output.
+    if (runtime.flushOutput) {
+      const printed = runtime.output.splice(0);
+      if (prompt !== undefined) printed.push(prompt);
+      runtime.flushOutput(printed);
+    } else if (prompt !== undefined) {
+      runtime.output.push(prompt);
+    }
     const answer = await requestInput(prompt);
     return allocateWasmString(exports, memory, answer);
   });
