@@ -98,6 +98,10 @@ export class WasmSession {
       timers?: WasmTimerHooks;
       /** Where draw_data sends what it draws; without it draw_data draws nothing. */
       dataVisualizer?: { sendDrawing(values: PyValue[]): unknown };
+      /** Answers input(); see CompileOptions.requestInput. */
+      requestInput?: (prompt?: string) => Promise<string>;
+      /** Receives the output printed so far before each input(). */
+      flushOutput?: (prints: string[]) => void;
     },
   ) {
     // Same layout as BuilderGenerator's non-session module globals.
@@ -118,6 +122,8 @@ export class WasmSession {
         new WebAssembly.Global({ value: "i32", mutable: true }, initial[name]),
       );
     }
+    this.runtimeState.requestInput = host.requestInput;
+    this.runtimeState.flushOutput = host.flushOutput;
     const visualizer = host.dataVisualizer;
     if (visualizer) this.runtimeState.drawData = values => void visualizer.sendDrawing(values);
     if (host.timers) {

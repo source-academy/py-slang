@@ -15,7 +15,6 @@ import {
 import { ExprNS, StmtNS } from "../../ast-types";
 import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE } from "../../errors";
 import { TokenType } from "../../tokenizer";
-import { WASM_UNSUPPORTED_BUILTINS } from "./bridgedBuiltins";
 import { LibFuncType } from "./library";
 import {
   ALLOC_ENV_FX,
@@ -180,9 +179,6 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       }
 
       return [this.environment.length - 1 - i, index];
-    }
-    if (WASM_UNSUPPORTED_BUILTINS.has(name)) {
-      throw new Error(`NameError: '${name}' is not supported by the WASM engine`);
     }
     // Mirrors CSE's NameError (src/errors/errors.ts).
     throw new Error(`NameError: name '${name}' is not defined`);
@@ -411,6 +407,9 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
           .func("$_host_builtin_call")
           .params(i32, i32, i64, i32, i64, i32, i64)
           .results(i32, i64),
+        // input(): async on the JS side (it waits for the frontend), so only callable under
+        // JSPI, like modules.call below.
+        wasm.import("io", "input").func("$_host_input").params(i32, i64).results(i32, i64),
         wasm.import("equality", "lists").func("$_host_list_eq").params(i64, i64).results(i32),
         wasm.import("stringify", "to_str").func("$_host_to_str").params(i32, i64).results(i32, i64),
         wasm

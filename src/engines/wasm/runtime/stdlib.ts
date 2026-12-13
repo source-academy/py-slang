@@ -348,6 +348,16 @@ export const TO_REPR_FX = wasm
     wasm.call("$_host_to_repr").args(local.get("$tag"), local.get("$value")),
   );
 
+/** input(): `$value` is the rest list of the call's arguments, which the host checks and reads. */
+export const INPUT_FX = wasm
+  .func("$_input")
+  .params({ $tag: i32, $value: i64 })
+  .results(i32, i64)
+  .body(
+    popGcableArgPreamble(),
+    wasm.call("$_host_input").args(local.get("$tag"), local.get("$value")),
+  );
+
 /**
  * Calls a stdlib builtin implemented host-side (see bridgedBuiltins.ts):
  * `$id` selects the entry, and up to three tagged arguments follow (unused

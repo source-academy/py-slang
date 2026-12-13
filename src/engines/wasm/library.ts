@@ -17,6 +17,7 @@ import {
   IS_LIST_FX,
   IS_NONE_FX,
   IS_PAIR_FX,
+  INPUT_FX,
   IS_STRING_FX,
   LEN_FX,
   PRINT_FX,
@@ -110,6 +111,12 @@ const bridgedLib: (LibFuncType & { group: BridgedBuiltin["group"] })[] = BRIDGED
   }),
 );
 
+/** input() takes at most one argument; the host checks that and reads the rest list. */
+const inputLib = {
+  group: "misc" as const,
+  ...funcHelper("input", 0, false, true).body(rest => wasm.call(INPUT_FX).args(rest)),
+};
+
 const linkedListLib: LibFuncType[] = [
   funcHelper("pair", 2).body((x, y) => wasm.call(MAKE_PAIR_FX).args(x, y)),
   funcHelper("is_pair", 1).body(x => wasm.call(IS_PAIR_FX).args(x)),
@@ -171,7 +178,7 @@ export function makeLibraryFunctions(
   const mentioned = new Set(script.match(/[A-Za-z_][A-Za-z_0-9]*/g));
   const hasLinkedLists = groups.some(group => group.name === GroupName.LINKED_LISTS);
   const hasDataVisualizer = groups.some(group => group.name === GroupName.DATA_VISUALIZER);
-  const bridged = bridgedLib.filter(
+  const bridged = [...bridgedLib, inputLib].filter(
     f =>
       mentioned.has(f.name) &&
       (f.group !== "linked-list" || hasLinkedLists) &&

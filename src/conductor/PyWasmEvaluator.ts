@@ -71,6 +71,8 @@ class PyWasmEvaluator extends BasicEvaluator {
       onCallLocation: (start, end) => this.dataHandler.setCurrentCallLocation(start, end),
       setSource: source => this.dataHandler.setCurrentSource(source),
       dataVisualizer: this.dataVisualizerPlugin,
+      requestInput: prompt => this.conductor.requestInput(prompt),
+      flushOutput: prints => prints.forEach(print => this.conductor.sendOutput(print)),
       timers: {
         onOutput: print => this.conductor.sendOutput(print),
         onError: error => this.conductor.sendError(new EvaluatorError(error)),
