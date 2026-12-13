@@ -14,6 +14,7 @@ import {
   GC_OBJECT_HEADER_SIZE,
   TYPE_TAG,
 } from "./runtime";
+import type { PyValue } from "../py2js/runtime";
 import type { WasmTimers } from "./timers";
 import type { WasmExports } from "./types";
 
@@ -78,6 +79,8 @@ export type HostRuntimeState = {
   wasmExports: WasmExports | null;
   /** The set_timeout timers, when the runtime has a host to run callbacks (see WasmSession). */
   timers?: WasmTimers;
+  /** Draws the arguments of a draw_data call; absent where there is no data visualizer. */
+  drawData?: (values: PyValue[]) => void;
 };
 
 export function createHostImports(
@@ -216,6 +219,15 @@ export function createHostImports(
         () => runtime.wasmExports,
         dataEnd,
         () => runtime.timers,
+        (tag, value) => {
+          if (!runtime.wasmExports) throw new Error("WASM exports not initialised");
+          runtime.wasmExports.log(tag, value);
+          const rendered = runtime.output.pop();
+          if (rendered === undefined) throw new Error("print_llist: no rendered value");
+          return tag === TYPE_TAG.STRING ? escape(rendered) : rendered;
+        },
+        capture,
+        () => runtime.drawData,
       ),
     },
     stringify: {
