@@ -334,6 +334,18 @@ describe("PyPvmlEvaluator synchronous module callbacks", () => {
   });
 });
 
+describe("PyPvmlEvaluator module function arity", () => {
+  test.each(["double()", "double(1, 2)", "make_pair(1)"])("%s is a TypeError", async call => {
+    const { conductor, errors, outputs } = makeMockConductor();
+    await new PyPvmlEvaluator4(conductor).evaluateChunk(
+      "from testmod import double, make_pair\nprint(" + call + ")\n",
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ name: "TypeError" });
+    expect(outputs).toEqual([]);
+  });
+});
+
 describe("PyPvmlEvaluator module imports", () => {
   test("reports a module type error at the imported call site", async () => {
     const { conductor, errors } = makeMockConductor();

@@ -170,7 +170,10 @@ export async function moduleToPython(
     case DataType.OPAQUE:
       return new PyOpaque(value);
     case DataType.CLOSURE: {
-      const arity = await dh.closure_arity(value);
+      const [arity, isVararg] = await Promise.all([
+        dh.closure_arity(value),
+        dh.closure_is_vararg(value),
+      ]);
 
       const syncCall = (
         dh as IDataHandler & {
@@ -180,36 +183,41 @@ export async function moduleToPython(
           ) => TypedValue<DataType> | undefined;
         }
       ).closure_call_sync?.bind(dh);
-      const f = rt.def(name, arity, (...args: PyValue[]) => {
-        const typedArgs: TypedValue<DataType>[] = [];
-        for (const a of args) {
-          const converted = pythonToModuleSync(a);
-          if (converted === undefined) {
+      const f = rt.def(
+        name,
+        arity,
+        (...args: PyValue[]) => {
+          const typedArgs: TypedValue<DataType>[] = [];
+          for (const a of args) {
+            const converted = pythonToModuleSync(a);
+            if (converted === undefined) {
+              throw new Py2JsRuntimeError(
+                "TypeError",
+                `${name}() needs a frontend round-trip and cannot be called from a synchronous module callback`,
+              );
+            }
+            typedArgs.push(converted);
+          }
+          const result = syncCall?.(value, typedArgs);
+          if (result === undefined) {
             throw new Py2JsRuntimeError(
               "TypeError",
               `${name}() needs a frontend round-trip and cannot be called from a synchronous module callback`,
             );
           }
-          typedArgs.push(converted);
-        }
-        const result = syncCall?.(value, typedArgs);
-        if (result === undefined) {
-          throw new Py2JsRuntimeError(
-            "TypeError",
-            `${name}() needs a frontend round-trip and cannot be called from a synchronous module callback`,
-          );
-        }
-        // A synchronous call may already have effects; do not retry its failure asynchronously.
+          // A synchronous call may already have effects; do not retry its failure asynchronously.
 
-        const converted = moduleToPythonSync(result);
-        if (converted === undefined) {
-          throw new Py2JsRuntimeError(
-            "TypeError",
-            `${name}() returned a value that cannot be produced by a synchronous module callback`,
-          );
-        }
-        return converted;
-      });
+          const converted = moduleToPythonSync(result);
+          if (converted === undefined) {
+            throw new Py2JsRuntimeError(
+              "TypeError",
+              `${name}() returned a value that cannot be produced by a synchronous module callback`,
+            );
+          }
+          return converted;
+        },
+        isVararg,
+      );
 
       f.pyBuiltin = true;
 
