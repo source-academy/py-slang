@@ -11,9 +11,10 @@ import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE, RuntimeSourceError } from "../..
 import { isProperList } from "../../stdlib/linked-list";
 import { Context } from "./context";
 import { handleRuntimeError } from "./error";
-import { callOnOwnMachine } from "./interpreter";
+import { callClosureSync, callOnOwnMachine } from "./interpreter";
 import { appInstr } from "./instrCreator";
 import { BuiltinValue, Value } from "./stash";
+import { isSyncBuiltin, runsWithoutModuleCalls } from "./sync-eligibility";
 import { ModuleFunctionGenerator } from "./types";
 
 export class ModuleNotFoundError extends RuntimeSourceError {
@@ -64,6 +65,78 @@ function flattenProperList(value: Value): Value[] {
     current = current.value[1];
   }
   return result;
+}
+
+type SyncCallable = {
+  sync?: (...args: TypedValue<DataType>[]) => TypedValue<DataType> | undefined;
+};
+
+// Only scalar conversions are safe on the synchronous callback path.
+function moduleToPythonSync(value: TypedValue<DataType>): Value | undefined {
+  switch (value.type) {
+    case DataType.NUMBER:
+      return { type: "number", value: value.value };
+    case DataType.BOOLEAN:
+      return { type: "bool", value: value.value };
+    case DataType.CONST_STRING:
+      return { type: "string", value: value.value };
+    case DataType.VOID:
+    case DataType.EMPTY_LIST:
+      return { type: "none" };
+    case DataType.OPAQUE:
+      return { type: "opaque", value: value.value };
+    default:
+      return undefined;
+  }
+}
+
+function pythonToModuleSync(value: Value): TypedValue<DataType> | undefined {
+  switch (value.type) {
+    case "number":
+      return { type: DataType.NUMBER, value: value.value };
+    case "bigint":
+      return { type: DataType.NUMBER, value: Number(value.value) };
+    case "bool":
+      return { type: DataType.BOOLEAN, value: value.value };
+    case "string":
+      return { type: DataType.CONST_STRING, value: value.value };
+    case "none":
+      return { type: DataType.EMPTY_LIST, value: null };
+    case "opaque":
+      return { type: DataType.OPAQUE, value: value.value as OpaqueIdentifier };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The synchronous twin of a function handed to a module, which closure_call_sync looks for. Like
+ * py2js's and PVML's it takes and gives scalars only. It returns undefined, with nothing run, when
+ * the call has to take the asynchronous path; a result that is not a scalar cannot be returned and
+ * must not be retried, so it is an error.
+ */
+function syncTwin(
+  context: Context,
+  code: string,
+  callee: Value,
+  eligible: () => boolean,
+): NonNullable<SyncCallable["sync"]> {
+  return (...args) => {
+    if (!context.runtime.isRunning || !eligible()) return undefined;
+    const pythonArgs: Value[] = [];
+    for (const arg of args) {
+      const converted = moduleToPythonSync(arg);
+      if (converted === undefined) return undefined;
+      pythonArgs.push(converted);
+    }
+    const result = pythonToModuleSync(callClosureSync(context, callee, pythonArgs, code));
+    if (result === undefined) {
+      throw new Error(
+        "TypeError: the function returned a value that cannot be produced by a synchronous module callback",
+      );
+    }
+    return result;
+  };
 }
 
 export async function pythonToModule(
@@ -144,6 +217,9 @@ export async function pythonToModule(
         return pythonToModule(context, code, command, result);
       }
 
+      if (isSyncBuiltin(value)) {
+        (builtinFunc as SyncCallable).sync = syncTwin(context, code, value, () => true);
+      }
       return context.evaluator.closure_make<DataType[], DataType>(
         { returnType: DataType.ANY, args: Array(value.minArgs).fill(DataType.ANY) },
         builtinFunc,
@@ -178,6 +254,9 @@ export async function pythonToModule(
         yield;
         return pythonToModule(context, code, command, context.stash.pop()!);
       }
+      (closureFunc as SyncCallable).sync = syncTwin(context, code, value2, () =>
+        runsWithoutModuleCalls(value2.closure, context.nativeStorage.builtins),
+      );
       const arity =
         (value.closure.node.parameters.findIndex(p => p.isStarred) + 1 ||
           value.closure.node.parameters.length + 1) - 1;

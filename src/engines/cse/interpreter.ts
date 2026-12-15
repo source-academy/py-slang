@@ -30,7 +30,7 @@ import { handleRuntimeError, UnknownEvaluatorError } from "./error";
 import * as instrCreator from "./instrCreator";
 import { loadModules, moduleToPython, RelativeImportNotSupportedError } from "./modules";
 import { evaluateBinaryExpression, evaluateUnaryExpression, isFalsy } from "./operators";
-import { Stash, Value } from "./stash";
+import { BuiltinValue, Stash, Value } from "./stash";
 import { displayError } from "./streams";
 import {
   AppInstr,
@@ -188,7 +188,7 @@ export async function callOnOwnMachine(
   while (!["global", "programEnvironment", "prelude"].includes(currentEnvironment(context).name)) {
     popEnvironment(context);
   }
-  const call = (parse("callback()\n").statements[0] as StmtNS.SimpleExpr).expression as ExprNS.Call;
+  const call = callbackCallNode();
   const { control, stash } = context;
   context.control = new Control();
   context.control.push(instrCreator.appInstr(args.length, call));
@@ -497,6 +497,235 @@ async function* stepMachine(
     }
 
     yield { stash, control, steps };
+  }
+}
+
+/**
+ * Applies an APPLICATION instruction up to the point a builtin would be called: a closure call
+ * only sets up its frame, and a builtin's callee and arguments are returned for the caller to run.
+ */
+function applyClosureOrCollect(
+  code: string,
+  instr: AppInstr,
+  context: Context,
+  control: Control,
+  stash: Stash,
+): { callable: BuiltinValue; args: Value[] } | undefined {
+  // This is the point at which the call is actually applied.  Recording it
+  // while merely scheduling its children made a nested argument call leak
+  // into the outer call's module-interface error.
+  context.evaluator?.setCurrentCall(instr.srcNode);
+  // Tail-Call Optimisation
+  const topElement = control.peek();
+  let shouldPushEnvInstr = true;
+  if (
+    topElement !== undefined &&
+    isInstr(topElement) &&
+    topElement.instrType === InstrType.ENVIRONMENT
+  ) {
+    shouldPushEnvInstr = false;
+    while (currentEnvironment(context).id !== topElement.env.id) {
+      popEnvironment(context);
+    }
+  }
+
+  const numOfArgs = instr.numOfArgs;
+
+  const rawArgs: Value[] = [];
+  for (let i = 0; i < numOfArgs; i++) {
+    const arg = stash.pop();
+    if (arg) {
+      rawArgs.unshift(arg);
+    }
+  }
+
+  // Flatten spread args: starred indices contain list values that
+  // need to be expanded inline.
+  const spreadSet = new Set(instr.spreadIndices);
+  const args: Value[] =
+    spreadSet.size === 0
+      ? rawArgs
+      : rawArgs.flatMap((val, i) => {
+          if (!spreadSet.has(i)) return val;
+          if (val?.type === "list") {
+            return val.value;
+          }
+          handleRuntimeError(
+            context,
+            new error.TypeError(code, instr.srcNode, context, val ? val.type : "NoneType"),
+          );
+        });
+
+  const callable = stash.pop();
+
+  if (callable?.type == "closure") {
+    const closure = callable.closure;
+    if (shouldPushEnvInstr) {
+      const callerEnv = currentEnvironment(context);
+      control.push(instrCreator.envInstr(callerEnv, instr.srcNode));
+    }
+    if (closure.node.kind === "FunctionDef") {
+      control.push(instrCreator.endOfFunctionBodyInstr(instr.srcNode));
+    }
+
+    const newEnv = createEnvironment(code, context, closure, args, instr.srcNode);
+    pushEnvironment(context, newEnv);
+
+    const closureNode = closure.node;
+    if (closureNode.kind === "FunctionDef") {
+      const bodyStmts = closureNode.body.slice().reverse();
+      control.push(...bodyStmts);
+    } else {
+      const bodyExpr = closureNode.body;
+      control.push(bodyExpr);
+    }
+    return undefined;
+  }
+  if (callable?.type === "builtin") {
+    return { callable, args };
+  }
+  handleRuntimeError(
+    context,
+    new error.TypeError(code, instr.srcNode, context, callable ? callable.type : "NoneType", true),
+  );
+}
+
+function pushBuiltinResult(
+  instr: AppInstr,
+  control: Control,
+  stash: Stash,
+  result: Awaited<ReturnType<BuiltinValue["func"]>>,
+) {
+  if (result === undefined) {
+    return;
+  }
+  if ("next" in result) {
+    const funcCallInstr: ModuleFunctionCallInstr = {
+      instrType: InstrType.MODULE_FUNCTION_CALL,
+      generator: result,
+      srcNode: instr.srcNode,
+    };
+    control.push(funcCallInstr);
+  } else {
+    stash.push(result);
+  }
+}
+
+function isThenable(value: unknown): boolean {
+  return typeof (value as { then?: unknown } | undefined)?.then === "function";
+}
+
+const SYNC_STEP_LIMIT = 1_000_000;
+
+let callbackCall: ExprNS.Call | undefined;
+
+function callbackCallNode(): ExprNS.Call {
+  callbackCall ??= (parse("callback()\n").statements[0] as StmtNS.SimpleExpr)
+    .expression as ExprNS.Call;
+  return callbackCall;
+}
+
+/**
+ * Calls `callee` with `args` to completion without yielding to the event loop, on a control and
+ * stash of its own, while a machine is stepping. The caller has to have checked that nothing the
+ * call can reach is asynchronous (see runsWithoutModuleCalls): the run cannot be retried
+ * asynchronously once it has started.
+ */
+export function callClosureSync(
+  context: Context,
+  callee: Value,
+  args: Value[],
+  code: string,
+): Value {
+  const call = callbackCallNode();
+  const { control, stash } = context;
+  const entryEnvironment = currentEnvironment(context);
+  const nodes = context.runtime.nodes;
+  const sync = new Control();
+  sync.push(instrCreator.appInstr(args.length, call));
+  const syncStash = new Stash();
+  syncStash.push(callee, ...args);
+  context.control = sync;
+  context.stash = syncStash;
+  nodes.unshift(call);
+  let steps = 0;
+  try {
+    for (let command = sync.peek(); command; command = sync.peek()) {
+      // Nothing else can run while this does, so a function that never returns would freeze the
+      // host.
+      if (++steps > SYNC_STEP_LIMIT) {
+        const node = isNode(command) ? command : command.srcNode;
+        const stmtOrExpr = isStatementSequence(node) ? node.body[0] : node;
+        handleRuntimeError(context, new error.StepLimitExceededError(code, stmtOrExpr));
+      }
+      sync.pop();
+      if (isNode(command)) {
+        nodes.shift();
+        nodes.unshift(command);
+        if (!isDeclaredEvaluator(command.kind)) {
+          handleRuntimeError(context, new UnknownEvaluatorError(command.kind));
+        }
+        stepSync(code, context, command, () =>
+          cmdEvaluators[command.kind as keyof CmdEvaluators](
+            code,
+            command as never,
+            context,
+            sync,
+            syncStash,
+            false,
+            context.variant,
+          ),
+        );
+      } else {
+        const instr = command;
+        if (!isDeclaredEvaluator(instr.instrType)) {
+          handleRuntimeError(context, new UnknownEvaluatorError(instr.instrType));
+        }
+        stepSync(code, context, instr.srcNode, () => {
+          if (instr.instrType !== InstrType.APPLICATION) {
+            return cmdEvaluators[instr.instrType](
+              code,
+              instr as never,
+              context,
+              sync,
+              syncStash,
+              false,
+              context.variant,
+            );
+          }
+          const builtinCall = applyClosureOrCollect(code, instr, context, sync, syncStash);
+          if (builtinCall === undefined) return;
+          const result = builtinCall.callable.func(builtinCall.args, code, instr.srcNode, context);
+          if (isThenable(result) || (result !== undefined && "next" in result)) {
+            throw new Error("A function that waits for the host was called by a synchronous run");
+          }
+          pushBuiltinResult(instr, sync, syncStash, result as Value | undefined);
+        });
+        checkStackOverFlow(code, instr, context, sync, 1024);
+      }
+    }
+    return syncStash.peek() ?? { type: "none" };
+  } finally {
+    context.control = control;
+    context.stash = stash;
+    nodes.shift();
+    while (currentEnvironment(context).id !== entryEnvironment.id) {
+      popEnvironment(context);
+    }
+  }
+}
+
+function stepSync(code: string, context: Context, node: CseNode, step: () => unknown): void {
+  try {
+    if (isThenable(step())) {
+      throw new Error("An asynchronous step was run by a synchronous run");
+    }
+  } catch (e) {
+    if (isStackOverflow(e)) {
+      const stmtOrExpr = isStatementSequence(node) ? node.body[0] : node;
+      handleRuntimeError(context, new error.RecursionError(code, stmtOrExpr));
+    }
+    throw e;
   }
 }
 
@@ -1296,103 +1525,16 @@ const cmdEvaluators: CmdEvaluators = {
     context: Context,
     control: Control,
     stash: Stash,
-    _isPrelude: boolean,
   ) {
-    // This is the point at which the call is actually applied.  Recording it
-    // while merely scheduling its children made a nested argument call leak
-    // into the outer call's module-interface error.
-    context.evaluator?.setCurrentCall(instr.srcNode);
-    // Tail-Call Optimisation
-    const topElement = control.peek();
-    let shouldPushEnvInstr = true;
-    if (
-      topElement !== undefined &&
-      isInstr(topElement) &&
-      topElement.instrType === InstrType.ENVIRONMENT
-    ) {
-      shouldPushEnvInstr = false;
-      while (currentEnvironment(context).id !== topElement.env.id) {
-        popEnvironment(context);
-      }
-    }
-
-    const numOfArgs = instr.numOfArgs;
-
-    const rawArgs: Value[] = [];
-    for (let i = 0; i < numOfArgs; i++) {
-      const arg = stash.pop();
-      if (arg) {
-        rawArgs.unshift(arg);
-      }
-    }
-
-    // Flatten spread args: starred indices contain list values that
-    // need to be expanded inline.
-    const spreadSet = new Set(instr.spreadIndices);
-    const args: Value[] =
-      spreadSet.size === 0
-        ? rawArgs
-        : rawArgs.flatMap((val, i) => {
-            if (!spreadSet.has(i)) return val;
-            if (val?.type === "list") {
-              return val.value;
-            }
-            handleRuntimeError(
-              context,
-              new error.TypeError(code, instr.srcNode, context, val ? val.type : "NoneType"),
-            );
-          });
-
-    const callable = stash.pop();
-
-    if (callable?.type == "closure") {
-      const closure = callable.closure;
-      if (shouldPushEnvInstr) {
-        const callerEnv = currentEnvironment(context);
-        control.push(instrCreator.envInstr(callerEnv, instr.srcNode));
-      }
-      if (closure.node.kind === "FunctionDef") {
-        control.push(instrCreator.endOfFunctionBodyInstr(instr.srcNode));
-      }
-
-      const newEnv = createEnvironment(code, context, closure, args, instr.srcNode);
-      pushEnvironment(context, newEnv);
-
-      const closureNode = closure.node;
-      if (closureNode.kind === "FunctionDef") {
-        const bodyStmts = closureNode.body.slice().reverse();
-        control.push(...bodyStmts);
-      } else {
-        const bodyExpr = closureNode.body;
-        control.push(bodyExpr);
-      }
-    } else if (callable?.type === "builtin") {
-      const result = await callable.func(args, code, instr.srcNode, context);
-      if (result === undefined) {
-        return;
-      }
-      if ("next" in result) {
-        const funcCallInstr: ModuleFunctionCallInstr = {
-          instrType: InstrType.MODULE_FUNCTION_CALL,
-          generator: result,
-          srcNode: instr.srcNode,
-        };
-        control.push(funcCallInstr);
-      } else {
-        stash.push(result);
-      }
-    } else {
-      handleRuntimeError(
-        context,
-        new error.TypeError(
-          code,
-          instr.srcNode,
-          context,
-          callable ? callable.type : "NoneType",
-          true,
-        ),
-      );
-    }
+    const builtinCall = applyClosureOrCollect(code, instr, context, control, stash);
+    if (builtinCall === undefined) return;
+    const { callable, args } = builtinCall;
+    pushBuiltinResult(
+      instr,
+      control,
+      stash,
+      await callable.func(args, code, instr.srcNode, context),
+    );
   },
 
   [InstrType.LIST_ACCESS]: function (
