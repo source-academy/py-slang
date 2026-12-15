@@ -3,6 +3,7 @@ import math from "../../stdlib/math";
 import { Closure } from "./closure";
 import { Environment, UNASSIGNED } from "./environment";
 import { BuiltinValue, Value } from "./stash";
+import { getProgramEnvironment, resolvesToGlobal } from "./utils";
 
 // A synchronous run cannot be retried asynchronously once it has started (it may already have
 // printed or changed something), so it is only started for code that cannot reach an imported
@@ -47,15 +48,20 @@ export function isSyncBuiltin(value: Value | undefined): value is BuiltinValue {
   );
 }
 
-function lookup(env: Environment | null, name: string, builtins: Map<string, Value>) {
-  for (let e = env; e; e = e.tail) {
+// Resolves a free name the way the interpreter does for a function body: a `global` declaration
+// in this function or an enclosing one sends the lookup to the module level.
+function lookup(closure: Closure, name: string): Value | typeof UNASSIGNED | undefined {
+  const start = resolvesToGlobal(closure.environment, name)
+    ? getProgramEnvironment(closure.context)
+    : closure.environment;
+  for (let e: Environment | null = start; e; e = e.tail) {
     if (Object.prototype.hasOwnProperty.call(e.head, name)) return e.head[name];
   }
-  return builtins.get(name);
+  return closure.context.nativeStorage.builtins.get(name);
 }
 
 /** Whether calling `closure` can run to completion without waiting for a module function. */
-export function runsWithoutModuleCalls(closure: Closure, builtins: Map<string, Value>): boolean {
+export function runsWithoutModuleCalls(closure: Closure): boolean {
   const scanned = scan(closure);
   if (scanned === undefined) return false;
   const params = new Set(closure.node.parameters.map(p => p.lexeme));
@@ -69,7 +75,7 @@ export function runsWithoutModuleCalls(closure: Closure, builtins: Map<string, V
     ) {
       return false;
     }
-    const value = lookup(closure.environment, name, builtins);
+    const value = lookup(closure, name);
     if (value === UNASSIGNED || !isSyncBuiltin(value)) return false;
   }
   return true;

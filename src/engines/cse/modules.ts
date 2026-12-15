@@ -253,7 +253,7 @@ export async function pythonToModule(
         return pythonToModule(context, code, command, context.stash.pop()!);
       }
       (closureFunc as SyncCallable).sync = syncTwin(context, code, value2, () =>
-        runsWithoutModuleCalls(value2.closure, context.nativeStorage.builtins),
+        runsWithoutModuleCalls(value2.closure),
       );
       const arity =
         (value.closure.node.parameters.findIndex(p => p.isStarred) + 1 ||
