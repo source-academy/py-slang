@@ -194,3 +194,16 @@ describe("WASM REPL global declarations", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test("an unbound global read reports NameError and leaves the REPL usable", async () => {
+  const { run, errors } = makeSession();
+  await run("def reader():\n    global fresh\n    return fresh\n");
+  expect(errors).toEqual([]);
+  await run("reader()");
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toMatch(/^NameError:/);
+  await run("fresh = 9");
+  expect(errors).toEqual([]);
+  expect(await run("reader()")).toEqual(["9"]);
+  expect(errors).toEqual([]);
+});

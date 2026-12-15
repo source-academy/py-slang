@@ -75,6 +75,7 @@ export const ERROR_MAP = {
     "TypeError: argument unpacking is not supported when calling an imported module function",
   MAX_BOOL: "TypeError: unsupported argument type for max: bool",
   MIN_BOOL: "TypeError: unsupported argument type for min: bool",
+  UNBOUND_GLOBAL: "NameError: name is not defined",
 } as const;
 
 export const getErrorIndex = (errorKey: (typeof ERROR_MAP)[keyof typeof ERROR_MAP]) =>
