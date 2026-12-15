@@ -173,13 +173,6 @@ export const APPLY_TYPE_NAME = "$_apply_type";
 /** One slot per possible function tag (15 bits). */
 export const APPLY_TABLE_SIZE = 1 << 15;
 
-/**
- * `session` is for REPL sessions, where each chunk is its own module: this module's bodies own
- * tags [tagBase, tagBase + bodies.length). A callee outside that range is forwarded, before
- * anything is consumed from the shadow stack, to the owning chunk's apply through the session's
- * table, which has one slot per tag: so a call is at most one forward away from its body, however
- * many chunks the session has.
- */
 // wabt's parser overflows its own stack on a few hundred nested blocks, so one br_table with a
 // block per function limits a program to about 140 functions. A tree of br_tables with at most
 // DISPATCH_FANOUT arms per level keeps the nesting shallow however many functions there are.
@@ -215,6 +208,13 @@ const dispatchByTag = (
   );
 };
 
+/**
+ * `session` is for REPL sessions, where each chunk is its own module: this module's bodies own
+ * tags [tagBase, tagBase + bodies.length). A callee outside that range is forwarded, before
+ * anything is consumed from the shadow stack, to the owning chunk's apply through the session's
+ * table, which has one slot per tag: so a call is at most one forward away from its body, however
+ * many chunks the session has.
+ */
 export const applyFuncFactory = (bodies: WasmInstruction[][], session?: { tagBase: number }) => {
   const tagBase = session?.tagBase ?? 0;
   const calleeSlot = i32.add(global.get(SHADOW_STACK_PTR), i32.const(SHADOW_STACK_SLOT_SIZE));
