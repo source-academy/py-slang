@@ -11,6 +11,7 @@ import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE, RuntimeSourceError } from "../..
 import { isProperList } from "../../stdlib/linked-list";
 import { Context } from "./context";
 import { handleRuntimeError } from "./error";
+import { callOnOwnMachine } from "./interpreter";
 import { appInstr } from "./instrCreator";
 import { BuiltinValue, Value } from "./stash";
 import { ModuleFunctionGenerator } from "./types";
@@ -154,6 +155,21 @@ export async function pythonToModule(
     case "closure":
       const value2 = value;
       async function* closureFunc(...args: TypedValue<DataType>[]): ModuleFunctionGenerator {
+        // No machine is stepping a module call: the module calls back after the program has
+        // finished (a game's update function, say), so the function gets a machine of its own,
+        // queued with the evaluator's other work, which reports an error it raises.
+        if (!context.runtime.isRunning) {
+          const pythonArgs = await Promise.all(
+            args.map(arg => moduleToPython(context, code, command, arg)),
+          );
+          let result: Value = { type: "none" };
+          const call = async () => {
+            result = await callOnOwnMachine(context, value2, pythonArgs, code);
+          };
+          if (context.timeouts.host) await context.timeouts.host.runCallback(call);
+          else await call();
+          return pythonToModule(context, code, command, result);
+        }
         context.control.push(appInstr(args.length, command as ExprNS.Call));
         context.stash.push(value2);
         for (const arg of args) {

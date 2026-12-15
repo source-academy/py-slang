@@ -172,37 +172,31 @@ export async function evaluate(
   }
 }
 
-// A name the program has not bound, so that installing the callback cannot collide with (or
-// redefine) a user's variable.
-function freeCallbackName(head: object): string {
-  let name = "__timeout_callback__";
-  for (let i = 0; name in head; i++) name = `__timeout_callback_${i}__`;
-  return name;
-}
-
 /**
- * Calls `callee` with no arguments on a machine of its own, as a set_timeout timer does after
- * the chunk that scheduled it has finished. The caller's control and stash are put back
- * afterwards.
+ * Calls `callee` with `args` on a machine of its own and returns its result, for a call that
+ * arrives while no machine is running: a set_timeout timer after the chunk that scheduled it has
+ * finished, or a module calling back a function it was given. The caller's control and stash are
+ * put back afterwards.
  */
-export async function callFromTimer(context: Context, callee: Value, code: string): Promise<void> {
+export async function callOnOwnMachine(
+  context: Context,
+  callee: Value,
+  args: Value[],
+  code: string,
+): Promise<Value> {
   // A callback that failed leaves its frames behind; FileInput drops them too.
   while (!["global", "programEnvironment", "prelude"].includes(currentEnvironment(context).name)) {
     popEnvironment(context);
   }
-  const environment = currentEnvironment(context);
-  const name = freeCallbackName(environment.head);
-  const program = parse(`${name}()\n`);
+  const call = (parse("callback()\n").statements[0] as StmtNS.SimpleExpr).expression as ExprNS.Call;
   const { control, stash } = context;
-  Object.defineProperty(environment.head, name, {
-    value: callee,
-    configurable: true,
-  });
-  context.control = new Control(program);
+  context.control = new Control();
+  context.control.push(instrCreator.appInstr(args.length, call));
   context.stash = new Stash();
+  context.stash.push(callee, ...args);
   context.runtime.isRunning = true;
   try {
-    await runCSEMachine(
+    return await runCSEMachine(
       code,
       context,
       context.control,
@@ -213,11 +207,15 @@ export async function callFromTimer(context: Context, callee: Value, code: strin
       false,
     );
   } finally {
-    delete environment.head[name];
     context.runtime.isRunning = false;
     context.control = control;
     context.stash = stash;
   }
+}
+
+/** Calls `callee` with no arguments on a machine of its own, as a set_timeout timer does. */
+export async function callFromTimer(context: Context, callee: Value, code: string): Promise<void> {
+  await callOnOwnMachine(context, callee, [], code);
 }
 
 type ModuleImportMapValue = { name: string; alias: string | undefined; node: StmtNS.FromImport };
@@ -360,6 +358,21 @@ async function withRecursionError(
  * @yields The current state of the stash, control stack, and step count.
  */
 export async function* generateCSEMachineStateStream(
+  ...args: Parameters<typeof stepMachine>
+): ReturnType<typeof stepMachine> {
+  // Context.runtime.isRunning tells a module's call back into a Python function whether a machine
+  // is there to step it. Every path that runs a machine goes through here.
+  const [, context] = args;
+  const wasRunning = context.runtime.isRunning;
+  context.runtime.isRunning = true;
+  try {
+    yield* stepMachine(...args);
+  } finally {
+    context.runtime.isRunning = wasRunning;
+  }
+}
+
+async function* stepMachine(
   code: string,
   context: Context,
   control: Control,
@@ -376,7 +389,10 @@ export async function* generateCSEMachineStateStream(
   context.variant = variant;
 
   // Evaluate imports before starting the main evaluation loop
-  await evaluateImports(control.peek() as StmtNS.FileInput, context, code);
+  const first = control.peek();
+  if (first && isNode(first) && first.kind === "FileInput") {
+    await evaluateImports(first as StmtNS.FileInput, context, code);
+  }
 
   // steps: number of steps completed
   let steps = 0;
