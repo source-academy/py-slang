@@ -109,12 +109,9 @@ function pythonToModuleSync(value: Value): TypedValue<DataType> | undefined {
   }
 }
 
-/**
- * The synchronous twin of a function handed to a module, which closure_call_sync looks for. Like
- * py2js's and PVML's it takes and gives scalars only. It returns undefined, with nothing run, when
- * the call has to take the asynchronous path; a result that is not a scalar cannot be returned and
- * must not be retried, so it is an error.
- */
+// What closure_call_sync looks for. It takes and gives scalars only. Undefined means nothing has
+// run and the caller takes the asynchronous path; a result that is not a scalar cannot be
+// returned and must not be retried, so it is an error.
 function syncTwin(
   context: Context,
   code: string,
@@ -122,7 +119,8 @@ function syncTwin(
   eligible: () => boolean,
 ): NonNullable<SyncCallable["sync"]> {
   return (...args) => {
-    if (!context.runtime.isRunning || !eligible()) return undefined;
+    // A run that is being traced shows every step, and a synchronous call has none to show.
+    if (!context.runtime.isRunning || context.runtime.traced || !eligible()) return undefined;
     const pythonArgs: Value[] = [];
     for (const arg of args) {
       const converted = moduleToPythonSync(arg);

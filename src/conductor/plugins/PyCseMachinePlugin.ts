@@ -721,6 +721,8 @@ export async function collectSnapshots(
   };
 
   let cutOff = false;
+  const wasTraced = context.runtime.traced;
+  context.runtime.traced = maxSnapshots !== 0;
   try {
     for await (const { stash: s, control: c, steps } of stream) {
       // maxSnapshots === 0 → run the program to completion (for stdout/errors) but
@@ -771,6 +773,7 @@ export async function collectSnapshots(
       if (snapshots.length - sentSnapshots >= SNAPSHOTS_PER_BATCH) flush(false);
     }
   } finally {
+    context.runtime.traced = wasTraced;
     // The snapshots so far go on even if the program fails in the middle: a runtime error ends the
     // run, and the steps up to it are the part worth seeing.
     flush(true);

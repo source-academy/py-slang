@@ -500,10 +500,6 @@ async function* stepMachine(
   }
 }
 
-/**
- * Applies an APPLICATION instruction up to the point a builtin would be called: a closure call
- * only sets up its frame, and a builtin's callee and arguments are returned for the caller to run.
- */
 function applyClosureOrCollect(
   code: string,
   instr: AppInstr,
@@ -626,10 +622,8 @@ function callbackCallNode(): ExprNS.Call {
 }
 
 /**
- * Calls `callee` with `args` to completion without yielding to the event loop, on a control and
- * stash of its own, while a machine is stepping. The caller has to have checked that nothing the
- * call can reach is asynchronous (see runsWithoutModuleCalls): the run cannot be retried
- * asynchronously once it has started.
+ * Calls `callee` to completion without yielding, on a control and stash of its own. Only for a
+ * call that cannot reach anything asynchronous, as it cannot be retried once started.
  */
 export function callClosureSync(
   context: Context,
