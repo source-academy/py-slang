@@ -122,6 +122,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
   private chapter: number;
 
   private environment: Binding[][] = [[]];
+  private globalDeclarations: Set<string>[] = [new Set()];
   private userFunctions: WasmInstruction[][] = [];
   private forDepth = 0;
   /** Bound name (alias if given) -> index into the module-binding table the
@@ -164,6 +165,10 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   private getLexAddress(name: string): [number, number] {
     for (let i = this.environment.length - 1; i >= 0; i--) {
+      if (this.globalDeclarations[i].has(name)) {
+        const index = this.environment[0].findIndex(b => b.name === name);
+        return [this.environment.length - 1, index];
+      }
       const curr = this.environment[i];
       const index = curr.findIndex(b => b.name === name);
 
@@ -182,6 +187,26 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     }
     // Mirrors CSE's NameError (src/errors/errors.ts).
     throw new Error(`NameError: name '${name}' is not defined`);
+  }
+
+  private collectGlobalDeclarations(statements: StmtNS.Stmt[], nested = false): Set<string> {
+    const names = new Set<string>();
+    const scan = (statements: StmtNS.Stmt[]) => {
+      for (const stmt of statements) {
+        if (stmt instanceof StmtNS.Global) {
+          stmt.names.forEach(name => names.add(name.lexeme));
+        } else if (stmt instanceof StmtNS.FunctionDef) {
+          if (nested) scan(stmt.body);
+        } else if (stmt instanceof StmtNS.If) {
+          scan(stmt.body);
+          if (stmt.elseBlock) scan(stmt.elseBlock);
+        } else if (stmt instanceof StmtNS.While || stmt instanceof StmtNS.For) {
+          scan(stmt.body);
+        }
+      }
+    };
+    scan(statements);
+    return names;
   }
 
   private collectDeclarations(
@@ -223,10 +248,10 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       return found;
     };
 
-    const bindings: Binding[] = findLexemes(statements, 0).map(lexeme => ({
-      name: lexeme,
-      tag: "local",
-    }));
+    const globals = this.collectGlobalDeclarations(statements);
+    const bindings: Binding[] = findLexemes(statements, 0)
+      .filter(lexeme => !globals.has(lexeme))
+      .map(lexeme => ({ name: lexeme, tag: "local" }));
 
     statements
       .filter(s => s instanceof StmtNS.NonLocal)
@@ -310,6 +335,11 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   visitFileInputStmt(stmt: StmtNS.FileInput): WasmInstruction {
     const declarations = this.collectDeclarations(stmt.statements);
+    const declared = new Set(declarations.map(binding => binding.name));
+    // Nested functions can introduce module bindings before the global frame is allocated.
+    for (const name of this.collectGlobalDeclarations(stmt.statements, true)) {
+      if (!declared.has(name)) declarations.push({ name, tag: "local" });
+    }
     if (this.session) {
       const known = new Set(this.environment[0].map(b => b.name));
       for (const binding of declarations) {
@@ -664,7 +694,9 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       throw new Error("Environment length cannot be above 8-bit integer limit");
 
     this.environment.push(newFrame);
+    this.globalDeclarations.push(this.collectGlobalDeclarations(stmt.body));
     const body = stmt.body.map(s => this.visit(s));
+    this.globalDeclarations.pop();
     this.environment.pop();
 
     this.userFunctions[tag - this.tagBase()] = body;
@@ -713,7 +745,9 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       throw new Error("Environment length cannot be above 8-bit integer limit");
 
     this.environment.push(newFrame);
+    this.globalDeclarations.push(new Set());
     const body = this.visit(expr.body);
+    this.globalDeclarations.pop();
     this.environment.pop();
 
     this.userFunctions[tag - this.tagBase()] = [wasm.return(body, ...RETURN_NONVOID_SUFFIX)];
@@ -1170,7 +1204,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     })}`;
   }
   visitGlobalStmt(_stmt: StmtNS.Global): WasmInstruction {
-    throw new Error("Method not implemented.");
+    return wasm.nop();
   }
   visitAssertStmt(_stmt: StmtNS.Assert): WasmInstruction {
     throw new Error("Method not implemented.");
