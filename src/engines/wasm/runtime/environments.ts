@@ -6,6 +6,7 @@ import {
   memory,
   wasm,
   type WasmInstruction,
+  type WasmNumericFor,
 } from "@sourceacademy/wasm-util";
 import { IS_TAG_GCABLE, MALLOC_FX } from "./gc";
 import {
@@ -171,6 +172,41 @@ export const APPLY_TABLE_NAME = "$_apply_table";
 export const APPLY_TYPE_NAME = "$_apply_type";
 /** One slot per possible function tag (15 bits). */
 export const APPLY_TABLE_SIZE = 1 << 15;
+
+// wabt's parser overflows its own stack on a few hundred nested blocks, so one br_table with a
+// block per function limits a program to about 140 functions. A tree of br_tables with at most
+// DISPATCH_FANOUT arms per level keeps the nesting shallow however many functions there are.
+const DISPATCH_FANOUT = 32;
+
+const dispatchByTag = (
+  selector: () => WasmNumericFor<"i32">,
+  bodies: WasmInstruction[][],
+): WasmInstruction[] => {
+  if (bodies.length <= DISPATCH_FANOUT) {
+    return wasm.buildBrTableBlocks(
+      wasm.br_table(selector(), ...Array(bodies.length).keys()),
+      ...bodies,
+    );
+  }
+  const chunkSize = Math.ceil(bodies.length / DISPATCH_FANOUT);
+  const chunks: WasmInstruction[][][] = [];
+  for (let start = 0; start < bodies.length; start += chunkSize) {
+    chunks.push(bodies.slice(start, start + chunkSize));
+  }
+  return wasm.buildBrTableBlocks(
+    wasm.br_table(i32.div_u(selector(), i32.const(chunkSize)), ...Array(chunks.length).keys()),
+    ...chunks.map(chunk =>
+      dispatchByTag(
+        () =>
+          i32.sub(
+            selector(),
+            i32.mul(i32.div_u(selector(), i32.const(chunkSize)), i32.const(chunkSize)),
+          ),
+        chunk,
+      ),
+    ),
+  );
+};
 
 /**
  * `session` is for REPL sessions, where each chunk is its own module: this module's bodies own
@@ -539,8 +575,8 @@ export const applyFuncFactory = (bodies: WasmInstruction[][], session?: { tagBas
       // A session chunk that defines no function owns no tags, so nothing can dispatch here.
       ...(bodies.length === 0
         ? [wasm.unreachable()]
-        : wasm.buildBrTableBlocks(
-            wasm.br_table(
+        : dispatchByTag(
+            () =>
               i32.sub(
                 i32.and(
                   i32.wrap_i64(i64.shr_u(local.get("$val"), i64.const(48))),
@@ -548,9 +584,7 @@ export const applyFuncFactory = (bodies: WasmInstruction[][], session?: { tagBas
                 ),
                 i32.const(tagBase),
               ),
-              ...Array(bodies.length).keys(),
-            ),
-            ...bodies.map(body => [...body, wasm.return(...RETURN_VOID_SUFFIX)]),
+            bodies.map(body => [...body, wasm.return(...RETURN_VOID_SUFFIX)]),
           )),
     );
 };
