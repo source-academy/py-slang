@@ -728,9 +728,13 @@ export async function collectSnapshots(
       // maxSnapshots === 0 → run the program to completion (for stdout/errors) but
       // collect nothing. Used for chapters where the CSE machine is disabled.
       if (maxSnapshots === 0) continue;
+      if (cutOff) continue;
       if (snapshots.length >= maxSnapshots) {
+        // The cap limits the trace, not the program: it runs on, untraced, for its output and errors.
         cutOff = true;
-        break;
+        context.runtime.traced = false;
+        flush(true);
+        continue;
       }
 
       const activeEnv = context.runtime.environments[0];
