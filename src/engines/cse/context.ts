@@ -45,6 +45,7 @@ export class Context {
     break: boolean;
     debuggerOn: boolean;
     isRunning: boolean;
+    traced: boolean;
     environments: Environment[];
     nodes: Node[];
     control: Control | null;
@@ -85,6 +86,7 @@ export class Context {
     break: false,
     debuggerOn: true,
     isRunning: false,
+    traced: false,
     environments: [],
     value: undefined,
     nodes: [],
