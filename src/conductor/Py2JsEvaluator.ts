@@ -6,6 +6,7 @@ import { Py2JsDataVisualizerRunnerPlugin } from "./dataVisualizer/Py2JsDataVisua
 import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 
 /**
  * Runs Python by compiling it to JavaScript — the py2js engine
@@ -70,6 +71,7 @@ export abstract class Py2JsEvaluatorBase extends BasicEvaluator {
     super(conductor);
     const dataHandler = new GenericDataHandler(variant);
     registerAutoCompletePlugin(conductor, variant);
+    registerEditorCommandsPlugin(conductor, variant);
     this.conductor.registerPlugin(
       ModuleLoaderRunnerPlugin,
       this.conductor,

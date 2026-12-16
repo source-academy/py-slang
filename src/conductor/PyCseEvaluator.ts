@@ -26,6 +26,7 @@ import { Group } from "../stdlib/utils";
 import { PythonDataVisualizerRunnerPlugin } from "./dataVisualizer/PyDataVisualizerRunnerPlugin";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 import type { BeforeValidation } from "./typed";
 import { collectSnapshots } from "./plugins/PyCseMachinePlugin";
 import { CSE_STEP_CAP, fetchRunConfig } from "./runConfig";
@@ -58,6 +59,7 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     this.variant = variant;
     this.groups = groups;
     registerAutoCompletePlugin(conductor, variant);
+    registerEditorCommandsPlugin(conductor, variant);
     this.preludeText = groups.map(g => g.prelude ?? "").join("\n");
     this.dataHandler = new GenericDataHandler(variant);
     this.context.timeouts.host = {
