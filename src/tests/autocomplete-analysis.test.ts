@@ -245,6 +245,20 @@ describe("occurrences", () => {
     ).toEqual([range(0, 0, 1), range(2, 12, 13)]);
   });
 
+  test("the iterable of a for loop in a class body is read before the loop variable is bound", () => {
+    const code = "x = [1, 2]\nclass C:\n    for x in x:\n        print(x)\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(2, 13, 14)]);
+    expect(occurrences(code.replace("for x", "for |x"))).toEqual([
+      range(2, 8, 9),
+      range(3, 14, 15),
+    ]);
+  });
+
+  test("an annotation without a value does not bind the name for a read in a class body", () => {
+    const code = "x = 1\nclass C:\n    x: int\n    y = x\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(3, 8, 9)]);
+  });
+
   test("an augmented assignment and the walrus bind the name", () => {
     expect(occurrences("def f():\n    t += 1\n    return |t\n")).toEqual([
       range(1, 4, 5),

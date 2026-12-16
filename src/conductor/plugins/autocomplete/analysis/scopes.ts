@@ -357,7 +357,7 @@ export class ScopeAnalysis {
     const lastSign = parts.map(part => part.name).lastIndexOf("AssignOp");
     parts.forEach((part, i) => {
       if (part.name !== "TypeDef" && (lastSign === -1 || i < lastSign))
-        this.visitTarget(part, scope, node.to);
+        this.visitTarget(part, scope, lastSign === -1 ? Infinity : node.to);
       else this.visit(part, scope);
     });
   }
@@ -370,11 +370,13 @@ export class ScopeAnalysis {
   }
 
   private visitFor(node: SyntaxNode, scope: Scope): void {
+    const parts = children(node);
+    const body = parts.find(part => part.name === "Body");
     let inTarget = false;
-    for (const part of children(node)) {
+    for (const part of parts) {
       if (part.name === "for") inTarget = true;
       else if (part.name === "in") inTarget = false;
-      else if (inTarget) this.visitTarget(part, scope);
+      else if (inTarget) this.visitTarget(part, scope, body?.from);
       else this.visit(part, scope);
     }
   }
