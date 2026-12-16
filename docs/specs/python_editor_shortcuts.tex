@@ -1,0 +1,83 @@
+\input python_header.tex
+
+\begin{document}
+  \thispagestyle{empty}
+
+  \markright{Source Academy, Python Editor Shortcuts}
+  \begin{center}
+    {\Large {\bf Python Editor Shortcuts}}\\[10mm]
+
+    {\large Source Academy}\\[5mm]
+
+    {\large \today}\\[10mm]
+  \end{center}
+
+\noindent
+When you write Python \S 1--4 programs in the Source Academy editor,
+three keyboard shortcuts help you with the names in your program.
+They need the understanding of Python that the Python evaluators have,
+which is why they are described here and not with the shortcuts that work in
+every language.
+
+\section*{Using the shortcuts}
+
+Click in the editor first: the shortcuts work while the editor has the
+keyboard focus. Put the cursor on a name, and press the keys.
+On a Mac, use the Command key where the table says Ctrl.
+
+\begin{center}
+\begin{tabular}{|l|l|l|}
+\hline
+{\bf Windows and Linux} & {\bf Mac} & {\bf Action}\\
+\hline
+Ctrl-B & Command-B & Bring the cursor to the declaration\\
+Ctrl-M & Command-M & Modify all occurrences of the name\\
+Ctrl-Shift-H & Command-Shift-H & Highlight the scope of the declaration\\
+\hline
+\end{tabular}
+\end{center}
+
+\section*{Which name is which}
+
+Python has no declarations: a name comes into being where your program
+assigns it. The shortcuts follow the rules of Python for that, so
+the same name in two places can be two different variables.
+
+\begin{itemize}
+\item A name that is assigned anywhere in a function is local to the \emph{whole} function,
+also in the lines before the assignment. Its scope is the function,
+not the block (the \lstinline{if} or \lstinline{for}) that the assignment is in.
+\item Parameters belong to the function. Default values are in the scope around the function.
+\item A \lstinline{lambda} and a comprehension have a scope of their own.
+\item With \lstinline{global} or \lstinline{nonlocal}, the name is the one of the module or
+of the enclosing function.
+\item Attribute names (the \lstinline{y} in \lstinline{x.y}) and the names of keyword arguments
+are not names of your program.
+\end{itemize}
+
+\section*{Bring the cursor to the declaration}
+
+The cursor moves to the first place in which your program assigns the name:
+an assignment, a parameter, a \lstinline{for} variable, a \lstinline{def} or an import.
+For a name that your program does not declare, such as a built-in function,
+the cursor does not move.
+
+\section*{Modify all occurrences}
+
+All occurrences of the name under the cursor are selected: the first assignment and every
+use of the same variable. What you type then replaces all of them at once, which renames the
+variable everywhere in your program. A different variable with the same name, for example in
+another function, is not selected.
+
+\section*{Highlight the scope}
+
+The part of the program in which the name under the cursor is that variable is highlighted.
+A function or lambda inside it that has a variable of its own with the same name is left out.
+
+\section*{Other shortcuts}
+
+The shortcuts that work in every language, such as Shift-Enter for running
+your program, are described in
+\href{https://docs.sourceacademy.org/learner/keyboard-shortcuts}{\color{blue}Keyboard shortcuts}.
+
+\end{document}
