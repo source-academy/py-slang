@@ -101,7 +101,8 @@ How many warnings does `standard` mode give on correct, unannotated course progr
 ```sh
 python3 -I noise/extract-xml.py <assessments dir> /tmp/corpus   # PREPEND + SOLUTION + POSTPEND per problem
 PYRIGHT_WORKER=build/worker.nostubs.js node noise/noise.mjs /tmp/corpus
-# turn rules off with RULES='{"reportMissingImports":"none"}'; V=1 prints examples per rule
+# turn rules off with RULES='{"reportMissingImports":"none"}'; V=1 prints examples per rule;
+# NONE_LIST=1 types `[None] * n` as list[Any]
 ```
 
 `noise.mjs` loads `python/sicp` as source (`SICP_DIR` overrides the path), prepends
