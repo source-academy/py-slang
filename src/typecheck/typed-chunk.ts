@@ -4,6 +4,7 @@ import { topLevelNames, type ProposedChunk } from "./checker";
 import type { TypeDiagnostic } from "./diagnostics";
 import { eraseTypes } from "./erase";
 import { StaticTypeErrors } from "./errors";
+import { inRanges, uncheckedRanges, type LineRange } from "./unchecked-regions";
 
 /** What the checker has to offer an engine: `TypedPythonChecker`, or what loads it when needed. */
 export interface ChunkChecker {
@@ -69,14 +70,24 @@ function erase(
  * Python §4 Typed rules on the annotations (`makeTypedChapter4Validators`): the first violation
  * is thrown. The program is not changed.
  */
-export function validateTypedProgram(program: StmtNS.Stmt): void {
+export function validateTypedProgram(
+  program: StmtNS.Stmt,
+  unchecked: readonly LineRange[] = [],
+): void {
   const validators = makeTypedChapter4Validators();
-  traverseAST(program, node => validators.forEach(v => v.validate(node)));
+  traverseAST(program, node => {
+    const line = (node as { startToken?: { line: number } }).startToken?.line;
+    if (line !== undefined && inRanges(line, unchecked)) return;
+    validators.forEach(v => v.validate(node));
+  });
 }
 
-/** Warnings and hints do not stop a program; errors do, all of them together. */
-function rejectErrors(diagnostics: TypeDiagnostic[]): void {
-  const errors = diagnostics.filter(d => d.severity === "error");
+/**
+ * Warnings and hints do not stop a program; errors do, all of them together. An error in an unchecked
+ * region is not reported.
+ */
+function rejectErrors(diagnostics: TypeDiagnostic[], unchecked: readonly LineRange[] = []): void {
+  const errors = diagnostics.filter(d => d.severity === "error" && !inRanges(d.line, unchecked));
   if (errors.length > 0) throw new StaticTypeErrors(errors);
 }
 
@@ -92,6 +103,10 @@ function rejectErrors(diagnostics: TypeDiagnostic[]): void {
  * 3. the types are erased from `program`, in place, so that it is validated with the rules of
  *    Python §4 and run by the engine as usual.
  *
+ * The lines from `# py-slang: unchecked` to `# py-slang: checked` are not checked: no rule on
+ * annotations and no type error applies to them, but their names and types are known to the checker.
+ * A host puts them around the code that it adds to a student's program (a grader's setup and tests).
+ *
  * The result says that the chunk is accepted. **The engine calls it when the chunk has passed its own
  * validation** (the Resolver, which rejects the names that Python §4 does not have, comes after the
  * types): a chunk that is not run is not part of the session.
@@ -101,9 +116,10 @@ export async function checkTypedChunk(
   program: StmtNS.Stmt,
   checker: ChunkChecker,
 ): Promise<() => void> {
-  validateTypedProgram(program);
+  const unchecked = uncheckedRanges(source);
+  validateTypedProgram(program, unchecked);
   const proposed = await checker.proposeChunk(source);
-  rejectErrors(proposed.diagnostics);
+  rejectErrors(proposed.diagnostics, unchecked);
   const { types, rebound } = erase(program, source, checker);
   return () => {
     proposed.accept();
@@ -120,7 +136,8 @@ export async function checkTypedProgram(
   program: StmtNS.Stmt,
   checker: ChunkChecker,
 ): Promise<void> {
-  validateTypedProgram(program);
-  rejectErrors(await checker.check(source));
+  const unchecked = uncheckedRanges(source);
+  validateTypedProgram(program, unchecked);
+  rejectErrors(await checker.check(source), unchecked);
   erase(program, source, checker);
 }
