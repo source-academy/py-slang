@@ -655,16 +655,19 @@ export const SNAPSHOTS_PER_BATCH = 25;
 export interface CollectedSnapshots {
   snapshots: CseSnapshot[];
   breakpointSteps: number[];
-  /** Whether the run was cut off by `maxSnapshots`, with the machine still having steps to take. */
+  /** Whether the trace was cut off by `maxSnapshots`, with the machine still having steps to take.
+   * The program itself still ran to its end. */
   cutOff: boolean;
 }
 
 /**
- * Runs the machine to completion or to `maxSnapshots`, whichever comes first, collecting a snapshot
- * of each step. `onBatch`, if given, is called with the next snapshots (and the breakpoint steps
- * among them) every {@link SNAPSHOTS_PER_BATCH} snapshots, and with the rest when the run ends or
- * fails, so that a caller can pass them on while the machine is still running; the result has all
- * of them regardless.
+ * Runs the machine to completion, collecting a snapshot of each step up to `maxSnapshots`; the
+ * steps after that run untraced, so the cap limits the trace, not the program. `onBatch`, if
+ * given, is called with the next snapshots (and the breakpoint steps among them) every
+ * {@link SNAPSHOTS_PER_BATCH} snapshots, and with the rest when the trace ends or the run fails, so
+ * that a caller can pass them on while the machine is still running; the result has all of them
+ * regardless. `onCutOff`, if given, is called when the trace is cut off, which a run that fails
+ * afterwards does not report in a result.
  */
 export async function collectSnapshots(
   context: Context,
@@ -675,6 +678,7 @@ export async function collectSnapshots(
   code: string,
   maxSnapshots: number = 1000,
   onBatch?: (snapshots: CseSnapshot[], breakpointSteps: number[]) => void,
+  onCutOff?: () => void,
 ): Promise<CollectedSnapshots> {
   const snapshots: CseSnapshot[] = [];
   // Runtime-fabricated nodes (e.g. implicit range() bounds, the for-loop increment —
@@ -728,9 +732,14 @@ export async function collectSnapshots(
       // maxSnapshots === 0 → run the program to completion (for stdout/errors) but
       // collect nothing. Used for chapters where the CSE machine is disabled.
       if (maxSnapshots === 0) continue;
+      if (cutOff) continue;
       if (snapshots.length >= maxSnapshots) {
+        // The cap limits the trace, not the program: it runs on, untraced, for its output and errors.
         cutOff = true;
-        break;
+        onCutOff?.();
+        context.runtime.traced = false;
+        flush(true);
+        continue;
       }
 
       const activeEnv = context.runtime.environments[0];

@@ -216,7 +216,7 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     const { control, stash } = this.context;
     let end: CseTraceEnd = { status: "complete" };
     try {
-      const { cutOff } = await collectSnapshots(
+      await collectSnapshots(
         this.context,
         control,
         stash,
@@ -225,13 +225,13 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
         script,
         maxSnapshots,
         (snapshots, breakpointSteps) => this.csePlugin.sendBatch(snapshots, breakpointSteps),
+        () => {
+          end = {
+            status: "cut-off",
+            reason: `the limit of ${maxSnapshots - 1} steps was reached`,
+          };
+        },
       );
-      if (cutOff) {
-        end = {
-          status: "cut-off",
-          reason: `the limit of ${maxSnapshots - 1} steps was reached`,
-        };
-      }
     } finally {
       this.csePlugin.endRun(end);
     }
