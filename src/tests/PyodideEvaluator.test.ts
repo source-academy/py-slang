@@ -216,3 +216,56 @@ describe("PyodideEvaluatorFull", () => {
     PYODIDE_TIMEOUT,
   );
 });
+
+describe("PyodideEvaluatorFull type check", () => {
+  test(
+    "warns beside the run, never changes its result, and sees the names of earlier chunks",
+    async () => {
+      const { conductor, results, errors, outputs } = makeMockConductor();
+      const seen: string[] = [];
+      const checker = {
+        warnings: (source: string) => {
+          seen.push(source);
+          return Promise.resolve([
+            {
+              severity: "warning" as const,
+              message: "Type warning: x",
+              original: "x",
+              line: source.split("\n").length,
+              column: 0,
+              endLine: source.split("\n").length,
+              endColumn: 1,
+            },
+          ]);
+        },
+      };
+      const evaluator = new PyodideEvaluatorFull(conductor, checker as never);
+
+      await evaluator.evaluateChunk("x = 1\n");
+      await evaluator.evaluateChunk("print(x)\n");
+      await new Promise(done => setTimeout(done, 0));
+
+      expect(errors).toEqual([]);
+      expect(results).toEqual([undefined, undefined]);
+      expect(outputs).toEqual(["1"]);
+      expect(seen).toEqual(["x = 1\n", "x = 1\nprint(x)\n"]);
+      expect(evaluator.typeWarnings).toMatchObject([{ line: 1 }]);
+    },
+    PYODIDE_TIMEOUT,
+  );
+
+  test(
+    "a type check that fails does not touch the run",
+    async () => {
+      const { conductor, results, errors } = makeMockConductor();
+      const evaluator = new PyodideEvaluatorFull(conductor, {
+        warnings: () => Promise.resolve([]),
+      } as never);
+      await evaluator.evaluateChunk("1 + 1\n");
+      expect(errors).toEqual([]);
+      expect(results).toEqual([undefined]);
+      expect(evaluator.typeWarnings).toEqual([]);
+    },
+    PYODIDE_TIMEOUT,
+  );
+});

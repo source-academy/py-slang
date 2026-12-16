@@ -1,0 +1,132 @@
+import { readFileSync } from "fs";
+import {
+  FullPythonChecker,
+  hasTypeAnnotations,
+  LazyFullChecker,
+  loosenPrelude,
+} from "../typecheck";
+import { ensureFullPythonChecker } from "../typecheck/bundler/full";
+import { nodeWorkerFactory } from "../typecheck/node-worker";
+import { parse } from "../parser/parser-adapter";
+import { CHECKER_SETUP_TIMEOUT_MS } from "./typecheck-harness";
+
+jest.setTimeout(60_000);
+
+const prelude = readFileSync("src/typecheck/prelude.pyi", "utf8");
+
+describe("the loose prelude", () => {
+  const lax = loosenPrelude(prelude);
+
+  test("every function keeps its name and parameters, and takes and returns anything", () => {
+    expect(lax).toContain("def head(p: _Any, /) -> _Any: ...");
+    expect(lax).toContain("def llist(*xs: _Any) -> _Any: ...");
+    expect(lax).toContain("def math_log(x: _Any, base: _Any = ..., /) -> _Any: ...");
+    expect(lax).toContain("def draw_data(value1: _Any, /, *values: _Any) -> _Any: ...");
+  });
+
+  test("a function that never returns still does not", () => {
+    expect(lax).toContain("def error(*object: _Any) -> _NoReturn: ...");
+  });
+
+  test("a function with overloads has one signature", () => {
+    expect(lax.match(/^def tail\(/gm)).toHaveLength(1);
+    expect(lax).not.toContain("@_overload");
+  });
+
+  test("it declares the same functions as the prelude, and keeps the types for annotations", () => {
+    const names = (text: string) => [...text.matchAll(/^def (\w+)/gm)].map(m => m[1]);
+    expect(new Set(names(lax))).toEqual(new Set(names(prelude)));
+    expect(lax).toContain("type LList[X] = Pair[X, LList[X]] | None");
+    expect(lax).toContain("class Pair(");
+  });
+});
+
+describe("hasTypeAnnotations", () => {
+  const annotated = (source: string) => hasTypeAnnotations(parse(source + "\n"));
+
+  test.each([
+    ["a parameter", "def f(x: int):\n    return x"],
+    ["a result", "def f(x) -> int:\n    return x"],
+    ["a variable", "x: int = 1"],
+    ["one function among others", "def g(y):\n    return y\ndef f(x: int):\n    return x"],
+  ])("%s", (_, source) => expect(annotated(source)).toBe(true));
+
+  test.each([
+    ["a lambda", "f = lambda x: x + 1"],
+    ["a dictionary and a slice", "d = {1: 2}\ns = [1, 2, 3][0:1]"],
+    ["a program with a conditional", "x = 1\nif x:\n    y = 2\nelse:\n    y = 3"],
+  ])("not %s", (_, source) => expect(annotated(source)).toBe(false));
+});
+
+describe("the type check of Full Python", () => {
+  let checker: FullPythonChecker;
+  beforeAll(async () => {
+    const files = {
+      strict: await ensureFullPythonChecker("strict"),
+      lax: await ensureFullPythonChecker("lax"),
+    };
+    checker = new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode])));
+  }, CHECKER_SETUP_TIMEOUT_MS);
+  afterAll(() => checker.dispose());
+
+  test("every finding is a warning that says it is one", async () => {
+    const found = await checker.check('def f(x: int) -> int:\n    return x\nf("a")\n');
+    expect(found).toMatchObject([{ severity: "warning", line: 3, rule: "reportArgumentType" }]);
+    expect(found[0].message).toMatch(/^Type warning: /);
+  });
+
+  test("an annotated program is checked against the types of the library", async () => {
+    const found = await checker.check(
+      "def total(xs: LList[int]) -> int:\n    return 0\nn = length(5)\nm = total(llist(1, 2))\n",
+    );
+    expect(found.map(d => d.line)).toEqual([3]);
+  });
+
+  test("a program without annotations is checked for arity and names, not for argument types", async () => {
+    const found = await checker.check(
+      "a = head(5)\nb = pair(1)\nc = undefined_name\nd = 1 + 'x'\n",
+    );
+    expect(found.map(d => d.line)).toEqual([2, 3, 4]);
+  });
+
+  test("a list that starts as [None] * n can be filled in", async () => {
+    const found = await checker.check(
+      "def table(n):\n    rows = [None] * n\n    for i in range(n):\n        rows[i] = [i] * n\n    return rows\nprint(table(3))\n",
+    );
+    expect(found).toEqual([]);
+  });
+
+  test("an import that cannot be resolved is not a mistake, and neither is a name defined twice", async () => {
+    const found = await checker.check(
+      "from rune import show\nfrom some_package import thing\ndef f():\n    return 1\ndef f():\n    return 2\nprint(f())\n",
+    );
+    expect(found).toEqual([]);
+  });
+
+  test("a # type: ignore comment silences a finding", async () => {
+    const found = await checker.check('x: int = "a"  # type: ignore\ny: int = "b"\n');
+    expect(found.map(d => d.line)).toEqual([2]);
+  });
+
+  test("hints are not shown", async () => {
+    const found = await checker.check("import os\ndef f(unused):\n    return 1\n");
+    expect(found).toEqual([]);
+  });
+
+  test("a program that does not parse has no warnings: running it reports the error", async () => {
+    expect(await checker.check("def f(:\n")).toEqual([]);
+  });
+});
+
+describe("the checker of an evaluator", () => {
+  test("gives no warnings when the checker cannot be started, and starts it again next time", async () => {
+    let starts = 0;
+    const lazy = new LazyFullChecker(() => {
+      starts++;
+      return new FullPythonChecker(() => Promise.reject(new Error("no network")));
+    });
+    expect(await lazy.warnings("x: int = 'a'\n")).toEqual([]);
+    expect(await lazy.warnings("x: int = 'a'\n")).toEqual([]);
+    expect(starts).toBe(2);
+  });
+});
