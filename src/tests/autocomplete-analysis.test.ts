@@ -259,6 +259,26 @@ describe("occurrences", () => {
     expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(3, 8, 9)]);
   });
 
+  test("a walrus in a class body binds after its value", () => {
+    const code = "x = 1\nclass C:\n    y = (x := x + 1)\n    z = x\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(2, 14, 15)]);
+  });
+
+  test("a class body that deletes the name reads the outer name again", () => {
+    const code = "x = 1\nclass C:\n    x = 2\n    del x\n    y = x\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(4, 8, 9)]);
+  });
+
+  test("a value after an annotation without a value binds for the reads that follow it", () => {
+    const code = "x = 1\nclass C:\n    x: int\n    x = 2\n    y = x\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1)]);
+    expect(occurrences(code.replace("y = x", "y = |x"))).toEqual([
+      range(2, 4, 5),
+      range(3, 4, 5),
+      range(4, 8, 9),
+    ]);
+  });
+
   test("an augmented assignment and the walrus bind the name", () => {
     expect(occurrences("def f():\n    t += 1\n    return |t\n")).toEqual([
       range(1, 4, 5),
@@ -383,6 +403,15 @@ describe("scope", () => {
     ]);
     expect(scope(code.replace("    x = x", "    |x = x"))).toEqual([
       { start: { line: 2, character: 4 }, end: { line: 2, character: 5 } },
+    ]);
+  });
+
+  test("of a name in a class body with an annotation before its value", () => {
+    const code = "x = 1\nclass C:\n    x: int\n    x = 2\n    y = x\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 1, character: 8 } },
+      { start: { line: 2, character: 5 }, end: { line: 2, character: 10 } },
+      { start: { line: 3, character: 5 }, end: { line: 3, character: 9 } },
     ]);
   });
 

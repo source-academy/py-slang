@@ -22,6 +22,8 @@ interface Occurrence {
   scope: Scope;
   /** For a binding: from where on a read in a class body sees it (an assignment takes effect after its right-hand side). */
   effective?: number;
+  /** A `del`: it removes what a class body had bound, for the reads that follow. */
+  deletes?: boolean;
 }
 
 const COMPREHENSIONS = new Set([
@@ -112,11 +114,14 @@ export class ScopeAnalysis {
       .flatMap(scope => {
         const own = this.ownText(scope);
         if (scope.kind === "class" && this.bindsLocally(scope, name)) {
-          const first = this.firstBinding(scope, name);
-          const unbound = [
-            { from: -Infinity, to: first.node.from },
-            { from: first.node.to, to: first.effective ?? first.node.to },
-          ];
+          const sites = scope.bindings.get(name) ?? [];
+          const bindsAt = Math.min(
+            ...sites.filter(site => !site.deletes).map(site => site.effective ?? site.node.to),
+          );
+          const unbound = subtract(
+            [{ from: -Infinity, to: bindsAt }],
+            sites.map(site => ({ from: site.node.from, to: site.node.to })),
+          );
           const bound = subtract(own, unbound);
           return [
             ...(this.unboundClassLookup(name) === target.scope ? subtract(own, bound) : []),
@@ -185,11 +190,18 @@ export class ScopeAnalysis {
     }
     if (this.bindsLocally(scope, name)) {
       const sites = scope.bindings.get(name) ?? [];
+      const latest = node
+        ? sites
+            .filter(site => (site.effective ?? site.node.to) <= node.from)
+            .reduce<
+              Occurrence | undefined
+            >((best, site) => (!best || (site.effective ?? site.node.to) >= (best.effective ?? best.node.to) ? site : best), undefined)
+        : undefined;
       const readsBeforeBinding =
         scope.kind === "class" &&
         node &&
         !sites.some(site => site.node === node) &&
-        !sites.some(site => (site.effective ?? site.node.to) <= node.from);
+        (!latest || latest.deletes);
       if (!readsBeforeBinding) return scope;
       return this.unboundClassLookup(name);
     }
@@ -249,8 +261,8 @@ export class ScopeAnalysis {
     this.names.push({ node, name: this.text(node), scope });
   }
 
-  private bind(node: SyntaxNode, scope: Scope, effective = node.to): void {
-    const occurrence = { node, name: this.text(node), scope, effective };
+  private bind(node: SyntaxNode, scope: Scope, effective = node.to, deletes = false): void {
+    const occurrence = { node, name: this.text(node), scope, effective, deletes };
     this.names.push(occurrence);
     this.addBindings(scope, occurrence.name, [occurrence]);
   }
@@ -278,12 +290,12 @@ export class ScopeAnalysis {
     else this.visitChildren(node, scope);
   }
 
-  private visitTarget(node: SyntaxNode, scope: Scope, effective?: number): void {
-    if (node.name === "VariableName") this.bind(node, scope, effective);
+  private visitTarget(node: SyntaxNode, scope: Scope, effective?: number, deletes = false): void {
+    if (node.name === "VariableName") this.bind(node, scope, effective, deletes);
     else if (
       ["TupleExpression", "ParenthesizedExpression", "ArrayExpression"].includes(node.name)
     ) {
-      for (const child of children(node)) this.visitTarget(child, scope, effective);
+      for (const child of children(node)) this.visitTarget(child, scope, effective, deletes);
     } else this.visit(node, scope);
   }
 
@@ -432,14 +444,14 @@ export class ScopeAnalysis {
   }
 
   private visitDelete(node: SyntaxNode, scope: Scope): void {
-    for (const part of children(node)) this.visitTarget(part, scope);
+    for (const part of children(node)) this.visitTarget(part, scope, node.to, true);
   }
 
   private visitNamed(node: SyntaxNode, scope: Scope): void {
     let target = scope;
     while (target.kind === "comprehension" && target.parent) target = target.parent;
     children(node).forEach((part, i) => {
-      if (i === 0 && part.name === "VariableName") this.bind(part, target);
+      if (i === 0 && part.name === "VariableName") this.bind(part, target, node.to);
       else this.visit(part, scope);
     });
   }
