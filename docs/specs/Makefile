@@ -2,7 +2,7 @@ PDFLATEX = latexmk -pdf
 
 SPECSNUMS = 1 2 3 4 4_typed 2_stepper 4_estepper
 
-SPECS = $(SPECSNUMS:%=python_%) python_styleguide
+SPECS = $(SPECSNUMS:%=python_%) python_styleguide python_editor_shortcuts
 
 PDFSPECS = $(SPECS:%=%.pdf)
 
