@@ -330,6 +330,15 @@ export const PRINT_FX = wasm
   .params({ $tag: i32, $value: i64 })
   .body(popGcableArgPreamble(), wasm.call(LOG_FX).args(local.get("$tag"), local.get("$value")));
 
+/** print(*args): `$value` is the rest list of the call's arguments, which the host renders. */
+export const PRINT_ARGS_FX = wasm
+  .func("$_print_args")
+  .params({ $tag: i32, $value: i64 })
+  .body(
+    popGcableArgPreamble(),
+    wasm.call("$_host_print").args(local.get("$tag"), local.get("$value")),
+  );
+
 export const TO_STR_FX = wasm
   .func("$_to_str")
   .params({ $tag: i32, $value: i64 })

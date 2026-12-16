@@ -167,3 +167,43 @@ describe("WASM REPL persistence", () => {
     expect(errors).toEqual([]);
   }, 60000);
 });
+
+describe("WASM REPL global declarations", () => {
+  test("updates a global from an earlier chunk", async () => {
+    const { run, errors } = makeSession();
+    await run("x = 1");
+    await run("def f():\n    global x\n    x = x + 2\n");
+    expect(errors).toEqual([]);
+    await run("f()");
+    expect(errors).toEqual([]);
+    expect(await run("x")).toEqual(["3"]);
+    expect(errors).toEqual([]);
+  });
+
+  test("persists a global introduced inside a function", async () => {
+    const { run, errors } = makeSession();
+    await run("def f():\n    global later\n    later = 9\n");
+    expect(errors).toEqual([]);
+    await run("f()");
+    expect(errors).toEqual([]);
+    expect(await run("later")).toEqual(["9"]);
+    expect(errors).toEqual([]);
+    await run("later = 12");
+    await run("f()");
+    expect(await run("later")).toEqual(["9"]);
+    expect(errors).toEqual([]);
+  });
+});
+
+test("an unbound global read reports NameError and leaves the REPL usable", async () => {
+  const { run, errors } = makeSession();
+  await run("def reader():\n    global fresh\n    return fresh\n");
+  expect(errors).toEqual([]);
+  await run("reader()");
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toMatch(/^NameError:/);
+  await run("fresh = 9");
+  expect(errors).toEqual([]);
+  expect(await run("reader()")).toEqual(["9"]);
+  expect(errors).toEqual([]);
+});
