@@ -244,6 +244,9 @@ describe("PyCseEvaluator3/4 (streaming)", () => {
     const failed = makeMockConductor();
     await new PyCseEvaluator3(failed.conductor).evaluateChunk(`${LOOP(5000)}1 / 0\n`);
     expect(failed.errors).toHaveLength(1);
+    expect(failed.ends).toEqual([
+      { status: "cut-off", reason: `the limit of ${CSE_STEP_CAP} steps was reached` },
+    ]);
   });
 
   test("deep recursion finishes in chapters 3 and 4 as it does in 1 and 2", async () => {
