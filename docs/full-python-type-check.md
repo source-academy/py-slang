@@ -43,16 +43,18 @@ gave warnings on about 20 % of them.
 `TypeWarningsPlugin` (`src/conductor/plugins/TypeWarningsPlugin.ts`) is a runner plugin with one channel,
 `__type_warnings_channel__`, as the plugins of the autocomplete and of EV3 are: the conductor needs no
 change. After each chunk the evaluator sends `{ type: "warnings", warnings }` with the warnings of that
-chunk (lines count from 1, columns from 0); an empty list clears the earlier ones. The editor shows them
-as squiggles and gutter markers, not as output of the program, if a host plugin listens on the channel.
-A host that does not attach to it never sees them, and the run is the same.
+chunk and the text of the chunk (lines count from 1, columns from 0); an empty list clears the earlier
+ones. The evaluator asks the host to load the web plugin `__type_warnings_plugin_web`, which the frontend has
+built in; it shows them in the editor, not as output of the program. A host that does not attach to the
+channel never sees them, and the run is the same.
 
 The check is always on. It is not done for the EV3 evaluator, and where there is no web worker (Node).
 
 ## Not done yet
 
-* **The editor side.** A plugin of the frontend that attaches to the channel and shows the warnings. It
-  checks a chunk when the program is run, not while the student types.
+* **Warnings while the student types, and underlines.** The frontend shows the warnings of a program as
+  gutter warnings (source-academy/frontend#4733) while the editor holds the program that was checked; the
+  check runs when the program is run.
 * **Stubs of the Source Academy modules** for annotated programs that call them (an unresolved import is
   no warning, and its names have no types).
 * **Annotated course programs** and broken student attempts are not measured: the assessments have few
