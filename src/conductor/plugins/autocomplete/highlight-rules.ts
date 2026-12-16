@@ -37,13 +37,7 @@ import math from "../../../stdlib/math";
 import misc from "../../../stdlib/misc";
 import { getIllegalKeywords, getKeywords } from "./keywords";
 
-/**
- * The functions of the library that the editor colors as `support.function`, at `variant`: the
- * names that the documentation of the language has an entry for. The linked-list, list,
- * pair-mutator and stream libraries (several defined in the Python prelude, so absent from any
- * `builtins` map) come from the same JSDoc-generated data, and with the same chapter gating, as the
- * autocomplete resolver.
- */
+/** The functions of the library at `variant`, which the editor colors as `support.function` and the documentation has an entry for. */
 export function builtinFunctionNames(variant: number): string[] {
   const stdlibBuiltins = new Map([...math.builtins, ...misc.builtins]);
   const libraryEntries = [

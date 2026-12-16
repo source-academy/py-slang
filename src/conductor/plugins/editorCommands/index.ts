@@ -12,15 +12,11 @@ import {
 import { definitionAt, nameAtPosition, occurrencesAt, scopeAt } from "../autocomplete/analysis";
 import { builtinFunctionNames } from "../autocomplete/highlight-rules";
 
-/** The ids of the commands. They are the ones that the host maps the analysis requests to. */
 export const BRING_TO_DECLARATION = "bring-to-declaration";
 export const MODIFY_OCCURRENCES = "modify-occurrences";
 export const HIGHLIGHT_SCOPE = "highlight-scope";
 
-/**
- * The commands of the language. The keys are suggestions: the host decides. They are written down
- * for learners in `docs/specs/python_editor_shortcuts.tex`, which has to say the same.
- */
+// The keys are in `docs/specs/python_editor_shortcuts.tex`, which has to say the same.
 const COMMANDS: EditorCommandDescriptor[] = [
   {
     id: BRING_TO_DECLARATION,
@@ -44,11 +40,7 @@ const COMMANDS: EditorCommandDescriptor[] = [
   },
 ];
 
-/**
- * The editor commands of Python: the same three that the host maps the analysis requests to, now
- * declared by the language. They use the analysis of `autocomplete/analysis`, which has Python's
- * rules for scopes.
- */
+/** Declares the editor commands of Python, and runs them with the scope analysis of `autocomplete/analysis`. */
 export default class PythonEditorCommandsPlugin extends BaseEditorCommandsRunnerPlugin {
   private readonly libraryFunctions: ReadonlySet<string>;
 
@@ -73,9 +65,8 @@ export default class PythonEditorCommandsPlugin extends BaseEditorCommandsRunner
         if (declaration) {
           return [{ type: "moveCursor", position: declaration.start }];
         }
-        // Not declared in the program: a name of the library has a page. The analysis reads a
-        // name only where the code has one, so text of a string or a comment, and an attribute
-        // (`x.print`), give nothing.
+        // The analysis reads a name only where the code has one: not in a string, a comment or an
+        // attribute (`x.print`).
         const name = nameAtPosition(code, cursor);
         return name !== undefined && this.libraryFunctions.has(name)
           ? [{ type: "openDocumentation", name }]
