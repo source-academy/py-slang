@@ -1,4 +1,5 @@
 import { compileToWasmAndRun } from "../../engines/wasm";
+import { WASM_GROUPS } from "../../engines/wasm/groups";
 import { ERROR_MAP, TYPE_TAG } from "../../engines/wasm/runtime";
 import { ResolverErrors } from "../../resolver/errors";
 import linkedList from "../../stdlib/linked-list";
@@ -227,7 +228,7 @@ x = 42
 x()
 `;
     await expect(compileToWasmAndRun(pythonCode, true)).rejects.toThrow(
-      new Error(ERROR_MAP.CALL_NOT_FX),
+      new Error("TypeError: 'int' object is not callable"),
     );
   });
 
@@ -568,5 +569,22 @@ f(1, *rest)
       expect(rawResult[0]).toBe(TYPE_TAG.INT);
       expect(renderedResult).toBe("6");
     });
+  });
+});
+
+describe("calling a value that is not a function names its type", () => {
+  it.each([
+    ["print = 0\nprint(3)", "int"],
+    ["x = 1.5\nx()", "float"],
+    ["x = 'a'\nx()", "str"],
+    ["x = True\nx()", "bool"],
+    ["x = None\nx()", "NoneType"],
+    ["x = [1, 2]\nx()", "list"],
+  ])("%j", async (code, name) => {
+    const { errors } = await compileToWasmAndRun(code, false, {
+      chapter: 4,
+      groups: WASM_GROUPS[4],
+    });
+    expect(errors.map(e => e.message)).toEqual([`TypeError: '${name}' object is not callable`]);
   });
 });

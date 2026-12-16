@@ -109,10 +109,7 @@ export const PRE_APPLY_FX = wasm
 
     wasm
       .if(i32.ne(local.get("$tag"), i32.const(TYPE_TAG.CLOSURE)))
-      .then(
-        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.CALL_NOT_FX))),
-        wasm.unreachable(),
-      ),
+      .then(wasm.call("$_log_not_callable").args(local.get("$tag")), wasm.unreachable()),
 
     wasm
       .call(ALLOC_ENV_FX)
