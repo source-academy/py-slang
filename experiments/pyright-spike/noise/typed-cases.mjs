@@ -21,10 +21,13 @@ const files = { "/typeshed-fallback/stdlib/builtins.pyi": builtins };
 const SICP = process.env.SICP_DIR;
 if (SICP) for (const f of readdirSync(SICP).filter(f => f.endsWith(".py"))) files[`sicp/${f}`] = readFileSync(`${SICP}/${f}`, "utf8");
 else files["__builtins__.pyi"] = readFileSync(new URL("./prelude.pyi", import.meta.url), "utf8");
-const checker = await createChecker({
-  files,
-  config: { typeCheckingMode: "standard", pythonVersion: "3.13", ...rules },
-});
+const cfg = { typeCheckingMode: "standard", pythonVersion: "3.13", ...rules };
+const make = prelude => createChecker({ files: { ...files, "__builtins__.pyi": readFileSync(new URL(prelude, import.meta.url), "utf8") }, config: cfg });
+const strict = SICP ? await createChecker({ files, config: cfg }) : await make("./prelude.pyi");
+// MODE=strict (default) | lax | auto: auto uses the lax prelude for programs without annotations.
+const mode = process.env.MODE ?? "strict";
+const lax = mode === "strict" || SICP ? null : await make("./prelude.lax.pyi");
+const annotated = text => /^\s*def\s.*\)\s*->|^\s*def\s+\w+\([^)]*\w\s*:\s*[\w\[]|^[A-Za-z_]\w*\s*:\s*[A-Za-z_]/m.test(text);
 
 const dir = new URL("./typed-cases/", import.meta.url);
 let hit = 0, missed = 0, optHit = 0, optMiss = 0, fp = 0;
@@ -35,7 +38,9 @@ for (const name of readdirSync(dir).filter(f => f.endsWith(".py")).sort()) {
     const m = l.match(/#\s*(E\?|E)(\s|$)/);
     if (m) (m[1] === "E" ? must : may).add(i + 1);
   });
-  const { diagnostics } = await checker.check(name, (SICP ? "from sicp import *\n" : "") + lines.join("\n"));
+  const text = lines.join("\n");
+  const checker = mode === "lax" || (mode === "auto" && !annotated(text)) ? lax : strict;
+  const { diagnostics } = await checker.check(name, (SICP ? "from sicp import *\n" : "") + text);
   const got = new Map();
   for (const d of diagnostics.filter(d => d.severity <= 2)) {
     const ln = d.range.start.line + (SICP ? 0 : 1);

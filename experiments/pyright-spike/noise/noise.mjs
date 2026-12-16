@@ -2,8 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createChecker } from "../client.mjs";
 const SI = process.env.SICP_DIR ?? new URL("../../../python/sicp", import.meta.url).pathname;
 const files = {};
-const PRELUDE = process.env.PRELUDE === "1";
-if (PRELUDE) files["__builtins__.pyi"] = readFileSync(new URL("./prelude.pyi", import.meta.url), "utf8");
+const PRELUDE = !!process.env.PRELUDE; // "1": strict prelude, "lax": prelude.lax.pyi
+if (PRELUDE) files["__builtins__.pyi"] = readFileSync(new URL(process.env.PRELUDE === "lax" ? "./prelude.lax.pyi" : "./prelude.pyi", import.meta.url), "utf8");
 else for (const f of readdirSync(SI).filter(f => f.endsWith(".py"))) files[`sicp/${f}`] = readFileSync(`${SI}/${f}`, "utf8");
 const overrides = JSON.parse(process.env.RULES ?? "{}");
 if (process.env.NONE_LIST) {

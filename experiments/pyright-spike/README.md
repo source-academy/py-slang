@@ -113,3 +113,9 @@ in source-academy/py-slang#632.
 clean) and `bad_*.py` (each `# E` line must get an error). By default the library is Typed §4's prelude
 (`noise/prelude.pyi`, a snapshot of `src/typecheck/prelude.pyi`); `SICP_DIR=<python/sicp>` uses the unannotated
 `sicp` package as source instead. `PRELUDE=1` makes `noise.mjs` use the prelude as well.
+
+Lax prelude for programs without annotations: `python3.12 noise/make-lax-prelude.py noise/prelude.pyi noise/prelude.lax.pyi`
+writes a copy where every library parameter and result is `Any` (names and arity are still checked).
+`PRELUDE=lax` (noise.mjs) and `MODE=strict|lax|auto` (typed-cases.mjs; `auto` picks the lax prelude when the program
+has no annotation) use it. `noise/annotated.py` lists the annotated programs of a directory.
+
