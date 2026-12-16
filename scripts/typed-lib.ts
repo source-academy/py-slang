@@ -19,9 +19,6 @@ import {
   type Declaration,
 } from "./typed-spec";
 
-/** The names whose types are not fixed yet (py-slang issue 631). */
-const NOT_FIXED = new Set(["tokenize", "parse", "apply_in_underlying_python"]);
-
 /** Where the documentation writes the parameters in another way than the declaration: `draw_data(...values)` is `(value1, *values)`. */
 const PARAMETER_NAMES: Record<string, string[]> = {
   draw_data: ["value1", "*values"],
@@ -76,8 +73,7 @@ export function typedLibrary(source: string, declarations: Declarations): string
       try {
         if (fn !== undefined) {
           const declaration = declarations.functions.get(fn);
-          if (NOT_FIXED.has(fn)) signature = `${fn}: its type is not fixed yet`;
-          else if (!declaration)
+          if (!declaration)
             throw new Error(`no declaration of ${fn}: add it to prelude.pyi or builtin-types.txt`);
           else {
             const names = PARAMETER_NAMES[fn] ?? parameterNames(params ?? "");

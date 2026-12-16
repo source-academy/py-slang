@@ -39,8 +39,13 @@ describe("the library documentation of Python §4 Typed", () => {
     expect(misc).toContain("def round(number: int | float, ndigits: int = ...) -&gt; int | float");
   });
 
-  test("says that the types of the names of the meta-circular evaluator are not fixed", () => {
-    expect(typed("mce")).toContain("<CODE>parse: its type is not fixed yet</CODE>");
+  test("gives the types of the names of the meta-circular evaluator", () => {
+    const mce = typed("mce");
+    expect(mce).toContain("def parse(str: str) -&gt; Pair[str, LList[object]]");
+    expect(mce).toContain("def tokenize(str: str) -&gt; LList[str]");
+    expect(mce).toContain(
+      "def apply_in_underlying_python(f: Callable[..., object], xs: LList[object]) -&gt; object",
+    );
   });
 
   test("leaves no informal type in a tag (jsdoc cannot read a Python type there), and no `/`", () => {
