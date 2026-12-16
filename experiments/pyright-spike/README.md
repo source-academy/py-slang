@@ -93,3 +93,17 @@ The ~270 ms re-check is the server's change debounce, not analysis time.
    from upstream pyright the same way (microbit-foundation's fork was the original).
 5. Unannotated code gets little from pyright, so the checker belongs to an annotated
    ("typed") variant of the chapters, not as a silent add-on to the existing ones.
+
+## Noise on real course code (`noise/`)
+
+How many warnings does `standard` mode give on correct, unannotated course programs?
+
+```sh
+python3 -I noise/extract-xml.py <assessments dir> /tmp/corpus   # PREPEND + SOLUTION + POSTPEND per problem
+PYRIGHT_WORKER=build/worker.nostubs.js node noise/noise.mjs /tmp/corpus
+# turn rules off with RULES='{"reportMissingImports":"none"}'; V=1 prints examples per rule
+```
+
+`noise.mjs` loads `python/sicp` as source (`SICP_DIR` overrides the path), prepends
+`from sicp import *`, and ignores undefined names in files that import another module. Results are
+in source-academy/py-slang#632.
