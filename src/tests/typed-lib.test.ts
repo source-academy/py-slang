@@ -44,7 +44,7 @@ describe("the library documentation of Python §4 Typed", () => {
     expect(mce).toContain("def parse(str: str) -&gt; Pair[str, LList[object]]");
     expect(mce).toContain("def tokenize(str: str) -&gt; LList[str]");
     expect(mce).toContain(
-      "def apply_in_underlying_python(f: Callable[..., object], xs: LList[object]) -&gt; object",
+      "def apply_in_underlying_python[A](f: Callable[..., object], xs: LList[A]) -&gt; object",
     );
   });
 

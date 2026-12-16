@@ -63,3 +63,6 @@ def parse_and_evaluate(program: str) -> object:
     return evaluate(parse(program), pair(pair(llist("abs"), llist(abs)), None))
 
 print(parse_and_evaluate("1"))
+
+typed_arguments: LList[int] = llist(2, 3)
+print(apply_in_underlying_python(max, typed_arguments))

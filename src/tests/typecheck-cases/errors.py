@@ -58,5 +58,5 @@ def not_complex(x: float) -> str:
 parse(1)                                           # ERROR: parse expects program to be str, but got int
 tokenize(None)                                     # ERROR: tokenize expects program to be str, but got None
 apply_in_underlying_python(5, llist(1))            # ERROR: apply_in_underlying_python expects f to be (...) -> object
-apply_in_underlying_python(abs, 5)                 # ERROR: apply_in_underlying_python expects args to be LList[object]
+apply_in_underlying_python(abs, 5)                 # ERROR: apply_in_underlying_python expects args to be LList[A]
 tail(parse("1")) + 1                               # ERROR: Operator "+" not supported

@@ -139,7 +139,7 @@ The evaluator of the chapter walks the tagged linked lists that `parse` returns,
 ```python
 def tokenize(program: str) -> LList[str]
 def parse(program: str) -> Pair[str, LList[object]]
-def apply_in_underlying_python(f: Callable[..., object], args: LList[object]) -> object
+def apply_in_underlying_python[A](f: Callable[..., object], args: LList[A]) -> object
 ```
 
 A parse tree is never empty, and its head is the tag. Its other elements can be anything (a name, a
