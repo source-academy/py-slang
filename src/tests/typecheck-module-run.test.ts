@@ -200,3 +200,20 @@ describe("the names that a program imports only as types", () => {
     ).toHaveLength(1);
   });
 });
+
+test("a session's type is still the type in the code before the statement that rebinds it", async () => {
+  const { session, outputs } = await setUp();
+  await session.runChunk("from rune import Rune\n");
+  const error = await session
+    .runChunk("print('before')\nprint(Rune)\nRune = 7\nprint(Rune)\n")
+    .catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(StaticTypeErrors);
+  // only the read before the rebinding is the type (line 2 of the chunk is `print(Rune)`)
+  expect((error as StaticTypeErrors).errors.map(e => [e.line, e.message])).toEqual([
+    [2, "Rune is a type: use it to annotate, not as a value"],
+  ]);
+  expect(outputs).toEqual([]);
+  // a function body that comes first may run after the rebinding: not reported
+  await session.runChunk("def show() -> None:\n    print(Rune)\nRune = 7\nshow()\n");
+  expect(outputs).toEqual(["7"]);
+});
