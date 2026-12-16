@@ -41,7 +41,7 @@ const SICP_MODULE_BY_GROUP = new Map<Group, string>([
  * newer sourceacademy-sicp release than whatever py-slang's own tests (the
  * name-parity check in PyodideEvaluator.test.ts, and this file's
  * CHAPTER_GROUPS) were actually written against. Bump deliberately. */
-const SICP_VERSION = "0.1.0";
+const SICP_VERSION = "0.3.0";
 
 /** A stdlib group's `prelude` (SICPy source defining higher-level functions
  * in terms of the group's own primitives, e.g. linked-list.prelude.ts's

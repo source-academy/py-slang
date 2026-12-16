@@ -11,8 +11,10 @@ import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE, RuntimeSourceError } from "../..
 import { isProperList } from "../../stdlib/linked-list";
 import { Context } from "./context";
 import { handleRuntimeError } from "./error";
+import { callClosureSync, callOnOwnMachine } from "./interpreter";
 import { appInstr } from "./instrCreator";
 import { BuiltinValue, Value } from "./stash";
+import { isSyncBuiltin, runsWithoutModuleCalls } from "./sync-eligibility";
 import { ModuleFunctionGenerator } from "./types";
 
 export class ModuleNotFoundError extends RuntimeSourceError {
@@ -63,6 +65,76 @@ function flattenProperList(value: Value): Value[] {
     current = current.value[1];
   }
   return result;
+}
+
+type SyncCallable = {
+  sync?: (...args: TypedValue<DataType>[]) => TypedValue<DataType> | undefined;
+};
+
+// Only scalar conversions are safe on the synchronous callback path.
+function moduleToPythonSync(value: TypedValue<DataType>): Value | undefined {
+  switch (value.type) {
+    case DataType.NUMBER:
+      return { type: "number", value: value.value };
+    case DataType.BOOLEAN:
+      return { type: "bool", value: value.value };
+    case DataType.CONST_STRING:
+      return { type: "string", value: value.value };
+    case DataType.VOID:
+    case DataType.EMPTY_LIST:
+      return { type: "none" };
+    case DataType.OPAQUE:
+      return { type: "opaque", value: value.value };
+    default:
+      return undefined;
+  }
+}
+
+function pythonToModuleSync(value: Value): TypedValue<DataType> | undefined {
+  switch (value.type) {
+    case "number":
+      return { type: DataType.NUMBER, value: value.value };
+    case "bigint":
+      return { type: DataType.NUMBER, value: Number(value.value) };
+    case "bool":
+      return { type: DataType.BOOLEAN, value: value.value };
+    case "string":
+      return { type: DataType.CONST_STRING, value: value.value };
+    case "none":
+      return { type: DataType.EMPTY_LIST, value: null };
+    case "opaque":
+      return { type: DataType.OPAQUE, value: value.value as OpaqueIdentifier };
+    default:
+      return undefined;
+  }
+}
+
+// What closure_call_sync looks for. It takes and gives scalars only. Undefined means nothing has
+// run and the caller takes the asynchronous path; a result that is not a scalar cannot be
+// returned and must not be retried, so it is an error.
+function syncTwin(
+  context: Context,
+  code: string,
+  callee: Value,
+  eligible: () => boolean,
+): NonNullable<SyncCallable["sync"]> {
+  return (...args) => {
+    // A run that is being traced shows every step, and a synchronous call has none to show.
+    if (!context.runtime.isRunning || context.runtime.traced || !eligible()) return undefined;
+    const pythonArgs: Value[] = [];
+    for (const arg of args) {
+      const converted = moduleToPythonSync(arg);
+      if (converted === undefined) return undefined;
+      pythonArgs.push(converted);
+    }
+    const result = pythonToModuleSync(callClosureSync(context, callee, pythonArgs, code));
+    if (result === undefined) {
+      throw new Error(
+        "TypeError: the function returned a value that cannot be produced by a synchronous module callback",
+      );
+    }
+    return result;
+  };
 }
 
 export async function pythonToModule(
@@ -143,6 +215,9 @@ export async function pythonToModule(
         return pythonToModule(context, code, command, result);
       }
 
+      if (isSyncBuiltin(value)) {
+        (builtinFunc as SyncCallable).sync = syncTwin(context, code, value, () => true);
+      }
       return context.evaluator.closure_make<DataType[], DataType>(
         { returnType: DataType.ANY, args: Array(value.minArgs).fill(DataType.ANY) },
         builtinFunc,
@@ -154,6 +229,21 @@ export async function pythonToModule(
     case "closure":
       const value2 = value;
       async function* closureFunc(...args: TypedValue<DataType>[]): ModuleFunctionGenerator {
+        // No machine is stepping a module call: the module calls back after the program has
+        // finished (a game's update function, say), so the function gets a machine of its own,
+        // queued with the evaluator's other work, which reports an error it raises.
+        if (!context.runtime.isRunning) {
+          const pythonArgs = await Promise.all(
+            args.map(arg => moduleToPython(context, code, command, arg)),
+          );
+          let result: Value = { type: "none" };
+          const call = async () => {
+            result = await callOnOwnMachine(context, value2, pythonArgs, code);
+          };
+          if (context.timeouts.host) await context.timeouts.host.runCallback(call);
+          else await call();
+          return pythonToModule(context, code, command, result);
+        }
         context.control.push(appInstr(args.length, command as ExprNS.Call));
         context.stash.push(value2);
         for (const arg of args) {
@@ -162,6 +252,9 @@ export async function pythonToModule(
         yield;
         return pythonToModule(context, code, command, context.stash.pop()!);
       }
+      (closureFunc as SyncCallable).sync = syncTwin(context, code, value2, () =>
+        runsWithoutModuleCalls(value2.closure),
+      );
       const arity =
         (value.closure.node.parameters.findIndex(p => p.isStarred) + 1 ||
           value.closure.node.parameters.length + 1) - 1;

@@ -44,7 +44,6 @@ export const ERROR_MAP = {
   ARITH_OP_UNKNOWN_TYPE: "TypeError: unsupported operand type(s) for this arithmetic operation",
   COMPLEX_COMPARISON: "TypeError: ordering comparisons are not supported between complex numbers",
   COMPARE_OP_UNKNOWN_TYPE: "TypeError: unsupported operand type(s) for this comparison",
-  CALL_NOT_FX: "TypeError: this value is not callable",
   FUNC_WRONG_ARITY: "TypeError: function called with the wrong number of arguments",
   UNBOUND: "UnassignedLocalError: cannot access a local variable before it is assigned a value",
   HEAD_NOT_PAIR: "TypeError: unsupported argument type for head",
@@ -75,6 +74,7 @@ export const ERROR_MAP = {
     "TypeError: argument unpacking is not supported when calling an imported module function",
   MAX_BOOL: "TypeError: unsupported argument type for max: bool",
   MIN_BOOL: "TypeError: unsupported argument type for min: bool",
+  UNBOUND_GLOBAL: "NameError: name is not defined",
 } as const;
 
 export const getErrorIndex = (errorKey: (typeof ERROR_MAP)[keyof typeof ERROR_MAP]) =>

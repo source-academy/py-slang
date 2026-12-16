@@ -40,8 +40,7 @@ name to see its type, and how it is defined and used. They come in these groups:
 The <a href="#types-of-the-predeclared-names">types of the predeclared names</a> are listed below, except
 for `print`, `len`, `abs`, `max`, `min`, `round`, `input`, `repr`, `str` and `complex`, which have the types
 that <a href="https://docs.python.org/3/library/functions.html">Python's standard library</a> gives them
-(`bool` is not a number, as above). The types of `tokenize`, `parse` and `apply_in_underlying_python` are
-not fixed yet.
+(`bool` is not a number, as above).
 
 ## What can you do in Python §4 Typed?
 
@@ -131,6 +130,52 @@ if 1: pass               # A condition must be a bool, but this is an int
 head(llist(1, 2))        # head expects p to be Pair[H, T], but got LList[int]. The value can be None:
                          # test for that first, for example with is_none(...)
 ```
+
+## Can you write the metacircular evaluator?
+
+The evaluator of the chapter walks the tagged linked lists that `parse` returns, such as
+`llist("application", f, args)`, with `is_pair`, `head` and `tail`. That does not change in Python §4 Typed:
+
+```python
+def tokenize(program: str) -> LList[str]
+def parse(program: str) -> Pair[str, LList[object]]
+def apply_in_underlying_python[A](f: Callable[..., object], args: LList[A]) -> object
+```
+
+A parse tree is never empty, and its head is the tag. Its other elements can be anything (a name, a
+number, a list of components), so they are `object`: you narrow them with the type predicates, as for any
+value of that type, and you test for a pair before you take its `head` or `tail`. The values and the
+environments of your evaluator are your own data; type them as you like, `object` throughout or with an
+`LList[...]` where they are regular.
+
+```python
+def is_tagged(component: object, tag: str) -> bool:
+    return is_pair(component) and head(component) == tag
+
+def list_ref(xs: object, n: int) -> object:
+    if is_pair(xs):
+        return head(xs) if n == 0 else list_ref(tail(xs), n - 1)
+    return error("list_ref: index out of range")
+
+def field(component: object, n: int) -> object:
+    if is_pair(component):
+        return list_ref(tail(component), n)
+    return error("field: not a component")
+
+def evaluate(component: object, env: object) -> object:
+    if is_tagged(component, "literal"):
+        return field(component, 0)
+    elif is_tagged(component, "application"):
+        return apply(evaluate(field(component, 0), env), values_of(field(component, 1), env))
+    ...
+```
+
+The checker finds a wrong argument of `parse`, `tokenize` and `apply_in_underlying_python` (a number as
+the program text, a value that is not a function, arguments that are not a list), a `head` or `tail` of a
+value that may not be a pair, and a parse result that is used as the wrong type. It cannot find a
+misspelled tag or a wrong field number, because every component is an `object`. After `is_pair`, the value
+that `head` gives is not typed more precisely: declare the type of a name that holds it
+(`names: object = head(frame)`).
 
 ## Can you use the Source Academy modules?
 

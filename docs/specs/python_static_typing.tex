@@ -188,10 +188,10 @@ The types of the predeclared functions are listed in the documentation of Python
 those of \texttt{print}, \texttt{len}, \texttt{abs}, \texttt{max}, \texttt{min}, \texttt{round},
 \texttt{input}, \texttt{repr}, \texttt{str} and \texttt{complex}, which have the types that Python's
 standard library gives them (with the difference that \texttt{bool} is not a number).
-The types of \texttt{tokenize}, \texttt{parse} and \texttt{apply\_in\_underlying\_python}, and
-of the data that \texttt{parse} returns, are not yet fixed: they will be given as opaque
-syntax types with typed accessor functions
-(\href{https://github.com/source-academy/py-slang/issues/631}{\color{DarkBlue}py-slang issue 631}).
+The result of \texttt{parse} is a tagged linked list, typed \texttt{Pair[str, LList[object]]}: its
+elements are \texttt{object}, which a program narrows with the type predicates. \texttt{tokenize}
+returns an \texttt{LList[str]}, and \texttt{apply\_in\_underlying\_python} takes a function and an
+\texttt{LList[A]}, of any element type, and returns an \texttt{object}.
 
 \subsection*{Modules}
 

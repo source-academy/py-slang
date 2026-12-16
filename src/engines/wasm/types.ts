@@ -72,6 +72,12 @@ export type CompileOptions = {
    * where a FromImport statement then fails compilation). */
   moduleBindings?: PreparedModuleBindings;
   session?: WasmSessionBuildState;
+  /** Answers input(), one line per prompt. Without it, input() reports that there is no input
+   * source. It waits on the host through JSPI, so it also needs a runtime that has it. */
+  requestInput?: (prompt?: string) => Promise<string>;
+  /** Receives what the program has printed so far (and the prompt) before each input(), so the
+   * user sees it before being asked. */
+  flushOutput?: (prints: string[]) => void;
 };
 
 export const PARSE_TREE_STRINGS = [

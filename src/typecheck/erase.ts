@@ -65,6 +65,35 @@ function shadowedUses(program: ASTNode, types: ReadonlySet<string>): Set<ExprNS.
   return shadowed;
 }
 
+function bindsName(stmt: StmtNS.Stmt, name: string): boolean {
+  if (stmt instanceof StmtNS.Assign)
+    return stmt.target instanceof ExprNS.Variable && stmt.target.name.lexeme === name;
+  if (stmt instanceof StmtNS.FunctionDef) return stmt.name.lexeme === name;
+  if (stmt instanceof StmtNS.FromImport)
+    return stmt.names.some(spec => (spec.alias ?? spec.name).lexeme === name);
+  if (stmt instanceof StmtNS.For)
+    return stmt.target.lexeme === name || stmt.body.some(inner => bindsName(inner, name));
+  if (stmt instanceof StmtNS.While) return stmt.body.some(inner => bindsName(inner, name));
+  if (stmt instanceof StmtNS.If)
+    return [...stmt.body, ...(stmt.elseBlock ?? [])].some(inner => bindsName(inner, name));
+  return false;
+}
+
+function topLevelUses(statements: StmtNS.Stmt[], name: string): Token[] {
+  const inFunctions = new Set<ASTNode>();
+  const uses: ExprNS.Variable[] = [];
+  for (const stmt of statements) {
+    traverseAST(stmt, node => {
+      if (node instanceof StmtNS.FunctionDef || node instanceof ExprNS.MultiLambda)
+        node.body.forEach(inner => traverseAST(inner, inside => inFunctions.add(inside)));
+      else if (node instanceof ExprNS.Lambda)
+        traverseAST(node.body, inside => inFunctions.add(inside));
+      if (node instanceof ExprNS.Variable && node.name.lexeme === name) uses.push(node);
+    });
+  }
+  return uses.filter(use => !inFunctions.has(use)).map(use => use.name);
+}
+
 export interface EraseOptions {
   /** The names that a module defines only as types: `rune` has `Rune`. */
   typeNames?: (module: string) => ReadonlySet<string> | undefined;
@@ -147,6 +176,17 @@ export function eraseTypes<T extends ASTNode>(program: T, options: EraseOptions 
       name => typeImports.has(name) || !boundNames.has(name),
     ),
   );
+  // A name of the session that this program binds as a value only from some statement on is still the
+  // session's type before it: a read in the top-level code before that statement fails, as the type
+  // is not bound at run time. (In a function, which statement a use comes after is not known.)
+  if (onValueUse && program instanceof StmtNS.FileInput) {
+    for (const name of sessionTypeBindings) {
+      if (typeImports.has(name) || !boundNames.has(name)) continue;
+      const rebinding = program.statements.findIndex(stmt => bindsName(stmt, name));
+      if (rebinding > 0)
+        topLevelUses(program.statements.slice(0, rebinding), name).forEach(onValueUse);
+    }
+  }
   if (onValueUse && types.size > 0) {
     const shadowed = shadowedUses(program, types);
     traverseAST(program, node => {
