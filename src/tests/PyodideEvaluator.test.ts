@@ -234,8 +234,8 @@ describe("PyodideEvaluatorFull type check", () => {
         : undefined;
     return { ...mock, published };
   }
-  const warningAtLastLine = (source: string) => {
-    const line = source.split("\n").length;
+  const warningAtFirstLine = () => {
+    const line = 1;
     return {
       severity: "warning" as const,
       message: "Type warning: x",
@@ -248,16 +248,10 @@ describe("PyodideEvaluatorFull type check", () => {
   };
 
   test(
-    "publishes warnings beside the run, never changes its result, and sees the names of earlier chunks",
+    "publishes warnings beside the run and never changes its result",
     async () => {
       const { conductor, results, errors, outputs, published } = conductorWithWarnings();
-      const seen: string[] = [];
-      const checker = {
-        warnings: (source: string) => {
-          seen.push(source);
-          return Promise.resolve([warningAtLastLine(source)]);
-        },
-      };
+      const checker = { chunkWarnings: () => Promise.resolve([warningAtFirstLine()]) };
       const evaluator = new PyodideEvaluatorFull(conductor, checker as never);
 
       await evaluator.evaluateChunk("x = 1\n");
@@ -267,7 +261,6 @@ describe("PyodideEvaluatorFull type check", () => {
       expect(errors).toEqual([]);
       expect(results).toEqual([undefined, undefined]);
       expect(outputs).toEqual(["1"]);
-      expect(seen).toEqual(["x = 1\n", "x = 1\nprint(x)\n"]);
       expect(published).toMatchObject([
         { source: "x = 1\n", warnings: [{ line: 1 }] },
         { source: "print(x)\n", warnings: [{ line: 1 }] },
@@ -281,7 +274,7 @@ describe("PyodideEvaluatorFull type check", () => {
     async () => {
       const { conductor, results, errors, published } = conductorWithWarnings();
       const evaluator = new PyodideEvaluatorFull(conductor, {
-        warnings: () => Promise.resolve([]),
+        chunkWarnings: () => Promise.resolve([]),
       } as never);
       await evaluator.evaluateChunk("1 + 1\n");
       await new Promise(done => setTimeout(done, 0));

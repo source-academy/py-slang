@@ -129,4 +129,29 @@ describe("the checker of an evaluator", () => {
     expect(await lazy.warnings("x: int = 'a'\n")).toEqual([]);
     expect(starts).toBe(2);
   });
+
+  describe("chunks of a session", () => {
+    let lazy: LazyFullChecker;
+    beforeAll(async () => {
+      const files = {
+        strict: await ensureFullPythonChecker("strict"),
+        lax: await ensureFullPythonChecker("lax"),
+      };
+      lazy = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+    }, CHECKER_SETUP_TIMEOUT_MS);
+
+    test("a chunk uses the names of the earlier ones, and its warnings are lines of the chunk", async () => {
+      expect(await lazy.chunkWarnings("def f(x: int) -> int:\n    return x\n")).toEqual([]);
+      const found = await lazy.chunkWarnings("y = 1\nf('a')\n");
+      expect(found).toMatchObject([{ line: 2, rule: "reportArgumentType" }]);
+    });
+
+    test("a chunk that does not parse has no warnings and does not stop the later ones", async () => {
+      expect(await lazy.chunkWarnings("def g(:\n")).toEqual([]);
+      const found = await lazy.chunkWarnings("f(1, 2)\n");
+      expect(found).toMatchObject([{ line: 1, rule: "reportCallIssue" }]);
+    });
+  });
 });

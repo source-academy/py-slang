@@ -520,8 +520,6 @@ export class PyodideEvaluator4 extends ChapterPyodideEvaluator {
 export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
   private readonly typeChecker?: LazyFullChecker;
   private readonly typeWarningsPlugin?: TypeWarningsPlugin;
-  /** The chunks that were checked, so that a chunk can use the names of the earlier ones. */
-  private readonly checked: string[] = [];
 
   /** @param typeChecker the check to use instead of the one that fetches its workers (the tests). */
   constructor(conductor: IRunnerPlugin, typeChecker?: LazyFullChecker) {
@@ -542,17 +540,8 @@ export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
   }
 
   protected override checkTypes(chunk: string): void {
-    if (!this.typeChecker) return;
-    const before = this.checked.join("\n");
-    const offset = before === "" ? 0 : before.split("\n").length;
-    this.checked.push(chunk.replace(/\n$/, ""));
-    void this.typeChecker.warnings(before === "" ? chunk : `${before}\n${chunk}`).then(found => {
-      this.typeWarningsPlugin?.publish(
-        chunk,
-        found
-          .filter(d => d.line > offset)
-          .map(d => ({ ...d, line: d.line - offset, endLine: Math.max(1, d.endLine - offset) })),
-      );
+    void this.typeChecker?.chunkWarnings(chunk).then(warnings => {
+      this.typeWarningsPlugin?.publish(chunk, warnings);
     });
   }
 }

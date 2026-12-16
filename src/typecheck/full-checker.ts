@@ -96,6 +96,8 @@ export class FullPythonChecker {
  */
 export class LazyFullChecker {
   private checker?: FullPythonChecker;
+  /** The chunks of the session that parse, in order: a later chunk uses their names. */
+  private readonly session: string[] = [];
 
   constructor(private readonly start: () => FullPythonChecker) {}
 
@@ -112,6 +114,22 @@ export class LazyFullChecker {
       checker.dispose();
       return [];
     }
+  }
+
+  /**
+   * The warnings for a chunk of a REPL session, checked together with the chunks before it so that it
+   * can use their names; positions are positions in the chunk. A chunk that does not parse has none and
+   * is not part of the session: running it reports the error, and the chunks after it are still checked.
+   */
+  async chunkWarnings(chunk: string): Promise<TypeDiagnostic[]> {
+    if (!parseProgram(chunk)) return [];
+    const before = this.session.join("\n");
+    const offset = before === "" ? 0 : before.split("\n").length;
+    this.session.push(chunk.replace(/\n$/, ""));
+    const found = await this.warnings(before === "" ? chunk : `${before}\n${chunk}`);
+    return found
+      .filter(d => d.line > offset)
+      .map(d => ({ ...d, line: d.line - offset, endLine: Math.max(1, d.endLine - offset) }));
   }
 
   private get(): FullPythonChecker {
