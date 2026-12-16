@@ -37,6 +37,22 @@ import math from "../../../stdlib/math";
 import misc from "../../../stdlib/misc";
 import { getIllegalKeywords, getKeywords } from "./keywords";
 
+/** The functions of the library at `variant`, which the editor colors as `support.function` and the documentation has an entry for. */
+export function builtinFunctionNames(variant: number): string[] {
+  const stdlibBuiltins = new Map([...math.builtins, ...misc.builtins]);
+  const libraryEntries = [
+    ...(variant >= 2 ? linkedListJSON : []),
+    ...(variant >= 3 ? [...listJSON, ...pairmutatorJSON, ...streamJSON] : []),
+  ];
+  return [
+    ...new Set([
+      ...[...stdlibBuiltins.keys()].filter(x => stdlibBuiltins.get(x)?.type === "builtin"),
+      ...libraryEntries.filter(e => e.meta === "func").map(e => e.name),
+      ...(variant >= 3 ? ["range"] : []),
+    ]),
+  ];
+}
+
 export default (variant: number) => {
   const keywords = getKeywords(variant).join("|");
   const illegalKeywords = getIllegalKeywords(variant).join("|");
@@ -51,20 +67,7 @@ export default (variant: number) => {
     ...[...stdlibBuiltins.keys()].filter(x => stdlibBuiltins.get(x)?.type !== "builtin"),
   ].join("|");
 
-  // The linked-list, list, pair-mutator and stream libraries (several defined in the Python
-  // prelude, so absent from any `builtins` map) come from the same JSDoc-generated data, and
-  // with the same chapter gating, as the autocomplete resolver.
-  const libraryEntries = [
-    ...(variant >= 2 ? linkedListJSON : []),
-    ...(variant >= 3 ? [...listJSON, ...pairmutatorJSON, ...streamJSON] : []),
-  ];
-  const builtinFunctions = [
-    ...new Set([
-      ...[...stdlibBuiltins.keys()].filter(x => stdlibBuiltins.get(x)?.type === "builtin"),
-      ...libraryEntries.filter(e => e.meta === "func").map(e => e.name),
-      ...(variant >= 3 ? ["range"] : []),
-    ]),
-  ].join("|");
+  const builtinFunctions = builtinFunctionNames(variant).join("|");
 
   //var futureReserved = "";
   const keywordMapper = {

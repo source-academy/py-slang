@@ -9,6 +9,7 @@ import { StaticTypeErrors } from "../typecheck/errors";
 import { checkEStepperProgram, EStepperProgramError } from "./estepper/getSteps";
 import { PyEStepperRunnerPlugin } from "./estepper/PyEStepperRunnerPlugin";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 import { E_STEPPER_STEP_CAP, fetchRunConfig } from "./runConfig";
 import { sendStaticTypeErrors } from "./staticTypeErrors";
 import type { BeforeValidation } from "./typed";
@@ -36,6 +37,7 @@ export abstract class PyEStepperEvaluatorBase extends BasicEvaluator {
   ) {
     super(conductor);
     registerAutoCompletePlugin(conductor, chapter);
+    registerEditorCommandsPlugin(conductor, chapter);
     this.eStepper = conductor.registerPlugin(PyEStepperRunnerPlugin, chapter, prompt =>
       this.conductor.requestInput(prompt),
     );

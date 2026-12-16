@@ -8,6 +8,7 @@ import { markBreakpoints } from "../breakpoints";
 import { parse } from "../parser";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 import { fetchRunConfig, STEPPER_STEP_CAP } from "./runConfig";
 import { preprocessPython } from "./stepper/preprocess";
 import { PythonStepperRunnerPlugin } from "./stepper/PyStepperRunnerPlugin";
@@ -51,6 +52,7 @@ abstract class PyStepperEvaluatorBase extends BasicEvaluator {
   protected constructor(conductor: IRunnerPlugin, chapter: number) {
     super(conductor);
     registerAutoCompletePlugin(conductor, chapter);
+    registerEditorCommandsPlugin(conductor, chapter);
     this.chapter = chapter;
     this.dataHandler = new GenericDataHandler(chapter);
     // Register the language-agnostic stepper runner (Python binding) and load its host (web) half.

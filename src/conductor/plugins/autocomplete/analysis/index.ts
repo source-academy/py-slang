@@ -55,3 +55,8 @@ export function scopeAt(code: string, position: AnalysisPosition): AnalysisRange
   const { text, analysis, name } = analyse(code, position);
   return ((name && analysis.scopeDeclaredAt(name.node)) ?? []).map(span => text.range(span));
 }
+
+/** The name at `position`, or that ends there: not text of a string or a comment, nor an attribute (`x.print`). */
+export function nameAtPosition(code: string, position: AnalysisPosition): string | undefined {
+  return analyse(code, position).name?.name;
+}
