@@ -105,9 +105,21 @@ export class ScopeAnalysis {
   scopeDeclaredAt(node: SyntaxNode): Interval[] | undefined {
     const target = this.targetOf(node);
     if (!target || this.firstBinding(target.scope, target.name).node !== node) return undefined;
+    const { name } = target;
     const spans = this.scopes
-      .filter(scope => this.lookup({ scope, name: target.name }) === target.scope)
-      .flatMap(scope => this.ownText(scope))
+      .flatMap(scope => {
+        const own = this.ownText(scope);
+        if (scope.kind === "class" && this.bindsLocally(scope, name)) {
+          const split = this.firstBinding(scope, name).node.from;
+          const before = subtract(own, [{ from: split, to: Infinity }]);
+          const after = subtract(own, [{ from: -Infinity, to: split }]);
+          return [
+            ...(this.lookupOutward(scope, name) === target.scope ? before : []),
+            ...(target.scope === scope ? after : []),
+          ];
+        }
+        return this.lookup({ scope, name }) === target.scope ? own : [];
+      })
       .sort((a, b) => a.from - b.from);
     const merged: Interval[] = [];
     for (const span of spans) {
@@ -154,7 +166,11 @@ export class ScopeAnalysis {
     return this.resolved.get(occurrence);
   }
 
-  private lookup({ scope, name }: Pick<Occurrence, "scope" | "name">): Scope | undefined {
+  private lookup({
+    scope,
+    name,
+    node,
+  }: Pick<Occurrence, "scope" | "name"> & { node?: SyntaxNode }): Scope | undefined {
     if (scope.globals.has(name)) return this.module.bindings.has(name) ? this.module : undefined;
     if (scope.nonlocals.has(name)) {
       for (let s = scope.parent; s; s = s.parent) {
@@ -162,9 +178,19 @@ export class ScopeAnalysis {
       }
       return undefined;
     }
-    if (this.bindsLocally(scope, name)) return scope;
+    if (this.bindsLocally(scope, name)) {
+      const readsBeforeBinding =
+        scope.kind === "class" && node && node.from < this.firstBinding(scope, name).node.from;
+      if (!readsBeforeBinding) return scope;
+    }
+    return this.lookupOutward(scope, name);
+  }
+
+  private lookupOutward(scope: Scope, name: string): Scope | undefined {
     for (let s = scope.parent; s; s = s.parent) {
-      if (s.kind !== "class" && this.bindsLocally(s, name)) return s;
+      if (s.kind === "class") continue;
+      if (s.globals.has(name)) return this.module.bindings.has(name) ? this.module : undefined;
+      if (this.bindsLocally(s, name)) return s;
     }
     return undefined;
   }
@@ -233,6 +259,7 @@ export class ScopeAnalysis {
     else if (type === "ImportStatement") this.visitImport(node, scope);
     else if (type === "ScopeStatement") this.visitScopeStatement(node, scope);
     else if (type === "NamedExpression") this.visitNamed(node, scope);
+    else if (type === "DeleteStatement") this.visitDelete(node, scope);
     else if (type === "ArgList") this.visitArguments(node, scope);
     else this.visitChildren(node, scope);
   }
@@ -386,6 +413,10 @@ export class ScopeAnalysis {
       declared.add(this.text(part));
       this.use(part, scope);
     }
+  }
+
+  private visitDelete(node: SyntaxNode, scope: Scope): void {
+    for (const part of children(node)) this.visitTarget(part, scope);
   }
 
   private visitNamed(node: SyntaxNode, scope: Scope): void {

@@ -197,6 +197,31 @@ describe("occurrences", () => {
     expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(4, 15, 16)]);
   });
 
+  test("a name that a function deletes is local in all of it", () => {
+    const code = "x = 1\ndef f():\n    del x\n    return x\nprint(x)\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(4, 6, 7)]);
+    expect(occurrences(code.replace("del x", "del |x"))).toEqual([
+      range(2, 8, 9),
+      range(3, 11, 12),
+    ]);
+  });
+
+  test("an enclosing function that declares the name global stops the lookup at the module", () => {
+    const code =
+      "x = 1\ndef outer():\n    x = 2\n    def middle():\n        global x\n        def inner():\n            return x\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(4, 15, 16), range(6, 19, 20)]);
+    expect(occurrences(code.replace("x = 2", "|x = 2"))).toEqual([range(2, 4, 5)]);
+  });
+
+  test("a read in a class body before the class assigns the name is of the outer name", () => {
+    const code = "x = 1\nclass C:\n    print(x)\n    x = 2\n    print(x)\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(2, 10, 11)]);
+    expect(occurrences(code.replace("x = 2", "|x = 2"))).toEqual([
+      range(3, 4, 5),
+      range(4, 10, 11),
+    ]);
+  });
+
   test("an augmented assignment and the walrus bind the name", () => {
     expect(occurrences("def f():\n    t += 1\n    return |t\n")).toEqual([
       range(1, 4, 5),
@@ -305,10 +330,17 @@ describe("scope", () => {
     ]);
   });
 
+  test("of a global includes the text of a class body before the class assigns the name", () => {
+    const code = "x = 1\nclass C:\n    print(x)\n    x = 2\n    print(x)\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 2, character: 12 } },
+    ]);
+  });
+
   test("of a global does not stop at a class body that has the name, for the methods see the global", () => {
     const code = "g = 1\nclass C:\n    g = 2\n    def f(self):\n        return g\n";
     expect(scope("|" + code)).toEqual([
-      { start: { line: 0, character: 0 }, end: { line: 1, character: 7 } },
+      { start: { line: 0, character: 0 }, end: { line: 1, character: 8 } },
       { start: { line: 3, character: 9 }, end: { line: 4, character: 16 } },
     ]);
   });
