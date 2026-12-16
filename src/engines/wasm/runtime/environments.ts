@@ -609,12 +609,14 @@ export const GET_LEX_ADDR_FX = wasm
           ),
         ),
 
-        wasm
-          .if(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.UNBOUND)))
-          .then(
-            wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.UNBOUND))),
-            wasm.unreachable(),
-          ),
+        wasm.if(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.UNBOUND))).then(
+          // A parentless owner is the module frame, including across REPL chunks.
+          wasm
+            .if(i32.eqz(i32.load(local.get("$env"))))
+            .then(wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.UNBOUND_GLOBAL))))
+            .else(wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.UNBOUND)))),
+          wasm.unreachable(),
+        ),
 
         local.tee(
           "$value",
