@@ -2,7 +2,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createChecker } from "../client.mjs";
 const SI = process.env.SICP_DIR ?? new URL("../../../python/sicp", import.meta.url).pathname;
 const files = {};
-for (const f of readdirSync(SI).filter(f => f.endsWith(".py"))) files[`sicp/${f}`] = readFileSync(`${SI}/${f}`, "utf8");
+const PRELUDE = process.env.PRELUDE === "1";
+if (PRELUDE) files["__builtins__.pyi"] = readFileSync(new URL("./prelude.pyi", import.meta.url), "utf8");
+else for (const f of readdirSync(SI).filter(f => f.endsWith(".py"))) files[`sicp/${f}`] = readFileSync(`${SI}/${f}`, "utf8");
 const overrides = JSON.parse(process.env.RULES ?? "{}");
 if (process.env.NONE_LIST) {
   // [None] * n would be list[None], and every later x[i] = v is then an error; make it list[Any].
@@ -20,7 +22,7 @@ const byRule = {}, ex = {}, undef = {}; let clean = 0, n = 0, other = 0;
 for (const f of readdirSync(dir).sort()) {
   const text = readFileSync(`${dir}/${f}`, "utf8");
   const hasMod = /^from (?!sicp)\w+ import/m.test(text);
-  const { diagnostics } = await checker.check(f, "from sicp import *\n" + text);
+  const { diagnostics } = await checker.check(f, (PRELUDE ? "" : "from sicp import *\n") + text);
   n++;
   const w = diagnostics.filter(d => d.severity <= 2 && !(hasMod && d.code === "reportUndefinedVariable"));
   if (!w.length) clean++;

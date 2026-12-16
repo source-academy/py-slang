@@ -108,3 +108,8 @@ PYRIGHT_WORKER=build/worker.nostubs.js node noise/noise.mjs /tmp/corpus
 `noise.mjs` loads `python/sicp` as source (`SICP_DIR` overrides the path), prepends
 `from sicp import *`, and ignores undefined names in files that import another module. Results are
 in source-academy/py-slang#632.
+
+`noise/typed-cases.mjs` is the converse check: annotated programs in the style of the assessments, `ok_*.py` (must be
+clean) and `bad_*.py` (each `# E` line must get an error). By default the library is Typed §4's prelude
+(`noise/prelude.pyi`, a snapshot of `src/typecheck/prelude.pyi`); `SICP_DIR=<python/sicp>` uses the unannotated
+`sicp` package as source instead. `PRELUDE=1` makes `noise.mjs` use the prelude as well.
