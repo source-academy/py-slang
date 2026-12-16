@@ -67,6 +67,29 @@ function decodeArithOperand(
   }
 }
 
+function pythonTypeNameOfTag(tag: number): string {
+  switch (tag) {
+    case TYPE_TAG.INT:
+      return "int";
+    case TYPE_TAG.FLOAT:
+      return "float";
+    case TYPE_TAG.COMPLEX:
+      return "complex";
+    case TYPE_TAG.BOOL:
+      return "bool";
+    case TYPE_TAG.STRING:
+      return "str";
+    case TYPE_TAG.NONE:
+      return "NoneType";
+    case TYPE_TAG.LIST:
+      return "list";
+    case TYPE_TAG.TUPLE:
+      return "tuple";
+    default:
+      return "object";
+  }
+}
+
 function toComplex(value: bigint | number | PyComplexNumber): PyComplexNumber {
   if (value instanceof PyComplexNumber) return value;
   return typeof value === "bigint"
@@ -163,6 +186,10 @@ export function createHostImports(
           `Closure (tag: ${tag}, arity: ${arity}, envSize: ${envSize}, parentEnv: ${parentEnv})`,
         ),
       log_none: () => capture("None"),
+      // Names the type of the value, as the other engines do.
+      log_not_callable: (tag: number) => {
+        throw new Error(`TypeError: '${pythonTypeNameOfTag(tag)}' object is not callable`);
+      },
       log_error: (tag: number) => {
         throw new Error(Object.values(ERROR_MAP).at(tag) ?? "Unknown Error");
       },
