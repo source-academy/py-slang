@@ -14,6 +14,7 @@ export type { ModuleDescription, TypeDescription } from "./module-description";
 export type { DescriptionSource } from "./modules";
 export { StaticTypeError, StaticTypeErrors, TypeCheckerUnavailableError } from "./errors";
 export { checkTypedChunk, checkTypedProgram, validateTypedProgram } from "./typed-chunk";
+export { uncheckedRanges, type LineRange } from "./unchecked-regions";
 export type { ChunkChecker } from "./typed-chunk";
 export type { Severity, TypeDiagnostic } from "./diagnostics";
 

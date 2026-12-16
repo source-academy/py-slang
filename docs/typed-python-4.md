@@ -99,6 +99,14 @@ Decided in phase 0 unless marked *proposed*. Each rule was tried on the spike's 
 * **Builtins**: only the Python §4 builtins and the Source prelude are in scope. Python builtins
   that Python §4 does not provide are removed from the Source `builtins.pyi`, so a name like
   `sorted` gives "not defined" instead of type-checking and then failing at run time.
+* **Unchecked regions** (#666): the lines from a `# py-slang: unchecked` comment line to the next
+  `# py-slang: checked` one (or to the end) have no rule on annotations and no type error reported (the
+  other rules, which protect what the program does, still apply; a marker is a comment token of the
+  lexer, not the text of a string); the whole text still
+  goes to pyright, so what they define has its type in the checked lines. A host that adds code around a
+  student's program (the autograder's setup and testcases) marks it, so that only the student's part is
+  checked. `src/typecheck/unchecked-regions.ts` finds the ranges; `typed-chunk.ts` drops the diagnostics
+  and skips the validators in them.
 * **Imports**: only Source Academy modules and local files resolve. The trimmed stdlib stubs make
   `import os` an error.
 

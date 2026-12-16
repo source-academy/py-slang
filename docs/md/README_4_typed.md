@@ -131,6 +131,27 @@ head(llist(1, 2))        # head expects p to be Pair[H, T], but got LList[int]. 
                          # test for that first, for example with is_none(...)
 ```
 
+## Can a host leave part of a program unchecked?
+
+A host that adds code of its own around a student's program (a grader's setup and tests, for example)
+marks that code with two comment lines. Neither the types nor the rules on annotations are checked in
+the lines from `# py-slang: unchecked` to the next `# py-slang: checked` (or to the end), the two lines
+included:
+
+```python
+# py-slang: unchecked
+def double(x: int) -> int:     # the host's setup: not checked
+    return 2 * x
+# py-slang: checked
+def f(x: int) -> int:          # the student's part: checked
+    return double(x) + 1
+# py-slang: unchecked
+print(f("a"))                  # a test with a wrong type: not an error
+```
+
+The names and types of the unchecked lines are known to the checked ones, so a call of `double` from
+the student's part is checked against its type. The marker has to be a comment line of its own.
+
 ## Can you write the metacircular evaluator?
 
 The evaluator of the chapter walks the tagged linked lists that `parse` returns, such as
