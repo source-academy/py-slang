@@ -41,12 +41,6 @@ function preludeNames(): Set<string> {
 }
 
 /**
- * Their types are not fixed yet (#631): the specification leaves `tokenize`, `parse` and
- * `apply_in_underlying_python` open, so a program that uses them is not accepted for now.
- */
-const PENDING = new Set(["parse", "tokenize", "apply_in_underlying_python"]);
-
-/**
  * The names that the checker takes from typeshed, not from the prelude (the documentation says that
  * they have the types that Python's standard library gives them, and links to its documentation).
  */
@@ -84,18 +78,11 @@ describe("the prelude", () => {
   afterAll(() => checker.dispose());
 
   test("every name of Python §4 is known to the checker", async () => {
-    const names = [...pythonFourNames()].filter(name => !PENDING.has(name)).sort();
+    const names = [...pythonFourNames()].sort();
     expect(names.length).toBeGreaterThan(100);
     const diagnostics = await checker.check(names.map(name => `_ = ${name}`).join("\n") + "\n");
     const unknown = diagnostics.filter(d => d.severity === "error").map(d => d.original);
     expect(unknown).toEqual([]);
-  });
-
-  test("the names that are pending are not known yet", async () => {
-    const diagnostics = await checker.check(
-      [...PENDING].map(name => `_ = ${name}`).join("\n") + "\n",
-    );
-    expect(diagnostics.filter(d => d.severity === "error")).toHaveLength(PENDING.size);
   });
 
   test("the prelude declares only names of Python §4", () => {
@@ -107,14 +94,14 @@ describe("the prelude", () => {
   test("every name of Python §4 is documented from the prelude, or is an exception that is listed", () => {
     const documented = documentedNames();
     const unaccounted = [...pythonFourNames()].filter(
-      name => !documented.has(name) && !TYPESHED.has(name) && !PENDING.has(name),
+      name => !documented.has(name) && !TYPESHED.has(name),
     );
     expect(unaccounted.sort()).toEqual([]);
   });
 
   test("the listed exceptions are exceptions: the prelude does not document them", () => {
     const documented = documentedNames();
-    const listed = [...TYPESHED, ...PENDING].filter(name => documented.has(name));
+    const listed = [...TYPESHED].filter(name => documented.has(name));
     expect(listed.sort()).toEqual([]);
   });
 

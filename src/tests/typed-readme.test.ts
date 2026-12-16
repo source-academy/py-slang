@@ -16,6 +16,7 @@ describe("the types of the predeclared names in the documentation of Python §4 
       "pair mutators",
       "streams",
       "math",
+      "the evaluator (mce.js)",
     ]);
     expect(lines).toContain("def head[H, T](p: Pair[H, T]) -> H");
     expect(lines).toContain("def map[A, B](f: Callable[[A], B], xs: LList[A]) -> LList[B]");
