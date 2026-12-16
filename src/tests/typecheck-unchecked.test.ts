@@ -22,6 +22,10 @@ describe("uncheckedRanges", () => {
     expect(uncheckedRanges("a = 1\nb = 2\n")).toEqual([]);
   });
 
+  test("a line of a string that looks like a pragma is not one", () => {
+    expect(uncheckedRanges('s = """\n# py-slang: unchecked\n"""\nx: int = "bad"\n')).toEqual([]);
+  });
+
   test("a pragma has to be a comment line of its own", () => {
     expect(uncheckedRanges("a = 1  # py-slang: unchecked\n")).toEqual([]);
     expect(uncheckedRanges("s = '# py-slang: unchecked'\n")).toEqual([]);
@@ -63,6 +67,19 @@ describe("a program with unchecked regions", () => {
     await expect(
       check("# py-slang: unchecked\n" + helper + "# py-slang: checked\n" + STUDENT),
     ).resolves.toBeUndefined();
+  });
+
+  test("a declaration without a value is not allowed in an unchecked region either", async () => {
+    await expect(
+      check("x = 1\n# py-slang: unchecked\nx: int\n# py-slang: checked\nprint(x)\n"),
+    ).rejects.toBeDefined();
+  });
+
+  test("a string that looks like a pragma does not turn the checking off", async () => {
+    const error = await check('s = """\n# py-slang: unchecked\n"""\nx: int = "bad"\n').catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(StaticTypeErrors);
   });
 
   test("what an unchecked region defines has its types for the student's part", async () => {

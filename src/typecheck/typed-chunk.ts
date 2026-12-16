@@ -3,6 +3,7 @@ import { makeTypedChapter4Validators, traverseAST } from "../validator";
 import { topLevelNames, type ProposedChunk } from "./checker";
 import type { TypeDiagnostic } from "./diagnostics";
 import { eraseTypes } from "./erase";
+import { RequireTypeAnnotationsValidator } from "../validator";
 import { StaticTypeErrors } from "./errors";
 import { inRanges, uncheckedRanges, type LineRange } from "./unchecked-regions";
 
@@ -77,8 +78,11 @@ export function validateTypedProgram(
   const validators = makeTypedChapter4Validators();
   traverseAST(program, node => {
     const line = (node as { startToken?: { line: number } }).startToken?.line;
-    if (line !== undefined && inRanges(line, unchecked)) return;
-    validators.forEach(v => v.validate(node));
+    const skipped = line !== undefined && inRanges(line, unchecked);
+    // Only the rule on annotations is a matter of style: the others protect what the program does
+    validators.forEach(v => {
+      if (!skipped || v !== RequireTypeAnnotationsValidator) v.validate(node);
+    });
   });
 }
 
@@ -104,7 +108,8 @@ function rejectErrors(diagnostics: TypeDiagnostic[], unchecked: readonly LineRan
  *    Python §4 and run by the engine as usual.
  *
  * The lines from `# py-slang: unchecked` to `# py-slang: checked` are not checked: no rule on
- * annotations and no type error applies to them, but their names and types are known to the checker.
+ * annotations and no type error applies to them, but their names and types are known to the checker
+ * (the other rules, which protect what the program does, apply to them as well).
  * A host puts them around the code that it adds to a student's program (a grader's setup and tests).
  *
  * The result says that the chunk is accepted. **The engine calls it when the chunk has passed its own
