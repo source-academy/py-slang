@@ -65,7 +65,6 @@ function shadowedUses(program: ASTNode, types: ReadonlySet<string>): Set<ExprNS.
   return shadowed;
 }
 
-/** Whether the statement binds `name` as a value, in its own scope or in a block of it. */
 function bindsName(stmt: StmtNS.Stmt, name: string): boolean {
   if (stmt instanceof StmtNS.Assign)
     return stmt.target instanceof ExprNS.Variable && stmt.target.name.lexeme === name;
@@ -80,7 +79,6 @@ function bindsName(stmt: StmtNS.Stmt, name: string): boolean {
   return false;
 }
 
-/** The uses of a name in the code that a program runs at its top level, not in a function or lambda. */
 function topLevelUses(statements: StmtNS.Stmt[], name: string): Token[] {
   const inFunctions = new Set<ASTNode>();
   const uses: ExprNS.Variable[] = [];
