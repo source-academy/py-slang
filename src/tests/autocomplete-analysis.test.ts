@@ -231,6 +231,20 @@ describe("occurrences", () => {
     ]);
   });
 
+  test("an unbound read in a class body goes to the module, not to a function around the class", () => {
+    const code = "x = 1\ndef f():\n    x = 2\n    class C:\n        x = x + 1\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(4, 12, 13)]);
+  });
+
+  test("a def or a class in a class body binds its name after its defaults and its bases", () => {
+    expect(
+      occurrences("x = 1\nclass C:\n    def x(a=x):\n        pass\n".replace("x = 1", "|x = 1")),
+    ).toEqual([range(0, 0, 1), range(2, 12, 13)]);
+    expect(
+      occurrences("X = 1\nclass C:\n    class X(X):\n        pass\n".replace("X = 1", "|X = 1")),
+    ).toEqual([range(0, 0, 1), range(2, 12, 13)]);
+  });
+
   test("an augmented assignment and the walrus bind the name", () => {
     expect(occurrences("def f():\n    t += 1\n    return |t\n")).toEqual([
       range(1, 4, 5),
@@ -343,6 +357,18 @@ describe("scope", () => {
     const code = "x = 1\nclass C:\n    print(x)\n    x = 2\n    print(x)\n";
     expect(scope("|" + code)).toEqual([
       { start: { line: 0, character: 0 }, end: { line: 2, character: 12 } },
+      { start: { line: 3, character: 5 }, end: { line: 3, character: 9 } },
+    ]);
+  });
+
+  test("of a name in a class body: the assignment target is the class's, its right-hand side is outside", () => {
+    const code = "x = 1\nclass C:\n    x = x + 1\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 1, character: 8 } },
+      { start: { line: 2, character: 5 }, end: { line: 2, character: 13 } },
+    ]);
+    expect(scope(code.replace("    x = x", "    |x = x"))).toEqual([
+      { start: { line: 2, character: 4 }, end: { line: 2, character: 5 } },
     ]);
   });
 
@@ -350,6 +376,7 @@ describe("scope", () => {
     const code = "g = 1\nclass C:\n    g = 2\n    def f(self):\n        return g\n";
     expect(scope("|" + code)).toEqual([
       { start: { line: 0, character: 0 }, end: { line: 1, character: 8 } },
+      { start: { line: 2, character: 5 }, end: { line: 2, character: 9 } },
       { start: { line: 3, character: 9 }, end: { line: 4, character: 16 } },
     ]);
   });

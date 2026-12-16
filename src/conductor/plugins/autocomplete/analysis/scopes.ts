@@ -112,12 +112,15 @@ export class ScopeAnalysis {
       .flatMap(scope => {
         const own = this.ownText(scope);
         if (scope.kind === "class" && this.bindsLocally(scope, name)) {
-          const split = this.firstBinding(scope, name).node.from;
-          const before = subtract(own, [{ from: split, to: Infinity }]);
-          const after = subtract(own, [{ from: -Infinity, to: split }]);
+          const first = this.firstBinding(scope, name);
+          const unbound = [
+            { from: -Infinity, to: first.node.from },
+            { from: first.node.to, to: first.effective ?? first.node.to },
+          ];
+          const bound = subtract(own, unbound);
           return [
-            ...(this.lookupOutward(scope, name) === target.scope ? before : []),
-            ...(target.scope === scope ? after : []),
+            ...(this.unboundClassLookup(name) === target.scope ? subtract(own, bound) : []),
+            ...(target.scope === scope ? bound : []),
           ];
         }
         return this.lookup({ scope, name }) === target.scope ? own : [];
@@ -188,8 +191,13 @@ export class ScopeAnalysis {
         !sites.some(site => site.node === node) &&
         !sites.some(site => (site.effective ?? site.node.to) <= node.from);
       if (!readsBeforeBinding) return scope;
+      return this.unboundClassLookup(name);
     }
     return this.lookupOutward(scope, name);
+  }
+
+  private unboundClassLookup(name: string): Scope | undefined {
+    return this.module.bindings.has(name) ? this.module : undefined;
   }
 
   private lookupOutward(scope: Scope, name: string): Scope | undefined {
@@ -295,7 +303,7 @@ export class ScopeAnalysis {
   private visitFunction(node: SyntaxNode, scope: Scope): void {
     const parts = children(node);
     const name = parts.find(part => part.name === "VariableName");
-    if (name) this.bind(name, scope);
+    if (name) this.bind(name, scope, node.to);
     const inner = this.newScope("function", node, scope);
     for (const part of parts) {
       if (part === name) continue;
@@ -319,7 +327,7 @@ export class ScopeAnalysis {
   private visitClass(node: SyntaxNode, scope: Scope): void {
     const parts = children(node);
     const name = parts.find(part => part.name === "VariableName");
-    if (name) this.bind(name, scope);
+    if (name) this.bind(name, scope, node.to);
     const inner = this.newScope("class", node, scope);
     for (const part of parts) {
       if (part !== name) this.visit(part, part.name === "Body" ? inner : scope);
