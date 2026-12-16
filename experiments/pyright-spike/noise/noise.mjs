@@ -4,6 +4,16 @@ const SI = process.env.SICP_DIR ?? new URL("../../../python/sicp", import.meta.u
 const files = {};
 for (const f of readdirSync(SI).filter(f => f.endsWith(".py"))) files[`sicp/${f}`] = readFileSync(`${SI}/${f}`, "utf8");
 const overrides = JSON.parse(process.env.RULES ?? "{}");
+if (process.env.NONE_LIST) {
+  // [None] * n would be list[None], and every later x[i] = v is then an error; make it list[Any].
+  const orig = readFileSync(new URL("../build/builtins.orig.pyi", import.meta.url), "utf8");
+  const mul = "    def __mul__(self, value: SupportsIndex, /) -> list[_T]:";
+  if (orig.split(mul).length !== 2) throw new Error("list.__mul__ not found in builtins.orig.pyi");
+  files["/typeshed-fallback/stdlib/builtins.pyi"] = orig.replace(
+    mul,
+    "    @overload\n    def __mul__(self: list[None], value: SupportsIndex, /) -> list[Any]: ...\n    @overload\n" + mul,
+  );
+}
 const checker = await createChecker({ files, config: { typeCheckingMode: "standard", pythonVersion: "3.13", ...overrides } });
 const dir = process.argv[2];
 const byRule = {}, ex = {}, undef = {}; let clean = 0, n = 0, other = 0;
