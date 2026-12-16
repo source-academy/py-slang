@@ -28,7 +28,7 @@ export function hasTypeAnnotations(program: StmtNS.Stmt): boolean {
   return found;
 }
 
-/** The program, or nothing if py-slang cannot parse it: running it reports why. */
+// A program that py-slang cannot parse gets no check: running it reports the error.
 function parseProgram(source: string): StmtNS.Stmt | undefined {
   try {
     return parse(source.endsWith("\n") ? source : source + "\n");
@@ -49,13 +49,10 @@ function parseProgram(source: string): StmtNS.Stmt | undefined {
  */
 export class FullPythonChecker {
   private readonly clients: Partial<Record<FullCheckMode, Promise<PyrightClient>>> = {};
-  /** The file of each chunk of the session, `chunk_<i>.py`: its imports of earlier chunks, and the chunk. */
   private readonly chunkFiles: string[] = [];
-  /** For each name that a chunk bound, the last chunk that did. */
-  private readonly bound = new Map<string, number>();
-  /** How many chunk files each worker has been given. */
+  private readonly declared = new Map<string, { chunk: number; annotation: string }>();
   private readonly sent: Record<FullCheckMode, number> = { strict: 0, lax: 0 };
-  /** Once a chunk has annotations the session is checked against the strict library. */
+  // Once a chunk has annotations the whole session is checked against the strict library.
   private annotated = false;
   private chunkQueue: Promise<unknown> = Promise.resolve();
 
@@ -88,7 +85,6 @@ export class FullPythonChecker {
     return this.advise(await client.check("main.py", source), 0);
   }
 
-  /** The findings as warnings: the hints are left out, and the message says that the program still runs. */
   private advise(found: LspDiagnostic[], lineOffset: number): TypeDiagnostic[] {
     return tidy(
       found
@@ -98,25 +94,28 @@ export class FullPythonChecker {
     );
   }
 
-  /**
-   * Adds a chunk to the session: the file `chunk_<i>.py` imports the names that earlier chunks bound,
-   * from the last chunk that bound each (not those that the chunk defines itself with `def`), so
-   * that a chunk that ends the program (`raise`, `error(...)`) does not make the next ones unreachable,
-   * as it would in one file. Returns the number of lines that the imports take.
-   */
+  // The file `chunk_<i>.py` star-imports the file of the chunk before it, which has the names of all the
+  // chunks before that: a chunk that ends the program (`raise`, `error(...)`) does not make the next
+  // ones unreachable, as it would in one file, and nothing that Python binds is missed (a star import
+  // leaves out names that start with an underscore, as at run time). A variable that an earlier chunk
+  // declared with a type is declared again, with that type, after it is imported under another name:
+  // an imported name has no declared type, and `count = "many"` after `count: int = 0` must warn.
+  // Returns the number of lines that the imports take.
   private addChunk(source: string, program: StmtNS.Stmt): number {
     const own = topLevelNames(program, source);
-    const imports = new Map<number, string[]>();
-    for (const [name, chunk] of this.bound) {
-      if (own.definitions.includes(name)) continue;
-      imports.set(chunk, [...(imports.get(chunk) ?? []), name]);
-    }
-    const header = [...imports]
-      .sort(([a], [b]) => a - b)
-      .map(([chunk, names]) => `from .chunk_${chunk} import ${names.join(", ")}`);
     const index = this.chunkFiles.length;
+    const header = index === 0 ? [] : [`from .chunk_${index - 1} import *`];
+    for (const [name, { chunk, annotation }] of this.declared) {
+      if (own.definitions.includes(name) || own.annotations.has(name)) continue;
+      header.push(
+        `from .chunk_${chunk} import ${name} as __declared_${name}`,
+        `${name}: ${annotation} = __declared_${name}`,
+      );
+    }
     this.chunkFiles.push([...header, source].join("\n"));
-    for (const name of own.all) this.bound.set(name, index);
+    for (const name of own.definitions) this.declared.delete(name);
+    for (const [name, annotation] of own.annotations)
+      this.declared.set(name, { chunk: index, annotation });
     this.annotated ||= hasTypeAnnotations(program);
     return header.length;
   }
@@ -151,7 +150,11 @@ export class FullPythonChecker {
       await client.check(`chunk_${k}.py`, this.chunkFiles[k]);
     const found = await client.check(`chunk_${index}.py`, this.chunkFiles[index]);
     this.sent[mode] = index + 1;
-    return this.advise(found, headerLength);
+    // The star import brings the name that this chunk defines again, with the type that it had.
+    return this.advise(
+      found.filter(d => !d.message.startsWith('Import symbol "')),
+      headerLength,
+    );
   }
 
   dispose(): void {
@@ -166,7 +169,7 @@ export class FullPythonChecker {
  */
 export class LazyFullChecker {
   private checker?: FullPythonChecker;
-  /** The chunks of the session that parse, in order: a checker that is started again is given them. */
+  // The chunks of the session that parse, in order: a checker that is started again is given them.
   private readonly session: string[] = [];
 
   constructor(private readonly start: () => FullPythonChecker) {}

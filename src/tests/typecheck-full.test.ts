@@ -179,6 +179,46 @@ describe("the checker of an evaluator", () => {
       again.dispose();
     });
 
+    test("the names that any statement binds are known to the next chunks", async () => {
+      const session = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await session.chunkWarnings("import math\n")).toEqual([]);
+      expect(await session.chunkWarnings("class Box:\n    size = 3\n")).toEqual([]);
+      expect(await session.chunkWarnings("a, b = 1, 2\n")).toEqual([]);
+      expect(
+        await session.chunkWarnings("try:\n    t = 1\nexcept ValueError:\n    t = 2\n"),
+      ).toEqual([]);
+      expect(
+        await session.chunkWarnings("print(math.sqrt(4), Box.size, a + b, t)\nprint(missing)\n"),
+      ).toMatchObject([{ line: 2, rule: "reportUndefinedVariable" }]);
+      session.dispose();
+    });
+
+    test("a function that is defined again in a later chunk is not a mistake", async () => {
+      const session = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await session.chunkWarnings("def add(x):\n    return x\n")).toEqual([]);
+      expect(await session.chunkWarnings("def add(x, y):\n    return x + y\n")).toEqual([]);
+      expect(await session.chunkWarnings("print(add(1, 2))\nadd(1)\n")).toMatchObject([
+        { line: 2, rule: "reportCallIssue" },
+      ]);
+      session.dispose();
+    });
+
+    test("a variable that was declared with a type keeps it in the next chunks", async () => {
+      const session = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await session.chunkWarnings("count: int = 0\n")).toEqual([]);
+      expect(await session.chunkWarnings('count = "many"\n')).toMatchObject([
+        { line: 1, rule: "reportAssignmentType" },
+      ]);
+      expect(await session.chunkWarnings("def count():\n    return 1\n")).toEqual([]);
+      session.dispose();
+    });
+
     test("a chunk that does not parse has no warnings and does not stop the later ones", async () => {
       expect(await lazy.chunkWarnings("def g(:\n")).toEqual([]);
       const found = await lazy.chunkWarnings("f(1, 2)\n");

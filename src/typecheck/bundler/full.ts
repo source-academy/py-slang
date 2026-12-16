@@ -32,7 +32,7 @@ const SOURCES = [
 
 const STAMP = "/* full-python-checker:";
 
-/** `[None] * n` is a list of anything: a table that a program fills in later (`rows = [None] * n`). */
+// `[None] * n` is a list of anything: a program fills the table in later (`rows = [None] * n`).
 const LIST_MUL = "    def __mul__(self, value: SupportsIndex, /) -> list[_T]:";
 const LIST_OF_NONE_MUL =
   "    @overload\n    def __mul__(self: list[None], value: SupportsIndex, /) -> list[Any]: ...\n    @overload\n";

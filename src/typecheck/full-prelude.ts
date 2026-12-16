@@ -1,6 +1,5 @@
 const SIGNATURE = /^def (\w+)(?:\[[^\]]*\])?\((.*)\) -> (.+): \.\.\.$/;
 
-/** Splits a parameter list at the commas that are not inside brackets. */
 function splitParameters(parameters: string): string[] {
   const parts: string[] = [];
   let depth = 0;

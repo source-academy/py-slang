@@ -432,7 +432,7 @@ _sa_missing
     return Object.keys(names).filter(k => !(k.startsWith("__") && k.endsWith("__")));
   }
 
-  /** Called with every chunk before it runs. It must not delay or stop the run. */
+  // Called with every chunk before it runs; it must not delay or stop the run.
   protected checkTypes(_chunk: string): void {}
 
   async evaluateChunk(chunk: string): Promise<void> {
