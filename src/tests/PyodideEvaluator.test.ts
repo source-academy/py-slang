@@ -222,12 +222,15 @@ describe("PyodideEvaluatorFull type check", () => {
   /** A conductor that gives the evaluator a plugin that records what it is asked to publish. */
   function conductorWithWarnings() {
     const mock = makeMockConductor();
-    const published: { line: number }[][] = [];
+    const published: { source: string; warnings: { line: number }[] }[] = [];
     (mock.conductor as unknown as { registerPlugin: unknown }).registerPlugin = (
       plugin: unknown,
     ) =>
       plugin === TypeWarningsPlugin
-        ? { publish: (w: { line: number }[]) => published.push(w) }
+        ? {
+            publish: (source: string, warnings: { line: number }[]) =>
+              published.push({ source, warnings }),
+          }
         : undefined;
     return { ...mock, published };
   }
@@ -265,7 +268,10 @@ describe("PyodideEvaluatorFull type check", () => {
       expect(results).toEqual([undefined, undefined]);
       expect(outputs).toEqual(["1"]);
       expect(seen).toEqual(["x = 1\n", "x = 1\nprint(x)\n"]);
-      expect(published).toMatchObject([[{ line: 1 }], [{ line: 1 }]]);
+      expect(published).toMatchObject([
+        { source: "x = 1\n", warnings: [{ line: 1 }] },
+        { source: "print(x)\n", warnings: [{ line: 1 }] },
+      ]);
     },
     PYODIDE_TIMEOUT,
   );
@@ -281,7 +287,7 @@ describe("PyodideEvaluatorFull type check", () => {
       await new Promise(done => setTimeout(done, 0));
       expect(errors).toEqual([]);
       expect(results).toEqual([undefined]);
-      expect(published).toEqual([[]]);
+      expect(published).toEqual([{ source: "1 + 1\n", warnings: [] }]);
     },
     PYODIDE_TIMEOUT,
   );

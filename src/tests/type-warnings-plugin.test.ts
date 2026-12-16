@@ -19,13 +19,13 @@ describe("TypeWarningsPlugin", () => {
       endColumn: 1,
     };
 
-    plugin.publish([warning]);
-    plugin.publish([]);
+    plugin.publish("x = 1\n", [warning]);
+    plugin.publish("x = 2\n", []);
 
     expect(TypeWarningsPlugin.channelAttach).toEqual([TYPE_WARNINGS_CHANNEL_ID]);
     expect(sent).toEqual([
-      { type: "warnings", warnings: [warning] },
-      { type: "warnings", warnings: [] },
+      { type: "warnings", source: "x = 1\n", warnings: [warning] },
+      { type: "warnings", source: "x = 2\n", warnings: [] },
     ]);
   });
 });

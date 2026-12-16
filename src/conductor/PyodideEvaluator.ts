@@ -21,7 +21,7 @@ import { Group } from "../stdlib/utils";
 import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
-import { TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
+import { TYPE_WARNINGS_WEB_PLUGIN_ID, TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
 import { browserFullPythonChecker, LazyFullChecker } from "../typecheck";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
 
@@ -529,7 +529,10 @@ export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
       (typeof Worker === "undefined"
         ? undefined
         : new LazyFullChecker(() => browserFullPythonChecker()));
-    if (this.typeChecker) this.typeWarningsPlugin = conductor.registerPlugin(TypeWarningsPlugin);
+    if (this.typeChecker) {
+      this.typeWarningsPlugin = conductor.registerPlugin(TypeWarningsPlugin);
+      void conductor.hostLoadPlugin(TYPE_WARNINGS_WEB_PLUGIN_ID);
+    }
   }
 
   protected validateChunk(): void {
@@ -543,6 +546,7 @@ export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
     this.checked.push(chunk.replace(/\n$/, ""));
     void this.typeChecker.warnings(before === "" ? chunk : `${before}\n${chunk}`).then(found => {
       this.typeWarningsPlugin?.publish(
+        chunk,
         found
           .filter(d => d.line > offset)
           .map(d => ({ ...d, line: d.line - offset, endLine: Math.max(1, d.endLine - offset) })),
