@@ -295,6 +295,17 @@ function processTokens(raw: moo.Token[]): moo.Token[] {
   return out;
 }
 
+/** The comments of a program, as the lexer finds them: not what looks like one inside a string. */
+export function lexComments(source: string): { line: number; col: number; text: string }[] {
+  mooLexer.reset(source);
+  const comments: { line: number; col: number; text: string }[] = [];
+  let tok: moo.Token | undefined;
+  while ((tok = mooLexer.next())) {
+    if (tok.type === "comment") comments.push({ line: tok.line, col: tok.col, text: tok.text });
+  }
+  return comments;
+}
+
 // ── PythonLexer (Nearley-compatible wrapper) ───────────────────────────────
 
 export class PythonLexer implements moo.Lexer {
