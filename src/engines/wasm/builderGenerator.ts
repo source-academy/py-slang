@@ -440,6 +440,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
         // input(): async on the JS side (it waits for the frontend), so only callable under
         // JSPI, like modules.call below.
         wasm.import("io", "input").func("$_host_input").params(i32, i64).results(i32, i64),
+        wasm.import("io", "print").func("$_host_print").params(i32, i64),
         wasm.import("equality", "lists").func("$_host_list_eq").params(i64, i64).results(i32),
         wasm.import("stringify", "to_str").func("$_host_to_str").params(i32, i64).results(i32, i64),
         wasm

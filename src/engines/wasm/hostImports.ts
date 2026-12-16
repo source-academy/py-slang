@@ -200,7 +200,19 @@ export function createHostImports(
       log_raw: (tag: number, value: bigint) => captureRaw(tag, value),
       log_hostref: (index: bigint) => capture(hostrefDisplay(index)),
     },
-    io: { input: createInput(memory, runtime) },
+    io: {
+      input: createInput(memory, runtime),
+      // print(*args): each argument rendered as a one-argument print would, joined by spaces.
+      print: (tag: number, value: bigint) => {
+        const exports = runtime.wasmExports;
+        if (!exports) throw new Error("WASM exports not initialised");
+        const parts = restList(memory, [tag, value]).map(([argTag, argValue]) => {
+          exports.log(argTag, argValue);
+          return runtime.output.pop() ?? "";
+        });
+        runtime.output.push(parts.join(" "));
+      },
+    },
     equality: {
       // `==` on lists and tuples (see LIST_STRUCT_EQ_FX). Comparing elements never allocates,
       // so no list moves while this walk holds their addresses.

@@ -20,6 +20,7 @@ import {
   INPUT_FX,
   IS_STRING_FX,
   LEN_FX,
+  PRINT_ARGS_FX,
   PRINT_FX,
   MAKE_INT_FX,
   MAKE_LINKED_LIST_FX,
@@ -72,7 +73,7 @@ const funcHelper = <Arity extends number, HasVarArgs extends boolean = false>(
 
 const miscLib: LibFuncType[] = [
   funcHelper("len", 1).body(x => wasm.call(LEN_FX).args(x)),
-  funcHelper("print", 1, true).body(x => wasm.call(PRINT_FX).args(x)),
+  funcHelper("print", 0, true, true).body(rest => wasm.call(PRINT_ARGS_FX).args(rest)),
   funcHelper("str", 1).body(x => wasm.call(TO_STR_FX).args(x)),
   funcHelper("repr", 1).body(x => wasm.call(TO_REPR_FX).args(x)),
   funcHelper("error", 1, true).body(x => [wasm.call(PRINT_FX).args(x), wasm.unreachable()]),
