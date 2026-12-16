@@ -20,6 +20,8 @@ interface Occurrence {
   node: SyntaxNode;
   name: string;
   scope: Scope;
+  /** For a binding: from where on a read in a class body sees it (an assignment takes effect after its right-hand side). */
+  effective?: number;
 }
 
 const COMPREHENSIONS = new Set([
@@ -179,8 +181,12 @@ export class ScopeAnalysis {
       return undefined;
     }
     if (this.bindsLocally(scope, name)) {
+      const sites = scope.bindings.get(name) ?? [];
       const readsBeforeBinding =
-        scope.kind === "class" && node && node.from < this.firstBinding(scope, name).node.from;
+        scope.kind === "class" &&
+        node &&
+        !sites.some(site => site.node === node) &&
+        !sites.some(site => (site.effective ?? site.node.to) <= node.from);
       if (!readsBeforeBinding) return scope;
     }
     return this.lookupOutward(scope, name);
@@ -235,8 +241,8 @@ export class ScopeAnalysis {
     this.names.push({ node, name: this.text(node), scope });
   }
 
-  private bind(node: SyntaxNode, scope: Scope): void {
-    const occurrence = { node, name: this.text(node), scope };
+  private bind(node: SyntaxNode, scope: Scope, effective = node.to): void {
+    const occurrence = { node, name: this.text(node), scope, effective };
     this.names.push(occurrence);
     this.addBindings(scope, occurrence.name, [occurrence]);
   }
@@ -264,12 +270,12 @@ export class ScopeAnalysis {
     else this.visitChildren(node, scope);
   }
 
-  private visitTarget(node: SyntaxNode, scope: Scope): void {
-    if (node.name === "VariableName") this.bind(node, scope);
+  private visitTarget(node: SyntaxNode, scope: Scope, effective?: number): void {
+    if (node.name === "VariableName") this.bind(node, scope, effective);
     else if (
       ["TupleExpression", "ParenthesizedExpression", "ArrayExpression"].includes(node.name)
     ) {
-      for (const child of children(node)) this.visitTarget(child, scope);
+      for (const child of children(node)) this.visitTarget(child, scope, effective);
     } else this.visit(node, scope);
   }
 
@@ -343,14 +349,14 @@ export class ScopeAnalysis {
     const lastSign = parts.map(part => part.name).lastIndexOf("AssignOp");
     parts.forEach((part, i) => {
       if (part.name !== "TypeDef" && (lastSign === -1 || i < lastSign))
-        this.visitTarget(part, scope);
+        this.visitTarget(part, scope, node.to);
       else this.visit(part, scope);
     });
   }
 
   private visitUpdate(node: SyntaxNode, scope: Scope): void {
     children(node).forEach((part, i) => {
-      if (i === 0 && part.name === "VariableName") this.bind(part, scope);
+      if (i === 0 && part.name === "VariableName") this.bind(part, scope, node.to);
       else this.visit(part, scope);
     });
   }

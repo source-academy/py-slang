@@ -222,6 +222,15 @@ describe("occurrences", () => {
     ]);
   });
 
+  test("the right-hand side of an assignment in a class body is read before the assignment binds", () => {
+    const code = "x = 1\nclass C:\n    x = x + 1\n    y = x\n";
+    expect(occurrences("|" + code)).toEqual([range(0, 0, 1), range(2, 8, 9)]);
+    expect(occurrences(code.replace("    x = x", "    |x = x"))).toEqual([
+      range(2, 4, 5),
+      range(3, 8, 9),
+    ]);
+  });
+
   test("an augmented assignment and the walrus bind the name", () => {
     expect(occurrences("def f():\n    t += 1\n    return |t\n")).toEqual([
       range(1, 4, 5),
