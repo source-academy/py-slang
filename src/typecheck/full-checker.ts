@@ -28,6 +28,25 @@ export function hasTypeAnnotations(program: StmtNS.Stmt): boolean {
   return found;
 }
 
+// The last line of the `from __future__ import …` statements that start the program:
+// Python wants nothing else, not even an import, before them.
+function futureImportsEnd(program: StmtNS.Stmt): number {
+  if (!(program instanceof StmtNS.FileInput)) return 0;
+  let end = 0;
+  for (const statement of program.statements) {
+    if (
+      statement instanceof StmtNS.FromImport &&
+      statement.level === 0 &&
+      statement.module.lexeme === "__future__"
+    ) {
+      end = statement.endToken.line;
+    } else {
+      break;
+    }
+  }
+  return end;
+}
+
 // A program that py-slang cannot parse gets no check: running it reports the error.
 function parseProgram(source: string): StmtNS.Stmt | undefined {
   try {
@@ -82,16 +101,28 @@ export class FullPythonChecker {
     const program = parseProgram(source);
     if (!program) return [];
     const client = await this.client(hasTypeAnnotations(program) ? "strict" : "lax");
-    return this.advise(await client.check("main.py", source), 0);
+    return this.advise(await client.check("main.py", source));
   }
 
-  private advise(found: LspDiagnostic[], lineOffset: number): TypeDiagnostic[] {
-    return tidy(
-      found
-        .filter(d => (d.severity ?? 1) <= 2)
-        .map(d => toTypeDiagnostic(d, lineOffset))
-        .map(d => ({ ...d, severity: "warning" as const, message: `Type warning: ${d.message}` })),
-    );
+  private advise(
+    found: LspDiagnostic[],
+    chunkLine: (line: number) => number | undefined = line => line,
+  ): TypeDiagnostic[] {
+    const advice: TypeDiagnostic[] = [];
+    for (const finding of found.filter(d => (d.severity ?? 1) <= 2)) {
+      const d = toTypeDiagnostic(finding);
+      const line = chunkLine(d.line);
+      const endLine = chunkLine(d.endLine) ?? line;
+      if (line === undefined || endLine === undefined) continue;
+      advice.push({
+        ...d,
+        line,
+        endLine,
+        severity: "warning",
+        message: `Type warning: ${d.message}`,
+      });
+    }
+    return tidy(advice);
   }
 
   // The file `chunk_<i>.py` star-imports the file of the chunk before it, which has the names of all the
@@ -100,8 +131,9 @@ export class FullPythonChecker {
   // leaves out names that start with an underscore, as at run time). A variable that an earlier chunk
   // declared with a type is declared again, with that type, after it is imported under another name:
   // an imported name has no declared type, and `count = "many"` after `count: int = 0` must warn.
-  // Returns the number of lines that the imports take.
-  private addChunk(source: string, program: StmtNS.Stmt): number {
+  // The imports go after the `__future__` imports, if the chunk starts with some. Returns where they
+  // are in the file, to map the lines of the diagnostics back to the chunk.
+  private addChunk(source: string, program: StmtNS.Stmt): { after: number; length: number } {
     const own = topLevelNames(program, source);
     const index = this.chunkFiles.length;
     const header = index === 0 ? [] : [`from .chunk_${index - 1} import *`];
@@ -112,12 +144,14 @@ export class FullPythonChecker {
         `${name}: ${annotation} = __declared_${name}`,
       );
     }
-    this.chunkFiles.push([...header, source].join("\n"));
+    const after = futureImportsEnd(program);
+    const lines = source.split("\n");
+    this.chunkFiles.push([...lines.slice(0, after), ...header, ...lines.slice(after)].join("\n"));
     for (const name of own.definitions) this.declared.delete(name);
     for (const [name, annotation] of own.annotations)
       this.declared.set(name, { chunk: index, annotation });
     this.annotated ||= hasTypeAnnotations(program);
-    return header.length;
+    return { after, length: header.length };
   }
 
   /** Makes the chunks of an earlier session part of this one, without checking them. */
@@ -142,7 +176,7 @@ export class FullPythonChecker {
   private async checkChunkNow(source: string): Promise<TypeDiagnostic[]> {
     const program = parseProgram(source);
     if (!program) return [];
-    const headerLength = this.addChunk(source, program);
+    const header = this.addChunk(source, program);
     const index = this.chunkFiles.length - 1;
     const mode: FullCheckMode = this.annotated ? "strict" : "lax";
     const client = await this.client(mode);
@@ -153,7 +187,12 @@ export class FullPythonChecker {
     // The star import brings the name that this chunk defines again, with the type that it had.
     return this.advise(
       found.filter(d => !d.message.startsWith('Import symbol "')),
-      headerLength,
+      line =>
+        line <= header.after
+          ? line
+          : line > header.after + header.length
+            ? line - header.length
+            : undefined,
     );
   }
 

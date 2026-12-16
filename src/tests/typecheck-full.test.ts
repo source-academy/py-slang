@@ -195,6 +195,18 @@ describe("the checker of an evaluator", () => {
       session.dispose();
     });
 
+    test("a chunk that starts with a __future__ import is checked as written", async () => {
+      const session = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await session.chunkWarnings("seed = 1\n")).toEqual([]);
+      const found = await session.chunkWarnings(
+        'from __future__ import annotations\nv: int = "a"\nprint(seed)\n',
+      );
+      expect(found).toMatchObject([{ line: 2, rule: "reportAssignmentType" }]);
+      session.dispose();
+    });
+
     test("a function that is defined again in a later chunk is not a mistake", async () => {
       const session = new LazyFullChecker(
         () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
