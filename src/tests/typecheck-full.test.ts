@@ -132,8 +132,9 @@ describe("the checker of an evaluator", () => {
 
   describe("chunks of a session", () => {
     let lazy: LazyFullChecker;
+    let files: Record<"strict" | "lax", string>;
     beforeAll(async () => {
-      const files = {
+      files = {
         strict: await ensureFullPythonChecker("strict"),
         lax: await ensureFullPythonChecker("lax"),
       };
@@ -141,11 +142,41 @@ describe("the checker of an evaluator", () => {
         () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
       );
     }, CHECKER_SETUP_TIMEOUT_MS);
+    afterAll(() => lazy.dispose());
 
     test("a chunk uses the names of the earlier ones, and its warnings are lines of the chunk", async () => {
       expect(await lazy.chunkWarnings("def f(x: int) -> int:\n    return x\n")).toEqual([]);
       const found = await lazy.chunkWarnings("y = 1\nf('a')\n");
       expect(found).toMatchObject([{ line: 2, rule: "reportArgumentType" }]);
+    });
+
+    test("a chunk that ends the program does not make the next ones unreachable", async () => {
+      expect(await lazy.chunkWarnings("raise ValueError('stop')\n")).toEqual([]);
+      const found = await lazy.chunkWarnings("z: int = 'bad'\n");
+      expect(found).toMatchObject([{ line: 1, rule: "reportAssignmentType" }]);
+    });
+
+    test("a session that starts without annotations and then has some keeps the earlier names", async () => {
+      const fresh = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await fresh.chunkWarnings("def double(n):\n    return n * 2\n")).toEqual([]);
+      const found = await fresh.chunkWarnings("w: str = double(2)\nq = undefined_name\n");
+      expect(found.map(d => d.line)).toEqual([1, 2]);
+      fresh.dispose();
+    });
+
+    test("a checker that is started again is given the session", async () => {
+      let starts = 0;
+      const again = new LazyFullChecker(() => {
+        starts++;
+        return new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode])));
+      });
+      await again.chunkWarnings("val = 1\n");
+      again.dispose();
+      expect(await again.chunkWarnings("print(val)\n")).toEqual([]);
+      expect(starts).toBe(2);
+      again.dispose();
     });
 
     test("a chunk that does not parse has no warnings and does not stop the later ones", async () => {

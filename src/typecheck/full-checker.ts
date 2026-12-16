@@ -1,7 +1,8 @@
 import { StmtNS } from "../ast-types";
 import { parse } from "../parser/parser-adapter";
 import { traverseAST } from "../validator";
-import { PyrightClient, type WorkerFactory, type WorkerLike } from "./client";
+import { topLevelNames } from "./checker";
+import { PyrightClient, type LspDiagnostic, type WorkerFactory, type WorkerLike } from "./client";
 import { tidy, toTypeDiagnostic, type TypeDiagnostic } from "./diagnostics";
 
 /** Which library the program is checked against: see {@link FullPythonChecker}. */
@@ -48,6 +49,15 @@ function parseProgram(source: string): StmtNS.Stmt | undefined {
  */
 export class FullPythonChecker {
   private readonly clients: Partial<Record<FullCheckMode, Promise<PyrightClient>>> = {};
+  /** The file of each chunk of the session, `chunk_<i>.py`: its imports of earlier chunks, and the chunk. */
+  private readonly chunkFiles: string[] = [];
+  /** For each name that a chunk bound, the last chunk that did. */
+  private readonly bound = new Map<string, number>();
+  /** How many chunk files each worker has been given. */
+  private readonly sent: Record<FullCheckMode, number> = { strict: 0, lax: 0 };
+  /** Once a chunk has annotations the session is checked against the strict library. */
+  private annotated = false;
+  private chunkQueue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly workerFactory: (mode: FullCheckMode) => Promise<WorkerFactory>) {}
 
@@ -75,13 +85,73 @@ export class FullPythonChecker {
     const program = parseProgram(source);
     if (!program) return [];
     const client = await this.client(hasTypeAnnotations(program) ? "strict" : "lax");
-    const found = await client.check("main.py", source);
+    return this.advise(await client.check("main.py", source), 0);
+  }
+
+  /** The findings as warnings: the hints are left out, and the message says that the program still runs. */
+  private advise(found: LspDiagnostic[], lineOffset: number): TypeDiagnostic[] {
     return tidy(
       found
         .filter(d => (d.severity ?? 1) <= 2)
-        .map(d => toTypeDiagnostic(d))
+        .map(d => toTypeDiagnostic(d, lineOffset))
         .map(d => ({ ...d, severity: "warning" as const, message: `Type warning: ${d.message}` })),
     );
+  }
+
+  /**
+   * Adds a chunk to the session: the file `chunk_<i>.py` imports the names that earlier chunks bound,
+   * from the last chunk that bound each (not those that the chunk defines itself with `def`), so
+   * that a chunk that ends the program (`raise`, `error(...)`) does not make the next ones unreachable,
+   * as it would in one file. Returns the number of lines that the imports take.
+   */
+  private addChunk(source: string, program: StmtNS.Stmt): number {
+    const own = topLevelNames(program, source);
+    const imports = new Map<number, string[]>();
+    for (const [name, chunk] of this.bound) {
+      if (own.definitions.includes(name)) continue;
+      imports.set(chunk, [...(imports.get(chunk) ?? []), name]);
+    }
+    const header = [...imports]
+      .sort(([a], [b]) => a - b)
+      .map(([chunk, names]) => `from .chunk_${chunk} import ${names.join(", ")}`);
+    const index = this.chunkFiles.length;
+    this.chunkFiles.push([...header, source].join("\n"));
+    for (const name of own.all) this.bound.set(name, index);
+    this.annotated ||= hasTypeAnnotations(program);
+    return header.length;
+  }
+
+  /** Makes the chunks of an earlier session part of this one, without checking them. */
+  restore(sources: readonly string[]): void {
+    for (const source of sources) {
+      const program = parseProgram(source);
+      if (program) this.addChunk(source, program);
+    }
+  }
+
+  /**
+   * The warnings for a chunk of a REPL session, which can use the names of the chunks before it; its
+   * lines are the lines of the chunk. A chunk that py-slang cannot parse has none and is not part of the
+   * session: running it reports the error.
+   */
+  checkChunk(source: string): Promise<TypeDiagnostic[]> {
+    const run = this.chunkQueue.then(() => this.checkChunkNow(source));
+    this.chunkQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async checkChunkNow(source: string): Promise<TypeDiagnostic[]> {
+    const program = parseProgram(source);
+    if (!program) return [];
+    const headerLength = this.addChunk(source, program);
+    const index = this.chunkFiles.length - 1;
+    const mode: FullCheckMode = this.annotated ? "strict" : "lax";
+    const client = await this.client(mode);
+    for (let k = this.sent[mode]; k < index; k++)
+      await client.check(`chunk_${k}.py`, this.chunkFiles[k]);
+    const found = await client.check(`chunk_${index}.py`, this.chunkFiles[index]);
+    this.sent[mode] = index + 1;
+    return this.advise(found, headerLength);
   }
 
   dispose(): void {
@@ -96,7 +166,7 @@ export class FullPythonChecker {
  */
 export class LazyFullChecker {
   private checker?: FullPythonChecker;
-  /** The chunks of the session that parse, in order: a later chunk uses their names. */
+  /** The chunks of the session that parse, in order: a checker that is started again is given them. */
   private readonly session: string[] = [];
 
   constructor(private readonly start: () => FullPythonChecker) {}
@@ -110,30 +180,44 @@ export class LazyFullChecker {
     try {
       return await checker.check(source);
     } catch {
-      if (this.checker === checker) this.checker = undefined;
-      checker.dispose();
+      this.drop(checker);
       return [];
     }
   }
 
   /**
-   * The warnings for a chunk of a REPL session, checked together with the chunks before it so that it
-   * can use their names; positions are positions in the chunk. A chunk that does not parse has none and
-   * is not part of the session: running it reports the error, and the chunks after it are still checked.
+   * The warnings for a chunk of a REPL session, which can use the names of the chunks before it; its
+   * lines are the lines of the chunk. A chunk that does not parse has none and is not part of the
+   * session: running it reports the error, and the chunks after it are still checked.
    */
   async chunkWarnings(chunk: string): Promise<TypeDiagnostic[]> {
     if (!parseProgram(chunk)) return [];
-    const before = this.session.join("\n");
-    const offset = before === "" ? 0 : before.split("\n").length;
-    this.session.push(chunk.replace(/\n$/, ""));
-    const found = await this.warnings(before === "" ? chunk : `${before}\n${chunk}`);
-    return found
-      .filter(d => d.line > offset)
-      .map(d => ({ ...d, line: d.line - offset, endLine: Math.max(1, d.endLine - offset) }));
+    const checker = this.get();
+    this.session.push(chunk);
+    try {
+      return await checker.checkChunk(chunk);
+    } catch {
+      this.drop(checker);
+      return [];
+    }
+  }
+
+  dispose(): void {
+    this.checker?.dispose();
+    this.checker = undefined;
+  }
+
+  private drop(checker: FullPythonChecker): void {
+    if (this.checker === checker) this.checker = undefined;
+    checker.dispose();
   }
 
   private get(): FullPythonChecker {
-    return (this.checker ??= this.start());
+    if (!this.checker) {
+      this.checker = this.start();
+      this.checker.restore(this.session);
+    }
+    return this.checker;
   }
 }
 
