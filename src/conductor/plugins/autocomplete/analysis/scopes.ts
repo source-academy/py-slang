@@ -3,10 +3,14 @@ import { parser } from "@lezer/python";
 
 type ScopeKind = "module" | "function" | "class" | "comprehension";
 
+type Interval = { from: number; to: number };
+
 interface Scope {
   kind: ScopeKind;
   node: SyntaxNode;
   parent: Scope | null;
+  extent: Interval;
+  islands: Interval[];
   bindings: Map<string, Occurrence[]>;
   globals: Set<string>;
   nonlocals: Set<string>;
@@ -30,6 +34,20 @@ const children = (node: SyntaxNode): SyntaxNode[] => {
   for (let child = node.firstChild; child; child = child.nextSibling) result.push(child);
   return result;
 };
+
+const subtract = (spans: Interval[], holes: Interval[]): Interval[] =>
+  holes.reduce<Interval[]>(
+    (rest, hole) =>
+      rest.flatMap(span =>
+        hole.to <= span.from || hole.from >= span.to
+          ? [span]
+          : [
+              { from: span.from, to: hole.from },
+              { from: hole.to, to: span.to },
+            ].filter(part => part.to > part.from),
+      ),
+    spans,
+  );
 
 /**
  * The names of a program and what they refer to, by Python's rules: the scope of a name is the
@@ -80,14 +98,40 @@ export class ScopeAnalysis {
       .sort((a, b) => a.from - b.from);
   }
 
-  /** The extent of the scope that the name at `node` declares; none if `node` is not its declaration. */
-  scopeDeclaredAt(node: SyntaxNode): { from: number; to: number } | undefined {
+  /**
+   * The text in which the name that `node` declares is that name, in the order of the code: the scope
+   * with the holes where an inner scope has a name of its own. Nothing if `node` is not a declaration.
+   */
+  scopeDeclaredAt(node: SyntaxNode): Interval[] | undefined {
     const target = this.targetOf(node);
     if (!target || this.firstBinding(target.scope, target.name).node !== node) return undefined;
-    const { from } = target.scope.node;
-    let to = target.scope.node.to;
-    while (to > from && /\s/.test(this.code[to - 1])) to--;
-    return { from: target.scope.kind === "module" ? 0 : from, to };
+    const spans = this.scopes
+      .filter(scope => this.lookup({ scope, name: target.name }) === target.scope)
+      .flatMap(scope => this.ownText(scope))
+      .sort((a, b) => a.from - b.from);
+    const merged: Interval[] = [];
+    for (const span of spans) {
+      const last = merged[merged.length - 1];
+      if (last && span.from <= last.to) last.to = Math.max(last.to, span.to);
+      else merged.push({ ...span });
+    }
+    return merged
+      .map(({ from, to }) => {
+        while (to > from && /\s/.test(this.code[to - 1])) to--;
+        return { from, to };
+      })
+      .filter(({ from, to }) => to > from || target.scope.kind === "module");
+  }
+
+  private regionOf(scope: Scope): Interval[] {
+    return subtract([scope.extent], scope.islands);
+  }
+
+  private ownText(scope: Scope): Interval[] {
+    const inner = this.scopes
+      .filter(other => other.parent === scope)
+      .flatMap(other => this.regionOf(other));
+    return subtract(this.regionOf(scope), inner);
   }
 
   private targetOf(node: SyntaxNode): { scope: Scope; name: string } | undefined {
@@ -110,7 +154,7 @@ export class ScopeAnalysis {
     return this.resolved.get(occurrence);
   }
 
-  private lookup({ scope, name }: Occurrence): Scope | undefined {
+  private lookup({ scope, name }: Pick<Occurrence, "scope" | "name">): Scope | undefined {
     if (scope.globals.has(name)) return this.module.bindings.has(name) ? this.module : undefined;
     if (scope.nonlocals.has(name)) {
       for (let s = scope.parent; s; s = s.parent) {
@@ -130,12 +174,27 @@ export class ScopeAnalysis {
       kind,
       node,
       parent,
+      extent: this.extentOf(kind, node),
+      islands: [],
       bindings: new Map(),
       globals: new Set<string>(),
       nonlocals: new Set<string>(),
     };
     this.scopes.push(scope);
     return scope;
+  }
+
+  private extentOf(kind: ScopeKind, node: SyntaxNode): Interval {
+    if (kind === "module") return { from: 0, to: this.code.length };
+    const start =
+      kind === "class" ? node.getChild("Body") : (node.getChild("ParamList") ?? undefined);
+    if (kind === "class")
+      return start ? { from: start.from, to: start.to } : { from: node.to, to: node.to };
+    return { from: start?.from ?? node.from, to: node.to };
+  }
+
+  private addIsland(scope: Scope, node: SyntaxNode): void {
+    if (node.name !== this.text(node)) scope.islands.push({ from: node.from, to: node.to });
   }
 
   private addBindings(scope: Scope, name: string, sites: Occurrence[]): void {
@@ -192,10 +251,11 @@ export class ScopeAnalysis {
     for (const param of children(list)) {
       if (param.name === "AssignOp") afterDefaultSign = true;
       else if (param.name === ",") afterDefaultSign = false;
-      else if (param.name === "VariableName") {
-        if (afterDefaultSign) this.use(param, outer);
-        else this.bind(param, inner);
-      } else this.visit(param, outer);
+      else if (param.name === "VariableName" && !afterDefaultSign) this.bind(param, inner);
+      else {
+        this.addIsland(inner, param);
+        this.visit(param, outer);
+      }
     }
   }
 
@@ -207,7 +267,11 @@ export class ScopeAnalysis {
     for (const part of parts) {
       if (part === name) continue;
       if (part.name === "ParamList") this.visitParams(part, inner, scope);
-      else this.visit(part, part.name === "Body" ? inner : scope);
+      else if (part.name === "Body") this.visit(part, inner);
+      else {
+        this.addIsland(inner, part);
+        this.visit(part, scope);
+      }
     }
   }
 
@@ -240,7 +304,10 @@ export class ScopeAnalysis {
         iterables++;
       } else if (part.name === "if") mode = "condition";
       else if (mode === "target") this.visitTarget(part, inner);
-      else this.visit(part, mode === "iterable" && iterables === 1 ? scope : inner);
+      else if (mode === "iterable" && iterables === 1) {
+        this.addIsland(inner, part);
+        this.visit(part, scope);
+      } else this.visit(part, inner);
     }
   }
 

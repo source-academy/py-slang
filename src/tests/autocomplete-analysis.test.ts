@@ -260,7 +260,7 @@ describe("scope", () => {
 
   test("of a parameter, and of a name assigned in a function, is the function", () => {
     const code = "def f(a):\n    b = a\n    return b\nprint(1)\n";
-    const whole = [{ start: { line: 0, character: 0 }, end: { line: 2, character: 12 } }];
+    const whole = [{ start: { line: 0, character: 5 }, end: { line: 2, character: 12 } }];
     expect(scope(code.replace("f(a", "f(|a"))).toEqual(whole);
     expect(scope(code.replace("b = a", "|b = a"))).toEqual(whole);
   });
@@ -277,9 +277,46 @@ describe("scope", () => {
     expect(scope("print|(1)\n")).toEqual([]);
   });
 
-  test("of a loop variable of a comprehension is the comprehension", () => {
+  test("of a loop variable of a comprehension is the comprehension, without its first iterable", () => {
     expect(scope("ys = [i for |i in range(3)]\n")).toEqual([
-      { start: { line: 0, character: 5 }, end: { line: 0, character: 26 } },
+      range(0, 5, 16),
+      { start: { line: 0, character: 25 }, end: { line: 0, character: 26 } },
+    ]);
+  });
+
+  test("of a global has holes where a function has a name of its own", () => {
+    const code = "g = 1\ndef f(g):\n    return g\nprint(g)\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 1, character: 5 } },
+      { start: { line: 3, character: 0 }, end: { line: 3, character: 8 } },
+    ]);
+  });
+
+  test("of a global has holes for a lambda, a comprehension and a local, but not for the default of a parameter", () => {
+    const code =
+      "g = 1\nh = lambda g: g\nys = [g for g in [g]]\ndef f(a=g):\n    g = 2\n    return g\nprint(g)\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 1, character: 10 } },
+      { start: { line: 1, character: 15 }, end: { line: 2, character: 4 } },
+      { start: { line: 2, character: 17 }, end: { line: 2, character: 20 } },
+      { start: { line: 2, character: 21 }, end: { line: 3, character: 5 } },
+      { start: { line: 3, character: 8 }, end: { line: 3, character: 9 } },
+      { start: { line: 6, character: 0 }, end: { line: 6, character: 8 } },
+    ]);
+  });
+
+  test("of a global does not stop at a class body that has the name, for the methods see the global", () => {
+    const code = "g = 1\nclass C:\n    g = 2\n    def f(self):\n        return g\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 1, character: 7 } },
+      { start: { line: 3, character: 9 }, end: { line: 4, character: 16 } },
+    ]);
+  });
+
+  test("of a global that a function declares global is not cut at that function", () => {
+    const code = "g = 1\ndef f():\n    global g\n    g = 2\n";
+    expect(scope("|" + code)).toEqual([
+      { start: { line: 0, character: 0 }, end: { line: 3, character: 9 } },
     ]);
   });
 });

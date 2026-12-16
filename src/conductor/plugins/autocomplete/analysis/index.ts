@@ -53,6 +53,5 @@ export function definitionAt(code: string, position: AnalysisPosition): Analysis
 /** The scope of the name that is declared at `position`; none for a use. */
 export function scopeAt(code: string, position: AnalysisPosition): AnalysisRange[] {
   const { text, analysis, name } = analyse(code, position);
-  const scope = name && analysis.scopeDeclaredAt(name.node);
-  return scope ? [text.range(scope)] : [];
+  return ((name && analysis.scopeDeclaredAt(name.node)) ?? []).map(span => text.range(span));
 }
