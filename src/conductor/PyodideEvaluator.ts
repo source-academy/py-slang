@@ -21,6 +21,7 @@ import { Group } from "../stdlib/utils";
 import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
 
 /** The `sourceacademy-sicp` (python/) submodule backing each stdlib group —
@@ -203,6 +204,7 @@ abstract class PyodideEvaluatorBase extends BasicEvaluator {
   constructor(conductor: IRunnerPlugin, sicpModules: readonly string[] | "*", variant: number) {
     super(conductor);
     registerAutoCompletePlugin(conductor, variant);
+    registerEditorCommandsPlugin(conductor, variant);
     this.dataHandler = new GenericDataHandler(variant);
     this.pyodide = loadPyodideGeneric().then(async pyodide => {
       await pyodide.loadPackage("micropip");

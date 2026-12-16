@@ -18,6 +18,7 @@ import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandle
 import { EvaluatorError } from "./errors";
 import { Py2JsDataVisualizerRunnerPlugin } from "./dataVisualizer/Py2JsDataVisualizerRunnerPlugin";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 
 /**
  * Compiles Python to a WASM module and runs it via compileToWasmAndRun.
@@ -55,6 +56,7 @@ class PyWasmEvaluator extends BasicEvaluator {
   protected constructor(conductor: IRunnerPlugin, chapter: number, groups: Group[]) {
     super(conductor);
     registerAutoCompletePlugin(conductor, chapter);
+    registerEditorCommandsPlugin(conductor, chapter);
     this.chapter = chapter;
     this.groups = groups;
     this.dataHandler = new GenericDataHandler(chapter);
