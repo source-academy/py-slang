@@ -21,7 +21,8 @@ import { Group } from "../stdlib/utils";
 import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
-import { browserFullPythonChecker, LazyFullChecker, type TypeDiagnostic } from "../typecheck";
+import { TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
+import { browserFullPythonChecker, LazyFullChecker } from "../typecheck";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
 
 /** The `sourceacademy-sicp` (python/) submodule backing each stdlib group —
@@ -511,32 +512,28 @@ export class PyodideEvaluator4 extends ChapterPyodideEvaluator {
  * rather than a chapter's subset.
  *
  * Every chunk is also type-checked, beside the run and only as advice (src/typecheck/full-checker.ts):
- * the worker is fetched when the first chunk arrives, and a program is never held up for it. */
+ * the worker is fetched when the first chunk arrives, a program is never held up for it, and the
+ * warnings go to the editor over the channel of TypeWarningsPlugin. Where there is no web worker (Node)
+ * there is no check. */
 export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
   private readonly typeChecker?: LazyFullChecker;
+  private readonly typeWarningsPlugin?: TypeWarningsPlugin;
   /** The chunks that were checked, so that a chunk can use the names of the earlier ones. */
   private readonly checked: string[] = [];
-  private warnings: TypeDiagnostic[] = [];
 
-  /** @param typeChecker `undefined` where there is no web worker (Node) and `null` for no type check. */
-  constructor(conductor: IRunnerPlugin, typeChecker?: LazyFullChecker | null) {
+  /** @param typeChecker the check to use instead of the one that fetches its workers (the tests). */
+  constructor(conductor: IRunnerPlugin, typeChecker?: LazyFullChecker) {
     super(conductor, "*", FULL_PYTHON_VARIANT);
     this.typeChecker =
-      typeChecker === null
+      typeChecker ??
+      (typeof Worker === "undefined"
         ? undefined
-        : (typeChecker ??
-          (typeof Worker === "undefined"
-            ? undefined
-            : new LazyFullChecker(() => browserFullPythonChecker())));
+        : new LazyFullChecker(() => browserFullPythonChecker()));
+    if (this.typeChecker) this.typeWarningsPlugin = conductor.registerPlugin(TypeWarningsPlugin);
   }
 
   protected validateChunk(): void {
     // No-op: Python Full accepts anything CPython itself accepts.
-  }
-
-  /** The warnings that the type check found in the latest chunk that it has finished. */
-  get typeWarnings(): readonly TypeDiagnostic[] {
-    return this.warnings;
   }
 
   protected override checkTypes(chunk: string): void {
@@ -545,10 +542,11 @@ export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
     const offset = before === "" ? 0 : before.split("\n").length;
     this.checked.push(chunk.replace(/\n$/, ""));
     void this.typeChecker.warnings(before === "" ? chunk : `${before}\n${chunk}`).then(found => {
-      // TODO(#632): send these to the editor, once the conductor can carry diagnostics.
-      this.warnings = found
-        .filter(d => d.line > offset)
-        .map(d => ({ ...d, line: d.line - offset, endLine: Math.max(1, d.endLine - offset) }));
+      this.typeWarningsPlugin?.publish(
+        found
+          .filter(d => d.line > offset)
+          .map(d => ({ ...d, line: d.line - offset, endLine: Math.max(1, d.endLine - offset) })),
+      );
     });
   }
 }

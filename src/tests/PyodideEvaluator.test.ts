@@ -14,6 +14,7 @@ import {
   PyodideEvaluator4,
   PyodideEvaluatorFull,
 } from "../conductor/PyodideEvaluator";
+import { TypeWarningsPlugin } from "../conductor/plugins/TypeWarningsPlugin";
 
 const PYODIDE_TIMEOUT = 60_000;
 /** set_timeout/clear_all_timeout: implemented only by py2js so far
@@ -218,25 +219,40 @@ describe("PyodideEvaluatorFull", () => {
 });
 
 describe("PyodideEvaluatorFull type check", () => {
+  /** A conductor that gives the evaluator a plugin that records what it is asked to publish. */
+  function conductorWithWarnings() {
+    const mock = makeMockConductor();
+    const published: { line: number }[][] = [];
+    (mock.conductor as unknown as { registerPlugin: unknown }).registerPlugin = (
+      plugin: unknown,
+    ) =>
+      plugin === TypeWarningsPlugin
+        ? { publish: (w: { line: number }[]) => published.push(w) }
+        : undefined;
+    return { ...mock, published };
+  }
+  const warningAtLastLine = (source: string) => {
+    const line = source.split("\n").length;
+    return {
+      severity: "warning" as const,
+      message: "Type warning: x",
+      original: "x",
+      line,
+      column: 0,
+      endLine: line,
+      endColumn: 1,
+    };
+  };
+
   test(
-    "warns beside the run, never changes its result, and sees the names of earlier chunks",
+    "publishes warnings beside the run, never changes its result, and sees the names of earlier chunks",
     async () => {
-      const { conductor, results, errors, outputs } = makeMockConductor();
+      const { conductor, results, errors, outputs, published } = conductorWithWarnings();
       const seen: string[] = [];
       const checker = {
         warnings: (source: string) => {
           seen.push(source);
-          return Promise.resolve([
-            {
-              severity: "warning" as const,
-              message: "Type warning: x",
-              original: "x",
-              line: source.split("\n").length,
-              column: 0,
-              endLine: source.split("\n").length,
-              endColumn: 1,
-            },
-          ]);
+          return Promise.resolve([warningAtLastLine(source)]);
         },
       };
       const evaluator = new PyodideEvaluatorFull(conductor, checker as never);
@@ -249,22 +265,23 @@ describe("PyodideEvaluatorFull type check", () => {
       expect(results).toEqual([undefined, undefined]);
       expect(outputs).toEqual(["1"]);
       expect(seen).toEqual(["x = 1\n", "x = 1\nprint(x)\n"]);
-      expect(evaluator.typeWarnings).toMatchObject([{ line: 1 }]);
+      expect(published).toMatchObject([[{ line: 1 }], [{ line: 1 }]]);
     },
     PYODIDE_TIMEOUT,
   );
 
   test(
-    "a type check that fails does not touch the run",
+    "a chunk without warnings publishes an empty list, which clears the earlier ones",
     async () => {
-      const { conductor, results, errors } = makeMockConductor();
+      const { conductor, results, errors, published } = conductorWithWarnings();
       const evaluator = new PyodideEvaluatorFull(conductor, {
         warnings: () => Promise.resolve([]),
       } as never);
       await evaluator.evaluateChunk("1 + 1\n");
+      await new Promise(done => setTimeout(done, 0));
       expect(errors).toEqual([]);
       expect(results).toEqual([undefined]);
-      expect(evaluator.typeWarnings).toEqual([]);
+      expect(published).toEqual([[]]);
     },
     PYODIDE_TIMEOUT,
   );
