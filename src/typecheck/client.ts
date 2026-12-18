@@ -61,26 +61,37 @@ export class PyrightClient {
       this.fail(new Error(`the type checker's worker failed: ${String(event)}`));
   }
 
-  /** Starts the language server with optional additional files indexed by name. */
+  /** Starts the server within timeoutMs; a failed start terminates all workers it created. */
   static async start(
     createWorker: WorkerFactory,
     files: Record<string, string> = {},
+    timeoutMs = DEFAULT_TIMEOUT_MS,
   ): Promise<PyrightClient> {
     const client = new PyrightClient(createWorker(), createWorker);
-    client.worker.postMessage({ type: "browser/boot", mode: "foreground" });
-    const embedded = Object.fromEntries(
-      Object.entries(files).map(([name, text]) => [`${WORKSPACE_ROOT}/${name}`, text]),
+    const deadline = setTimeout(
+      () => client.fail(new Error(`the type checker did not initialize within ${timeoutMs} ms`)),
+      timeoutMs,
     );
-    await client.request("initialize", {
-      processId: null,
-      rootUri: `file://${WORKSPACE_ROOT}`,
-      workspaceFolders: [{ uri: `file://${WORKSPACE_ROOT}`, name: "workspace" }],
-
-      capabilities: { textDocument: { publishDiagnostics: {} } },
-      initializationOptions: { files: embedded },
-    });
-    client.notify("initialized", {});
-    return client;
+    try {
+      client.worker.postMessage({ type: "browser/boot", mode: "foreground" });
+      const embedded = Object.fromEntries(
+        Object.entries(files).map(([name, text]) => [`${WORKSPACE_ROOT}/${name}`, text]),
+      );
+      await client.request("initialize", {
+        processId: null,
+        rootUri: `file://${WORKSPACE_ROOT}`,
+        workspaceFolders: [{ uri: `file://${WORKSPACE_ROOT}`, name: "workspace" }],
+        capabilities: { textDocument: { publishDiagnostics: {} } },
+        initializationOptions: { files: embedded },
+      });
+      client.notify("initialized", {});
+      return client;
+    } catch (error) {
+      client.dispose();
+      throw error;
+    } finally {
+      clearTimeout(deadline);
+    }
   }
 
   /** Checks a new version of a file and returns its diagnostics, including warnings and hints. */
@@ -91,9 +102,14 @@ export class PyrightClient {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     this.fail(new Error("the type checker was disposed"));
-    for (const worker of this.workers) worker.terminate();
+    for (const worker of this.workers) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+    }
     this.workers.length = 0;
   }
 
