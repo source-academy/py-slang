@@ -412,19 +412,10 @@ export class Py2JsSession {
       this.rt.setPendingImports(bindings);
     }
 
-    if (imports || resolver.referencedNames.has("input") || this.rt.compilingPrelude) {
-      const js = compileProgram(ast, Object.keys(this.rt.builtins), {
-        mode: "dual",
-        repl: { priorGlobals },
-      });
-      await new AsyncFunction("__py", js)(this.rt);
-      return;
-    }
-
     const js = compileProgram(ast, Object.keys(this.rt.builtins), {
-      mode: "sync",
+      mode: "dual",
       repl: { priorGlobals },
     });
-    new Function("__py", js)(this.rt);
+    await new AsyncFunction("__py", js)(this.rt);
   }
 }
