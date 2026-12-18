@@ -8,6 +8,15 @@ export type { ProposedChunk } from "./checker";
 export { PyrightClient } from "./client";
 export type { LspDiagnostic, WorkerFactory, WorkerLike } from "./client";
 export { TYPED_PYTHON_4_CONFIG } from "./config";
+export { FULL_PYTHON_CONFIG } from "./full-config";
+export { loosenPrelude } from "./full-prelude";
+export {
+  browserFullPythonChecker,
+  FullPythonChecker,
+  hasTypeAnnotations,
+  LazyFullChecker,
+} from "./full-checker";
+export type { FullCheckMode } from "./full-checker";
 export { LazyChecker, startBrowserChecker, TYPED_PY4_CHECKER_URL } from "./loader";
 export { toStub, MODULE_DESCRIPTION_VERSION, UnknownDescriptionError } from "./module-description";
 export type { ModuleDescription, TypeDescription } from "./module-description";
