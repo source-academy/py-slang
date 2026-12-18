@@ -1,24 +1,6 @@
-/**
- * The Python {@link SyntaxProfile}: the data the host renderer uses to display Python surface syntax.
- *
- * The stepper host is language-agnostic — it renders a structural (estree-shaped) AST and knows no
- * language's grammar. Each language ships a profile describing how to render its node types; the host
- * is a generic interpreter of these profiles. So Python's surface syntax (`lambda`/`def`/`a if c else
- * b`, `:`-introduced indented suites, no semicolons/braces) lives **here**, in the language plugin,
- * not in the host. A new language becomes renderable by shipping its own profile — the host is never
- * edited.
- *
- * A template is an ordered list of parts (see `SyntaxTemplatePart`): literal tokens, child-node
- * references (`child`/`list`/`block`/`lines`), node properties (`prop`), and conditional groups
- * (`when`). The precedence maps let the host insert parentheses generically (e.g. `(1 + 2) * 3`).
- */
+import type { SyntaxProfile } from "@sourceacademy/common-stepper";
 
-import type { SyntaxProfile, SyntaxTemplatePart } from "@sourceacademy/common-stepper";
-
-// `hoverText` (see below) is a whole extra top-level `SyntaxProfile` field the currently-installed
-// `@sourceacademy/common-stepper` doesn't know about yet, so this object is typed by inference here and
-// only asserted to `SyntaxProfile` at the end — an explicit `: SyntaxProfile` annotation on this
-// declaration would make TypeScript's excess-property check reject `hoverText` outright.
+/** Python rendering rules for the shared stepper host. */
 export const pythonSyntaxProfile = {
   templates: {
     // Program / statements
@@ -99,21 +81,14 @@ export const pythonSyntaxProfile = {
       { child: "body" },
     ],
     ArrayExpression: ["[", { list: "elements", sep: ", " }, "]"],
-    // An opaque module value (e.g. a `rune` Rune) — see `ast.ts`'s `opaqueValue`. Rendered as its
-    // thumbnail (`dataUrl`, an inline image, DrRacket-style) when the underlying module attached one
-    // (source-academy/modules#879), falling back to `<label>` text otherwise.
-    //
-    // The `image`/`unless` template-part kinds this uses are implemented in
-    // `@sourceacademy/common-stepper`/`web-stepper` (source-academy/plugins) but not yet in the
-    // version this package depends on — the cast below can be dropped once that version ships and
-    // the dependency is bumped.
+    // Opaque values use a thumbnail when the module supplies one.
     Opaque: [
       { image: "dataUrl", altProp: "label" },
       {
         unless: "dataUrl",
         parts: [{ token: "<", cls: "identifier" }, { prop: "label", cls: "identifier" }, ">"],
       },
-    ] as unknown as SyntaxTemplatePart[],
+    ],
   },
 
   // Parenthesisation precedence (higher binds tighter). Mirrors Python's grammar; the host wraps a
@@ -167,12 +142,8 @@ export const pythonSyntaxProfile = {
   // `module function heart`-style — reading its already-formatted text from the node's own `hoverText`
   // property. Unlike `functionValues` this doesn't collapse or replace the inline rendering (there's no
   // body to collapse to begin with); it's added on top.
-  //
-  // `hoverText` is implemented in `@sourceacademy/common-stepper`/`web-stepper` (source-academy/plugins)
-  // but not yet in the version this package depends on — the cast below can be dropped once that
-  // version ships and the dependency is bumped (see `Opaque`'s identical note above).
   hoverText: [
     { type: "Builtin", textProp: "hoverText" },
     { type: "ModuleFunction", textProp: "hoverText" },
   ],
-} as unknown as SyntaxProfile;
+} satisfies SyntaxProfile;
