@@ -150,7 +150,7 @@ export function numberLiteral(n: number, pyFloat: boolean): StepNode {
 /**
  * A Python `complex` value: a plain `{real, imag}` pair, deliberately *not* a class instance (unlike
  * py-slang's own `PyComplexNumber`, which the real evaluator uses) — every {@link StepNode} must stay a
- * plain, structured-clone-able object with no methods (see the module doc comment), and {@link clone}
+ * plain, structured-clone-able object with no methods (see the module doc comment), and {@link cloneStepNode}
  * would silently strip a class instance's prototype (and so its methods) on the very first
  * substitution. Arithmetic on this shape lives in `reduce.ts` (mirroring how `intBinary`/`floatBinary`
  * sit there rather than in this module), next to the other binary-operator contractions.
@@ -287,30 +287,36 @@ export function isEmptyList(node: StepNode): boolean {
 /*                               Cloning                                       */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Deep-clones a stepper node, producing fresh object identities throughout. Used when substituting a
- * value into several occurrences so that each occurrence is a distinct object (markers and node-id
- * assignment rely on the per-step AST being a proper tree).
- */
-export function clone<T>(value: T, seen: Map<object, unknown> = new Map()): T {
-  if (value !== null && typeof value === "object") {
-    // Cyclic values (see {@link tieKnot}) clone to cyclic copies instead of recursing forever.
-    const prior = seen.get(value);
-    if (prior !== undefined) return prior as T;
-    if (Array.isArray(value)) {
-      const arr: unknown[] = [];
-      seen.set(value, arr);
-      for (const v of value) arr.push(clone(v, seen));
-      return arr as unknown as T;
-    }
-    const out: Record<string, unknown> = {};
-    seen.set(value, out);
-    for (const key of Object.keys(value)) {
-      out[key] = clone((value as Record<string, unknown>)[key], seen);
-    }
-    return out as T;
+/** Copies enumerable string properties of a stepper node. Keeps cycles, shared references, and function identity; rejects non-plain objects. */
+export function cloneStepNode(value: StepNode): StepNode {
+  return cloneStepData(value, new Map()) as StepNode;
+}
+
+function cloneStepData(value: unknown, seen: Map<object, unknown>): unknown {
+  if (value === null || typeof value !== "object") return value;
+  const prior = seen.get(value);
+  if (prior !== undefined) return prior;
+  if (Array.isArray(value)) {
+    const array: unknown[] = [];
+    seen.set(value, array);
+    for (const item of value) array.push(cloneStepData(item, seen));
+    return array;
   }
-  return value;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError("Stepper data must contain only plain objects and arrays");
+  }
+  const result: Record<string, unknown> = {};
+  seen.set(value, result);
+  for (const key of Object.keys(value)) {
+    Object.defineProperty(result, key, {
+      value: cloneStepData(Reflect.get(value, key), seen),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return result;
 }
 
 const KNOT = "\u0000knot";
@@ -667,7 +673,7 @@ function substituteOrTagOf(
   switch (node.type) {
     case "Identifier":
       if (node.name !== name) return node;
-      return tagOnly ? { ...node, unboundLocal: true } : clone(value);
+      return tagOnly ? { ...node, unboundLocal: true } : cloneStepNode(value);
     case "ArrowFunctionExpression": {
       if (paramNames(node).includes(name)) return node;
       const avoided = avoidCapture(node, value);

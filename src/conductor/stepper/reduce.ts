@@ -41,7 +41,7 @@ import {
   type ComplexValue,
   type StepNode,
   assignedNamesOf,
-  clone,
+  cloneStepNode,
   complexLiteral,
   isComplexValue,
   isEmptyList,
@@ -616,7 +616,7 @@ function contractLogical(node: StepNode): ReduceResult | null {
   }
   const leftTruthy = left.value === true;
   const takeLeft = op === "and" ? !leftTruthy : leftTruthy;
-  const chosen = clone(takeLeft ? left : right);
+  const chosen = cloneStepNode(takeLeft ? left : right);
   const explanation =
     op === "and"
       ? leftTruthy
@@ -644,7 +644,7 @@ function contractConditional(node: StepNode): ReduceResult | null {
     throw new Error(`TypeError: predicate type must be 'bool', not '${operandTypeName(test)}'`);
   }
   const truthy = test.value === true;
-  const chosen = clone((truthy ? node.consequent : node.alternate) as StepNode);
+  const chosen = cloneStepNode((truthy ? node.consequent : node.alternate) as StepNode);
   const branch = truthy ? "consequent" : "alternative";
   return {
     node: chosen,
@@ -889,7 +889,7 @@ async function contractCall(node: StepNode, context: StepperContext): Promise<Re
         : { type: "BlockStatement", body: stmts };
   }
 
-  let result = clone(body);
+  let result = cloneStepNode(body);
   // Bind the function's own name to itself in the body first, so recursive calls resolve (each one
   // stays a compact mu-term; expansion is bounded by the step limit, as in Source). A parameter of
   // the same name shadows it, so skip that case — and `substitute` never descends into the bound
