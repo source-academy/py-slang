@@ -64,10 +64,11 @@ instantiate via `new Function`/`AsyncFunction` → run against a fresh
   environment (`__py.def2`) — a sync body (used by `rt.call` and by TS
   modules calling back into Python, e.g. sampling a sound wave) and an
   async body in which every call is `await __py.acall(...)` (used on the
-  program's async spine, so a module round-trip can suspend). `Py2JsSession`
-  picks dual mode automatically, but only for chunks that actually import
-  something (`hasImports` in `moduleInterop.ts`) — everything else stays on
-  the fast sync path.
+  program's async spine, so a module round-trip can suspend).
+  `Py2JsSession` uses dual mode for every chunk, including preludes.
+  A function from an earlier chunk can then call an asynchronous import through an alias or callback.
+  Synchronous module callbacks still use the synchronous body.
+  The one-shot `runCodePy2Js` API keeps its synchronous mode.
 - **REPL** (`options.repl`, used by `Py2JsSession`): one chunk of a
   persistent session. Top-level bindings — this chunk's and every earlier
   chunk's — live in the runtime's `globals` dictionary instead of `let`
@@ -138,9 +139,8 @@ bridge's tagged round-trip is structurally the wrong shape for them:
   (async) in the CSE machine but plain synchronous code here; `input` is
   dual-bodied (`def2`) and `asyncOnly`, exactly like an imported module
   function, round-tripping through the conductor evaluator's `requestInput`
-  hook — a REPL chunk that calls it, at any nesting depth, compiles in dual
-  mode even with no imports of its own (`Resolver.referencedNames`); `arity`
-  is native because py2js functions aren't CSE closures.
+  hook. Persistent sessions compile every chunk in dual mode, so an indirect input call can suspend.
+  `arity` is native because py2js functions are not CSE closures.
 - `set_head`/`set_tail` (chapter 3) — the generic bridge converts an
   argument into a _fresh_ CSE-side value, so a mutation the CSE builtin
   performs on it would be silently lost rather than visible on the
@@ -258,23 +258,28 @@ before `fn` ever runs (nothing has happened yet); an unsupported _result_
 type throws instead, after the fact, rather than silently risking a
 double invocation.
 
-**Module values crossing the boundary**: `NUMBER`/`BOOLEAN`/
-`CONST_STRING`/`EMPTY_LIST`/`VOID` map to the obvious native types;
-`OPAQUE` becomes `PyOpaque` (held and passed around, not otherwise
-inspectable); `CLOSURE` becomes an `asyncOnly` `PyFunction` (tagged with
-`.moduleClosure`, the original identifier, so passing that same closure
-back into a module — e.g. a `Sound`'s wave function created by
-`sine_sound` and later sampled by `play` — hands the identifier back
-unchanged instead of wrapping a _new_, incorrectly-assumed-synchronous
-closure around it); `PAIR` round-trips through a 2-element `PyList` — not
-necessarily a proper list, same as the CSE converter's identical case, and
-a genuine chapter-3+ `[a, b]` literal crosses exactly the same way, since
-there's no representational difference for this conversion to even
-distinguish them by (an N-element, N≠2, list has no module representation
-and throws clearly rather than silently truncating); `ARRAY` and complex
-numbers are rejected — no py-slang Python chapter has a native
-fixed-length array or supports complex numbers crossing the module
-boundary (matching the CSE converter's identical restrictions).
+**Module values crossing the boundary**:
+
+| Module value | Python representation |
+| --- | --- |
+| `NUMBER`, `INTEGER` | A JavaScript number, which the Python runtime treats as a float. |
+| `BOOLEAN`, `CONST_STRING` | A boolean or string. |
+| `EMPTY_LIST`, `VOID` | `None`. |
+| `OPAQUE` | A `PyOpaque` handle that the program can pass back to the module. |
+| `CLOSURE` | A function with an asynchronous body and a synchronous callback path where the module supplies support. |
+| `PAIR`, `ARRAY` | A Python list with recursively converted elements. |
+
+An imported closure keeps its original module identifier when passed back to a module.
+Python functions cross the boundary through `closure_make`; their asynchronous bodies can call other module functions.
+
+In the other direction, a Python list becomes a module `ARRAY` of recursively converted elements.
+A proper linked list first becomes a flat sequence of its elements.
+The converter does not restrict Python lists to two elements.
+Complex numbers cannot cross this boundary.
+
+The synchronous callback path accepts only the values supported by its synchronous converters.
+If argument conversion fails, the callback has not executed.
+If result conversion fails after execution, the converter throws instead of executing the callback again.
 
 ## Chapter coverage
 
@@ -302,7 +307,7 @@ boundary (matching the CSE converter's identical restrictions).
   reusing the exact same fixtures as the CSE/PVML/native-Pynter/CPython
   conformance suites (`loops.test.ts`, `list.test.ts`) rather than
   hand-rolling parallel cases that could drift from them.
-- `yarn jest` for the full suite; `yarn jest src/tests/<file>` for one.
+- Run `yarn test` for the default suite, or `yarn test --runInBand --runTestsByPath src/tests/<file>` for one file.
 
 ## Known limitations / future work
 
@@ -316,20 +321,10 @@ boundary (matching the CSE converter's identical restrictions).
   `unsupported argument type for tail: integer (in predefined function
 'map')` — see `Py2JsRuntime.enclosingPreludeFunction`), which is the
   closest substitute for a real position until one exists.
-- **Negative list indexing (`xs[-1]`) is unsupported**, matching a gap in
-  the CSE reference itself (`LIST_ACCESS` has no negative-index handling;
-  `LIST_ASSIGNMENT`'s attempt is a JS `%`, not Python's modulo, and
-  silently no-ops on an empty list rather than raising `IndexError`) —
-  intentionally _not_ fixed here in isolation, since doing so would make
-  the two engines disagree.
-- **A bridged stdlib builtin error can render as `"[object Object]"`**
-  instead of a real message (source-academy/py-slang#295) — CSE's
-  `RuntimeSourceError` doesn't extend JS `Error`, so it fails the
-  `instanceof Error` check in `index.ts`'s catch blocks. Pre-existing since
-  chapter 2, not py2js-chapter-specific.
+- Negative list indices work for reads and assignments. An index outside the list raises `IndexError`.
+- The stdlib bridge converts CSE runtime errors to Python errors with their error class and message.
 - `input()` round-trips through the conductor evaluator's `requestInput` hook
   (`Py2JsEvaluator.ts`); `runCodePy2Js`/`runCodePy2JsDual` (no conductor) have
   no such hook wired, so `input()` there raises `RuntimeError`.
-- `DataType.ARRAY` and complex numbers do not cross the module boundary in
-  either direction (see Module interop above).
+- Module arrays cross the boundary as Python lists. Complex numbers cannot cross the module boundary.
 - No chapter 5 — SICPy has four chapters.
