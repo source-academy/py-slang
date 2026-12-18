@@ -13,8 +13,8 @@ real), and the module-interop numbers below.
 
 Supports the full SICPy language, chapters 1–4 (`docs/specs/python_1.tex`
 through `python_4.tex`). Entry points: `runCodePy2Js`/`runCodePy2JsDual`
-(one-shot), `Py2JsSession` (persistent multi-chunk REPL/conductor sessions),
-`compilePy2Js` (compile-only, for inspecting generated code).
+(one-shot) and `Py2JsSession` (persistent multi-chunk REPL/conductor sessions).
+`compileProgram` in `compiler.ts` compiles a parsed program to JavaScript.
 
 ## Design
 

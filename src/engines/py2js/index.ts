@@ -265,11 +265,6 @@ export async function runCodePy2JsDual(
   return { output: rt.output.join("") };
 }
 
-export function compilePy2Js(code: string, variant = 1, mode: CompileMode = "sync"): string {
-  const { js } = prepare(code, variant, mode, {});
-  return js;
-}
-
 export interface Py2JsSessionOptions extends RunPy2JsOptions {
   /** May rewrite or reject a parsed chunk; its returned callback commits the validated chunk. */
   beforeValidation?: (
