@@ -1,5 +1,7 @@
 # Python variant for SICP
 
+See the [architecture and boundary index](docs/architecture.md) for runtime ownership, shared contracts, and known integration limits.
+
 ## What is py-slang?
 
 `py-slang` is a Python implementation developed specifically for the Source Academy online learning environment. Unlike previous versions where Python was treated as a subset within [js-slang](https://github.com/source-academy/js-slang), py-slang now stands as an independent language implementation. It features its own parser, csemachine, and runtime, designed to process a tailored subset of Python for educational purposes.
@@ -116,7 +118,7 @@ yarn repl <path to python file> --engine pynter --pynter ../pynter/build/runner/
 
 `--engine py2js` compiles the file to JavaScript and runs it directly (`src/engines/py2js`) — the same engine `Py2JsEvaluator1..4` use in the Conductor pathway. It supports all four SICPy chapters. It runs in sync mode (`runCodePy2Js`), so a program with a local import (`from .foo import x`) isn't supported from this CLI path — only `Py2JsSession`'s dual/async mode handles those.
 
-`--engine wasm` compiles the file to an actual WebAssembly module — a different bytecode target than PVML — via `src/engines/wasm`, and runs it with Node's built-in WebAssembly support; the same compiler `PyWasmEvaluator1..4` use in the Conductor pathway. It supports all four SICPy chapters. **Known issue** ([#431](https://github.com/source-academy/py-slang/issues/431)): in this non-interactive/file mode, a top-level `print()` of a string that isn't the program's last statement corrupts evaluation state, and every subsequent statement then fails with `TypeError: this value is not callable` (e.g. `print("hi")\nprint(2)\n` fails on the second line) — not yet fixed.
+`--engine wasm` compiles the file to an actual WebAssembly module — a different bytecode target than PVML — via `src/engines/wasm`, and runs it with Node's built-in WebAssembly support; the same compiler `PyWasmEvaluator1..4` use in the Conductor pathway. It supports all four SICPy chapters.
 
 The bytecode format itself — currently identical to SVML, the format [Sinter](https://github.com/source-academy/sinter) executes — is documented in the [py-slang wiki](https://github.com/source-academy/py-slang/wiki), forked from the [js-slang SVML wiki](https://github.com/source-academy/js-slang/wiki/SVML-Specification) so it can be edited to describe PVML (py-slang's own bytecode target) without touching the canonical SVML docs. See [PVML-Specification](https://github.com/source-academy/py-slang/wiki/PVML-Specification) for the wire format and [PVML-Instruction-Set](https://github.com/source-academy/py-slang/wiki/PVML-Instruction-Set) for the opcode reference — the latter also documents a known mismatch between py-slang's primitive-function index table and the one built into Sinter/Pynter today.
 
@@ -132,7 +134,7 @@ The guiding rule: **a program that runs in the browser should also run headless 
 | `input()`                                       | Not supported. `cse` returns an empty string (stdin is closed); `py2js` and `pvml` raise an error; `pynter` faults; `wasm` doesn't define it.                                                                                                                                                              | It needs an interactive stdin and, in the browser engines, a frontend round trip.                                                                                                                               |
 | `from <module> import ...` (e.g. runes, sounds) | Not supported.                                                                                                                                                                                                                                                                                             | Modules are loaded through Conductor's module loader and drawn by the frontend.                                                                                                                                 |
 
-The `wasm` engine is a separate case: it defines only a small hand-written subset of the built-in library (no `math_*`, `abs`, `len`, streams, ...), in the browser as well as headless. This is tracked in [#488](https://github.com/source-academy/py-slang/issues/488).
+The WASM CLI and browser evaluators use the same [chapter library groups](src/engines/wasm/groups.ts). These include linked lists, mutable pairs, lists, streams, and the chapter-4 metacircular-evaluator prelude where applicable. Native builtin coverage has [dedicated tests](src/tests/wasm/wasm-builtins.spec.ts); use the engine-specific limits above when a program needs host services.
 
 Where this lives in the code:
 
