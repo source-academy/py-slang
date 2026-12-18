@@ -4,6 +4,7 @@
 
 import { BasicEvaluator, IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { DataType, TypedValue } from "@sourceacademy/conductor/types";
+import { DATA_VISUALIZER_DIRECTORY_ID } from "@sourceacademy/common-data-visualizer";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
 import { StmtNS } from "../ast-types";
 import { WasmRuntimeError } from "../engines/wasm";
@@ -15,7 +16,9 @@ import { parse } from "../parser/parser-adapter";
 import { Group } from "../stdlib/utils";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { EvaluatorError } from "./errors";
+import { Py2JsDataVisualizerRunnerPlugin } from "./dataVisualizer/Py2JsDataVisualizerRunnerPlugin";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 
 /**
  * Compiles Python to a WASM module and runs it via compileToWasmAndRun.
@@ -48,13 +51,19 @@ class PyWasmEvaluator extends BasicEvaluator {
    * loadImports for why the static singleton is deliberately not used. */
   private moduleLoader?: ModuleLoaderRunnerPlugin;
   private session: WasmSession;
+  private readonly dataVisualizerPlugin?: Py2JsDataVisualizerRunnerPlugin;
 
   protected constructor(conductor: IRunnerPlugin, chapter: number, groups: Group[]) {
     super(conductor);
     registerAutoCompletePlugin(conductor, chapter);
+    registerEditorCommandsPlugin(conductor, chapter);
     this.chapter = chapter;
     this.groups = groups;
     this.dataHandler = new GenericDataHandler(chapter);
+    if (chapter >= 2) {
+      this.dataVisualizerPlugin = conductor.registerPlugin(Py2JsDataVisualizerRunnerPlugin);
+      conductor.hostLoadPlugin(DATA_VISUALIZER_DIRECTORY_ID);
+    }
     this.session = this.newSession();
   }
 
@@ -63,6 +72,9 @@ class PyWasmEvaluator extends BasicEvaluator {
       dh: this.dataHandler,
       onCallLocation: (start, end) => this.dataHandler.setCurrentCallLocation(start, end),
       setSource: source => this.dataHandler.setCurrentSource(source),
+      dataVisualizer: this.dataVisualizerPlugin,
+      requestInput: prompt => this.conductor.requestInput(prompt),
+      flushOutput: prints => prints.forEach(print => this.conductor.sendOutput(print)),
       timers: {
         onOutput: print => this.conductor.sendOutput(print),
         onError: error => this.conductor.sendError(new EvaluatorError(error)),
@@ -142,6 +154,7 @@ class PyWasmEvaluator extends BasicEvaluator {
       const source = chunk.endsWith("\n") ? chunk : chunk + "\n";
       this.dataHandler.setCurrentSource(source);
       const ast = parse(source);
+      await this.dataVisualizerPlugin?.resetRun();
       const moduleBindings = await this.loadImports(ast);
       const { errors, prints, renderedResult } = await this.session.runChunk(
         chunk,
@@ -171,6 +184,7 @@ class PyWasmEvaluator extends BasicEvaluator {
       this.dataHandler.setCurrentSource(source);
       const ast = parse(source);
       this.session = this.newSession();
+      await this.dataVisualizerPlugin?.resetRun();
       const moduleBindings = await this.loadImports(ast);
       const { errors, prints } = await this.session.runChunk(fileContent, false, moduleBindings);
 

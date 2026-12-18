@@ -1,6 +1,6 @@
 import { i32, i64, wasm, WasmCall, WasmInstruction } from "@sourceacademy/wasm-util";
 import { Group, GroupName } from "../../stdlib/utils";
-import { BRIDGED_BUILTINS } from "./bridgedBuiltins";
+import { BRIDGED_BUILTINS, BridgedBuiltin } from "./bridgedBuiltins";
 import {
   ARITY_FX,
   BUILTIN_BRIDGE_FX,
@@ -17,8 +17,10 @@ import {
   IS_LIST_FX,
   IS_NONE_FX,
   IS_PAIR_FX,
+  INPUT_FX,
   IS_STRING_FX,
   LEN_FX,
+  PRINT_ARGS_FX,
   PRINT_FX,
   MAKE_INT_FX,
   MAKE_LINKED_LIST_FX,
@@ -71,7 +73,7 @@ const funcHelper = <Arity extends number, HasVarArgs extends boolean = false>(
 
 const miscLib: LibFuncType[] = [
   funcHelper("len", 1).body(x => wasm.call(LEN_FX).args(x)),
-  funcHelper("print", 1, true).body(x => wasm.call(PRINT_FX).args(x)),
+  funcHelper("print", 0, true, true).body(rest => wasm.call(PRINT_ARGS_FX).args(rest)),
   funcHelper("str", 1).body(x => wasm.call(TO_STR_FX).args(x)),
   funcHelper("repr", 1).body(x => wasm.call(TO_REPR_FX).args(x)),
   funcHelper("error", 1, true).body(x => [wasm.call(PRINT_FX).args(x), wasm.unreachable()]),
@@ -97,13 +99,24 @@ const miscLib: LibFuncType[] = [
 ];
 
 /** Builtins run host-side through the `builtin.call` import (see bridgedBuiltins.ts). */
-const bridgedLib: LibFuncType[] = BRIDGED_BUILTINS.map(({ name, arity, variadic }, id) =>
-  funcHelper(name, arity as number, false, variadic).body((...args: WasmCall[]) => {
-    // The bridge takes exactly three argument slots; unused ones are None.
-    const slots = Array.from({ length: 3 }, (_, i) => args[i] ?? wasm.call(MAKE_NONE_FX));
-    return wasm.call(BUILTIN_BRIDGE_FX).args(i32.const(id), ...slots);
+const bridgedLib: (LibFuncType & { group: BridgedBuiltin["group"] })[] = BRIDGED_BUILTINS.map(
+  ({ name, arity, variadic, group }, id) => ({
+    group,
+    ...funcHelper(name, arity as number, false, variadic).body((...args: WasmCall[]) => {
+      // The bridge takes exactly three argument slots; unused ones are None.
+      const slots = Array.from({ length: 3 }, (_, i) => args[i] ?? wasm.call(MAKE_NONE_FX));
+      const call = wasm.call(BUILTIN_BRIDGE_FX).args(i32.const(id), ...slots);
+      // The bridge only returns numbers and None, so draw_data returns its first argument itself.
+      return name === "draw_data" ? [wasm.raw`${call} (drop) (drop)`, args[0]] : call;
+    }),
   }),
 );
+
+// input() takes at most one argument; the host checks that and reads the rest list.
+const inputLib = {
+  group: "misc" as const,
+  ...funcHelper("input", 0, false, true).body(rest => wasm.call(INPUT_FX).args(rest)),
+};
 
 const linkedListLib: LibFuncType[] = [
   funcHelper("pair", 2).body((x, y) => wasm.call(MAKE_PAIR_FX).args(x, y)),
@@ -164,16 +177,22 @@ export function makeLibraryFunctions(
   known?: ReadonlySet<string>,
 ): LibFuncType[] {
   const mentioned = new Set(script.match(/[A-Za-z_][A-Za-z_0-9]*/g));
+  const hasLinkedLists = groups.some(group => group.name === GroupName.LINKED_LISTS);
+  const hasDataVisualizer = groups.some(group => group.name === GroupName.DATA_VISUALIZER);
+  const bridged = [...bridgedLib, inputLib].filter(
+    f =>
+      mentioned.has(f.name) &&
+      (f.group !== "linked-list" || hasLinkedLists) &&
+      (f.group !== "data-visualizer" || hasDataVisualizer),
+  );
   if (known) {
     return groups.some(group => group.name === GroupName.MISC)
-      ? bridgedLib.filter(f => mentioned.has(f.name) && !known.has(f.name))
+      ? bridged.filter(f => !known.has(f.name))
       : [];
   }
   return [
-    ...(groups.some(group => group.name === GroupName.MISC)
-      ? [...miscLib, ...bridgedLib.filter(f => mentioned.has(f.name))]
-      : []),
-    ...(groups.some(group => group.name === GroupName.LINKED_LISTS) ? linkedListLib : []),
+    ...(groups.some(group => group.name === GroupName.MISC) ? [...miscLib, ...bridged] : []),
+    ...(hasLinkedLists ? linkedListLib : []),
     ...(groups.some(group => group.name === GroupName.PAIRMUTATORS) ? pairMutatorLib : []),
     ...(groups.some(group => group.name === GroupName.LIST) ? listLib : []),
     ...(groups.some(group => group.name === GroupName.MCE) ? mceLib : []),

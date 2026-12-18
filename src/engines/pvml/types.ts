@@ -159,7 +159,15 @@ export interface PVMLOpaque {
  * rather than a PVMLInterpreter reference to keep this module free of a
  * circular import on the interpreter.
  */
-export type PVMLHostCall = (func: PVMLBoxType, args: PVMLBoxType[]) => Promise<PVMLBoxType>;
+export type PVMLHostCall = ((func: PVMLBoxType, args: PVMLBoxType[]) => Promise<PVMLBoxType>) & {
+  /**
+   * Runs the call to completion right away and returns its result, or returns undefined without
+   * having run anything when that is not possible (the callee might call a module function, or
+   * nothing is running that could host the call). Lets a module that samples a callback many times
+   * a second skip the asynchronous round trip.
+   */
+  sync?: (func: PVMLBoxType, args: PVMLBoxType[]) => { value: PVMLBoxType } | undefined;
+};
 
 /**
  * A host (imported-module) function value — what a conductor module's

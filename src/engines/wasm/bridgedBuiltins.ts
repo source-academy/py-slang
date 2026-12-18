@@ -18,7 +18,7 @@
  */
 export type BridgedBuiltin = {
   name: string;
-  group: "misc" | "math";
+  group: "misc" | "math" | "linked-list" | "data-visualizer";
   arity: 0 | 1 | 2 | 3;
   variadic: boolean;
 };
@@ -36,6 +36,9 @@ export const BRIDGED_BUILTINS: BridgedBuiltin[] = [
   ...entry("misc", 1, ["abs", "real", "imag", "is_number", "is_integer"]),
   ...entry("misc", 1, ["round"], true),
   ...entry("misc", 0, ["complex"], true),
+  ...entry("misc", 0, ["breakpoint"], true),
+  ...entry("linked-list", 1, ["print_llist"]),
+  ...entry("data-visualizer", 1, ["draw_data"], true),
   ...entry("math", 1, [
     "math_acos",
     "math_acosh",
@@ -88,15 +91,3 @@ export const BRIDGED_BUILTINS: BridgedBuiltin[] = [
   ...entry("math", 1, ["math_log", "math_perm"], true),
   ...entry("math", 0, ["math_gcd", "math_lcm"], true),
 ];
-
-/**
- * Stdlib builtins the WASM engine does not implement (yet): the resolver still
- * accepts them, since the other engines provide them, so the compiler reports
- * them as unsupported instead of as an undefined name.
- */
-export const WASM_UNSUPPORTED_BUILTINS: ReadonlySet<string> = new Set([
-  "input",
-  "breakpoint",
-  "print_llist",
-  "apply_in_underlying_python",
-]);

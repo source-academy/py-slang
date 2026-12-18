@@ -99,13 +99,22 @@ Decided in phase 0 unless marked *proposed*. Each rule was tried on the spike's 
 * **Builtins**: only the Python §4 builtins and the Source prelude are in scope. Python builtins
   that Python §4 does not provide are removed from the Source `builtins.pyi`, so a name like
   `sorted` gives "not defined" instead of type-checking and then failing at run time.
+* **Unchecked regions** (#666): the lines from a `# py-slang: unchecked` comment line to the next
+  `# py-slang: checked` one (or to the end) have no rule on annotations and no type error reported (the
+  other rules, which protect what the program does, still apply; a marker is a comment token of the
+  lexer, not the text of a string); the whole text still
+  goes to pyright, so what they define has its type in the checked lines. A host that adds code around a
+  student's program (the autograder's setup and testcases) marks it, so that only the student's part is
+  checked. `src/typecheck/unchecked-regions.ts` finds the ranges; `typed-chunk.ts` drops the diagnostics
+  and skips the validators in them.
 * **Imports**: only Source Academy modules and local files resolve. The trimmed stdlib stubs make
   `import os` an error.
 
 ### The §4 evaluator (`mce`) and heterogeneous data
 
 SICPy §4 represents programs as tagged linked lists, e.g. `llist("application", f, args)`, and
-`parse` returns such lists. Under `LList[T]` these lists have mixed element types. Options:
+`parse` returns such lists. The textbook evaluator walks them with `is_pair`, `head` and `tail`, and the §4
+text does not change, so the representation stays. Options:
 
 1. `parse(s: str) -> Any`, and `Any` stays in the language: easy, but the evaluator chapter then
    gets little checking.
@@ -113,9 +122,25 @@ SICPy §4 represents programs as tagged linked lists, e.g. `llist("application",
    the abstraction barriers SICPy builds anyway.
 3. A recursive union alias for parse results.
 
-**Decision: option 2.** The design of the syntax types and their accessors is a separate follow-up,
-#631; until it is done, the specification leaves the types of `tokenize`, `parse` and
-`apply_in_underlying_python` open.
+**Decision (#631): none of these.** Opaque types cannot be passed to `head` and `tail`, so the textbook's
+accessors could not be written; an alias for `Any` is reported at every use (`reportExplicitAny`); a union
+of everything a tree contains is `object`. The elements of a parse tree are `object`, and a program
+narrows them with the type predicates it already has:
+
+```python
+def tokenize(program: str, /) -> LList[str]: ...
+def parse(program: str, /) -> Pair[str, LList[object]]: ...
+def apply_in_underlying_python[A](f: Callable[..., object], args: LList[A], /) -> object: ...
+```
+
+A tree is never empty and its head is the tag, hence `Pair[str, LList[object]]`. The evaluator's own
+data (values, environments) is not in the prelude; a program types it as it likes, `object` throughout or an
+`LList[...]` where it is regular. A typed evaluator needs what every typed list function needs: annotations,
+and a test (`is_pair`) before `head` and `tail`, so it is a typed variant of the textbook one, not a change to
+the §4 text (`src/tests/typecheck-cases/ok_evaluator.py`). The checker finds a wrong argument to `parse`,
+`tokenize` and `apply_in_underlying_python`, an unchecked `head` or `tail`, and a parse result used as the wrong
+type; it cannot find a misspelled tag or a wrong field index, because every component is an `object`. Typed
+accessors for those would be an optional library, not part of the language.
 
 ## Architecture
 
@@ -158,8 +183,8 @@ Output: this document, revised and merged, and a draft of the Python §4 Typed s
 
 Done so far:
 
-* The rules table, decided except where marked *proposed*. The §4 evaluator question: opaque
-  syntax types (option 2), designed separately in #631.
+* The rules table, decided except where marked *proposed*. The §4 evaluator question: the types of
+  `tokenize`, `parse` and `apply_in_underlying_python` (#631, above).
 * Specification draft: `docs/specs/python_4_typed.tex`, built with `make python_4_typed.pdf` in
   `docs/specs`. It is Python §4's specification with the grammar of annotations, type parameters,
   `type` aliases and types (`python_4_typed_bnf.tex`), and a new section "Static Type Checking"
@@ -227,8 +252,7 @@ Done. What was built, and where it differs from the first sketch:
   lacks. That is not needed: the Resolver rejects a name that §4 does not have, so a program that
   uses `sorted` is rejected whether or not the checker knows it. (Which comes first, the Resolver
   or the checker, is for phase 3.)
-* **Prelude** (`src/typecheck/prelude.pyi`): every name of §4 but `tokenize`, `parse` and
-  `apply_in_underlying_python`, whose types wait for #631. The names that typeshed has (`print`,
+* **Prelude** (`src/typecheck/prelude.pyi`): every name of §4. The names that typeshed has (`print`,
   `len`, `abs`, `max`, `min`, `round`, `input`, `repr`, `str`, `complex`) keep its types. The
   functions are generic in the PEP 695 form, so that messages say `H@head` and not `_H@head`;
   `Pair` is a classic class with invariant type parameters (PEP 695 would infer the variance).
@@ -492,12 +516,11 @@ and is **settled**; the work in the `modules` repository is [#997](https://githu
   **Done**: `docs/md/README_4_typed.md` is the front page (the types, annotations, generics, what type errors
   look like, the modules that can be imported, and the known limitation of numbers); the types of all
   predeclared names that `src/typecheck/prelude.pyi` declares are generated into it from that file
-  (`scripts/typed-readme.ts`), so that the documentation is what the checker uses for them. Two groups
-  of names are not generated, and the page describes them in prose: the ten names that the checker takes
-  from typeshed (`print`, `len`, `abs`, `max`, `min`, `round`, `input`, `repr`, `str`, `complex`), and
-  `tokenize`, `parse` and `apply_in_underlying_python`, whose types wait for #631.
-  `src/tests/typecheck-prelude.test.ts` checks that every name of Python §4 is generated or is in one of
-  these two lists, so that a new name cannot be left out silently (#644). `scripts/jsdoc.sh` builds it as `python_4_typed`, and the
+  (`scripts/typed-readme.ts`), so that the documentation is what the checker uses for them. The ten names that the checker takes
+  from typeshed (`print`, `len`, `abs`, `max`, `min`, `round`, `input`, `repr`, `str`, `complex`) are not
+  generated, and the page describes them in prose.
+  `src/tests/typecheck-prelude.test.ts` checks that every name of Python §4 is generated or is in that
+  list, so that a new name cannot be left out silently (#644). `scripts/jsdoc.sh` builds it as `python_4_typed`, and the
   specification is `python_4_typed.pdf`. **Then**: the language-directory entry's `documentation.languageUrl`
   points to the Python §4 page until this page is deployed; it is changed to `python_4_typed` in the next
   version of the directory.

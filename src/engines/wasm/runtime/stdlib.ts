@@ -204,6 +204,7 @@ export const importedLogs = [
   wasm.import("console", "log_none").func("$_log_none"),
   wasm.import("console", "log_list").func("$_log_list").params(i32, i32),
   wasm.import("console", "log_error").func("$_log_error").params(i32),
+  wasm.import("console", "log_not_callable").func("$_log_not_callable").params(i32),
   wasm.import("console", "log_raw").func("$_log_raw").params(i32, i64),
   wasm.import("console", "log_hostref").func("$_log_hostref").params(i64),
 ];
@@ -330,6 +331,15 @@ export const PRINT_FX = wasm
   .params({ $tag: i32, $value: i64 })
   .body(popGcableArgPreamble(), wasm.call(LOG_FX).args(local.get("$tag"), local.get("$value")));
 
+/** print(*args): `$value` is the rest list of the call's arguments, which the host renders. */
+export const PRINT_ARGS_FX = wasm
+  .func("$_print_args")
+  .params({ $tag: i32, $value: i64 })
+  .body(
+    popGcableArgPreamble(),
+    wasm.call("$_host_print").args(local.get("$tag"), local.get("$value")),
+  );
+
 export const TO_STR_FX = wasm
   .func("$_to_str")
   .params({ $tag: i32, $value: i64 })
@@ -346,6 +356,16 @@ export const TO_REPR_FX = wasm
   .body(
     popGcableArgPreamble(),
     wasm.call("$_host_to_repr").args(local.get("$tag"), local.get("$value")),
+  );
+
+/** input(): `$value` is the rest list of the call's arguments, which the host checks and reads. */
+export const INPUT_FX = wasm
+  .func("$_input")
+  .params({ $tag: i32, $value: i64 })
+  .results(i32, i64)
+  .body(
+    popGcableArgPreamble(),
+    wasm.call("$_host_input").args(local.get("$tag"), local.get("$value")),
   );
 
 /**

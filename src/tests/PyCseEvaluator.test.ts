@@ -232,6 +232,32 @@ describe("PyCseEvaluator3/4 (streaming)", () => {
     ]);
   });
 
+  test("a run past the cap still finishes: its output and errors come out as usual", async () => {
+    const done = makeMockConductor();
+    await new PyCseEvaluator3(done.conductor).evaluateChunk(`${LOOP(5000)}print(i)\n`);
+    expect(done.errors).toEqual([]);
+    expect(done.outputs.join("")).toContain("5000");
+    expect(done.ends).toEqual([
+      { status: "cut-off", reason: `the limit of ${CSE_STEP_CAP} steps was reached` },
+    ]);
+
+    const failed = makeMockConductor();
+    await new PyCseEvaluator3(failed.conductor).evaluateChunk(`${LOOP(5000)}1 / 0\n`);
+    expect(failed.errors).toHaveLength(1);
+    expect(failed.ends).toEqual([
+      { status: "cut-off", reason: `the limit of ${CSE_STEP_CAP} steps was reached` },
+    ]);
+  });
+
+  test("deep recursion finishes in chapters 3 and 4 as it does in 1 and 2", async () => {
+    const { conductor, errors, outputs } = makeMockConductor();
+    await new PyCseEvaluator4(conductor).evaluateChunk(
+      "def f(n):\n    return 0 if n == 0 else 1 + f(n - 1)\nprint(f(900))\n",
+    );
+    expect(errors).toEqual([]);
+    expect(outputs.join("")).toContain("900");
+  });
+
   test("a program that fails keeps the steps up to the failure, ends the run, and reports the error", async () => {
     const { conductor, batches, ends, errors } = makeMockConductor();
     await new PyCseEvaluator3(conductor).evaluateChunk(`${LOOP(40)}1 / 0\n`);

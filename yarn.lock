@@ -1714,10 +1714,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sourceacademy/common-autocomplete@npm:^0.0.1":
-  version: 0.0.1
-  resolution: "@sourceacademy/common-autocomplete@npm:0.0.1"
-  checksum: 10c0/24be061f41ba6629585681abafb8b29e00f3f6e79723ca92d242655324c12e9de8f38e041192040f1271d24a71974920bf48bf4aa26cc0163e221806fe15917e
+"@sourceacademy/common-autocomplete@npm:^0.0.2":
+  version: 0.0.2
+  resolution: "@sourceacademy/common-autocomplete@npm:0.0.2"
+  checksum: 10c0/56269cec51fe530cc022d34e423c0719ba11f5f1c4d9493a3c3d767ec659a61ae881e4937822feb45b125b7aa124efdaf9816b71e1aca2a4dcc9d1c73dbda005
   languageName: node
   linkType: hard
 
@@ -1742,6 +1742,13 @@ __metadata:
     "@sourceacademy/common-cse-machine": ">=0.5.0"
     "@sourceacademy/common-stepper": ">=0.1.0"
   checksum: 10c0/8bd6ddaca9594e9bb03af80901d9b7986c62f36622bd295978afd837e8f79268b9a7c33ea54196a712aa584f715a3101a526a84e56931fe2f67f3e1463595b53
+  languageName: node
+  linkType: hard
+
+"@sourceacademy/common-editor-commands@npm:^0.0.2":
+  version: 0.0.2
+  resolution: "@sourceacademy/common-editor-commands@npm:0.0.2"
+  checksum: 10c0/bc21be373d503194a68884abde345672933c3f06cc3df26cf515e29d0d2090b97b53715d96b761b07c71bb06b01da62462caea3f1127e2cd4c33f8e6ad22af0b
   languageName: node
   linkType: hard
 
@@ -1773,21 +1780,24 @@ __metadata:
     "@rollup/plugin-terser": "npm:^1.0.0"
     "@rollup/plugin-typescript": "npm:^12.1.2"
     "@rollup/plugin-wasm": "npm:^6.2.2"
-    "@sourceacademy/common-autocomplete": "npm:^0.0.1"
+    "@sourceacademy/common-autocomplete": "npm:^0.0.2"
     "@sourceacademy/common-cse-machine": "npm:^0.5.0"
     "@sourceacademy/common-data-visualizer": "npm:^0.0.2"
     "@sourceacademy/common-e-stepper": "npm:^0.1.0"
+    "@sourceacademy/common-editor-commands": "npm:^0.0.2"
     "@sourceacademy/common-stepper": "npm:^0.1.0"
     "@sourceacademy/conductor": "npm:^0.8.3"
-    "@sourceacademy/pynter-wasm": "npm:^0.3.0"
-    "@sourceacademy/runner-autocomplete": "npm:^0.0.2"
+    "@sourceacademy/pynter-wasm": "npm:^0.3.1"
+    "@sourceacademy/runner-autocomplete": "npm:^0.0.3"
     "@sourceacademy/runner-cse-machine": "npm:^3.1.0"
     "@sourceacademy/runner-data-visualizer": "npm:^0.0.1"
     "@sourceacademy/runner-e-stepper": "npm:^0.0.2"
+    "@sourceacademy/runner-editor-commands": "npm:^0.0.2"
     "@sourceacademy/runner-module-loader": "npm:^0.0.1"
     "@sourceacademy/runner-stepper": "npm:^0.1.0"
     "@sourceacademy/torch": "npm:0.1.0"
     "@sourceacademy/wasm-util": "npm:^1.0.6"
+    "@sourceacademy/web-editor-commands": "npm:^0.0.2"
     "@types/fast-levenshtein": "npm:^0.0.4"
     "@types/jest": "npm:^29.5.14"
     "@types/moo": "npm:^0.5.10"
@@ -1805,7 +1815,7 @@ __metadata:
     moo: "npm:^0.5.2"
     nearley: "npm:^2.20.1"
     prettier: "npm:^3.8.1"
-    pyodide: "npm:^0.29.3"
+    pyodide: "npm:^314.0.0"
     rollup: "npm:^4.59.0"
     rollup-plugin-polyfill-node: "npm:^0.13.0"
     ts-jest: "npm:^29.0.5"
@@ -1818,21 +1828,21 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@sourceacademy/pynter-wasm@npm:^0.3.0":
-  version: 0.3.0
-  resolution: "@sourceacademy/pynter-wasm@npm:0.3.0"
-  checksum: 10c0/fd97bec38e3f8866aa3fdd4c6189490cc6223becbf6f2ede7e453de3dc3d236202a9c3cdf75fe9b73c3e3747924304ca8255665a56da5353c1e1de965e568c32
+"@sourceacademy/pynter-wasm@npm:^0.3.1":
+  version: 0.3.1
+  resolution: "@sourceacademy/pynter-wasm@npm:0.3.1"
+  checksum: 10c0/14135843f1e49e5781067bcf96df7c92665cc699502cfc3a3adf5b9815ffea000e9d47930a6a95905795a39909310992afa2cbc99e13dc678793491abe00d288
   languageName: node
   linkType: hard
 
-"@sourceacademy/runner-autocomplete@npm:^0.0.2":
-  version: 0.0.2
-  resolution: "@sourceacademy/runner-autocomplete@npm:0.0.2"
+"@sourceacademy/runner-autocomplete@npm:^0.0.3":
+  version: 0.0.3
+  resolution: "@sourceacademy/runner-autocomplete@npm:0.0.3"
   dependencies:
-    "@sourceacademy/common-autocomplete": "npm:^0.0.1"
+    "@sourceacademy/common-autocomplete": "npm:^0.0.2"
   peerDependencies:
-    "@sourceacademy/conductor": ">=0.3.0"
-  checksum: 10c0/7bdf7ea448899b0121d240ab8ccad97b9bbea43b2abbf08c4637d6badf22c67867cf7a98763de152f90b6e84243b4223ff7ca2210e3ee55a23832d5663c13958
+    "@sourceacademy/conductor": ^0.8.0
+  checksum: 10c0/2ffa8470c17fe89583e8c9c8a0ebc0e76d579040914e8875e1a4b2b914084232ec77acfc52fc4019880f9fdc334f0788fe3d90fa9fbebeb0437794efcaf118cf
   languageName: node
   linkType: hard
 
@@ -1867,6 +1877,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sourceacademy/runner-editor-commands@npm:^0.0.2":
+  version: 0.0.2
+  resolution: "@sourceacademy/runner-editor-commands@npm:0.0.2"
+  dependencies:
+    "@sourceacademy/common-editor-commands": "npm:^0.0.2"
+  peerDependencies:
+    "@sourceacademy/conductor": ^0.8.0
+  checksum: 10c0/6dfd9687f2e650dc1100725673dfd4b0a5efdd7165944d1ffc104d283e3e740076d5654e677ef724982fca76a0eaf78f4c85ede37dfa05964769697747c657e7
+  languageName: node
+  linkType: hard
+
 "@sourceacademy/runner-module-loader@npm:^0.0.1":
   version: 0.0.1
   resolution: "@sourceacademy/runner-module-loader@npm:0.0.1"
@@ -1896,6 +1917,17 @@ __metadata:
   version: 1.0.6
   resolution: "@sourceacademy/wasm-util@npm:1.0.6"
   checksum: 10c0/5f86a348c79142c062d5b8b3c45418bc0358ceb2fc4ace0393ea75797b9d66d06ab270c4ec12d304066e0879016db36a017c1696b9f14a62ae59c42d012b47ed
+  languageName: node
+  linkType: hard
+
+"@sourceacademy/web-editor-commands@npm:^0.0.2":
+  version: 0.0.2
+  resolution: "@sourceacademy/web-editor-commands@npm:0.0.2"
+  dependencies:
+    "@sourceacademy/common-editor-commands": "npm:^0.0.2"
+  peerDependencies:
+    "@sourceacademy/conductor": ^0.8.0
+  checksum: 10c0/fc565cfa4bc4bcea767fcc090a617594bb9f97e335a864a8c7486f9780a3c436fd992b1ea96f15a4cee3407ed5e194209838acf657c2f5806bb7c7539761204e
   languageName: node
   linkType: hard
 
@@ -5460,13 +5492,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pyodide@npm:^0.29.3":
-  version: 0.29.4
-  resolution: "pyodide@npm:0.29.4"
+"pyodide@npm:^314.0.0":
+  version: 314.0.8
+  resolution: "pyodide@npm:314.0.8"
   dependencies:
     "@types/emscripten": "npm:^1.41.4"
     ws: "npm:^8.5.0"
-  checksum: 10c0/46663db835971ca467672da4d95d47526ad31e23ea54e9cd3f8d8b27db15afa971b32e4832b920a8d139f70fc4f25db34349a2bb2f2f2758dc17893fc9962fb9
+  checksum: 10c0/17865fe5f82e4e6abafcbd38ae4c85d5b664a929c030a451a4978dd93c594e37f5925016b9ca319660b530583814cc0e3335165a13bc8a9b07ac2f3f3dc026fd
   languageName: node
   linkType: hard
 

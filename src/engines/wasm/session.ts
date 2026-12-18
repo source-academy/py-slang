@@ -2,6 +2,7 @@ import math from "../../stdlib/math";
 import misc from "../../stdlib/misc";
 import type { GenericDataHandler } from "../../conductor/GenericDataHandler";
 import type { Group } from "../../stdlib/utils";
+import type { PyValue } from "../py2js/runtime";
 import { compileScriptToWasmBinary } from "./compiler";
 import { createHostImports, type HostRuntimeState } from "./hostImports";
 import {
@@ -95,6 +96,12 @@ export class WasmSession {
       /** Receives what set_timeout callbacks print, their errors and their pending work. Without
        * it, set_timeout is not available. */
       timers?: WasmTimerHooks;
+      /** Where draw_data sends what it draws; without it draw_data draws nothing. */
+      dataVisualizer?: { sendDrawing(values: PyValue[]): unknown };
+      /** Answers input(); see CompileOptions.requestInput. */
+      requestInput?: (prompt?: string) => Promise<string>;
+      /** Receives the output printed so far before each input(). */
+      flushOutput?: (prints: string[]) => void;
     },
   ) {
     // Same layout as BuilderGenerator's non-session module globals.
@@ -115,6 +122,10 @@ export class WasmSession {
         new WebAssembly.Global({ value: "i32", mutable: true }, initial[name]),
       );
     }
+    this.runtimeState.requestInput = host.requestInput;
+    this.runtimeState.flushOutput = host.flushOutput;
+    const visualizer = host.dataVisualizer;
+    if (visualizer) this.runtimeState.drawData = values => void visualizer.sendDrawing(values);
     if (host.timers) {
       this.timers = new WasmTimers(
         this.memory,

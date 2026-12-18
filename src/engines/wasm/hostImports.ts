@@ -5,7 +5,8 @@ import { pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types/value-types";
 import { structurallyEqual } from "../../stdlib/structural-equality";
 import { escape, toPythonFloat } from "../../stdlib/utils";
-import { createBuiltinBridge } from "./builtinBridge";
+import { createBuiltinBridge, restList } from "./builtinBridge";
+import { getJspi } from "./moduleInterop";
 import { MetacircularGenerator } from "./metacircularGenerator";
 import {
   ARITHMETIC_OP_TAG,
@@ -14,6 +15,7 @@ import {
   GC_OBJECT_HEADER_SIZE,
   TYPE_TAG,
 } from "./runtime";
+import type { PyValue } from "../py2js/runtime";
 import type { WasmTimers } from "./timers";
 import type { WasmExports } from "./types";
 
@@ -65,6 +67,29 @@ function decodeArithOperand(
   }
 }
 
+function pythonTypeNameOfTag(tag: number): string {
+  switch (tag) {
+    case TYPE_TAG.INT:
+      return "int";
+    case TYPE_TAG.FLOAT:
+      return "float";
+    case TYPE_TAG.COMPLEX:
+      return "complex";
+    case TYPE_TAG.BOOL:
+      return "bool";
+    case TYPE_TAG.STRING:
+      return "str";
+    case TYPE_TAG.NONE:
+      return "NoneType";
+    case TYPE_TAG.LIST:
+      return "list";
+    case TYPE_TAG.TUPLE:
+      return "tuple";
+    default:
+      return "object";
+  }
+}
+
 function toComplex(value: bigint | number | PyComplexNumber): PyComplexNumber {
   if (value instanceof PyComplexNumber) return value;
   return typeof value === "bigint"
@@ -78,7 +103,49 @@ export type HostRuntimeState = {
   wasmExports: WasmExports | null;
   /** The set_timeout timers, when the runtime has a host to run callbacks (see WasmSession). */
   timers?: WasmTimers;
+  /** Draws the arguments of a draw_data call; absent where there is no data visualizer. */
+  drawData?: (values: PyValue[]) => void;
+  /** See CompileOptions.requestInput and flushOutput. */
+  requestInput?: (prompt?: string) => Promise<string>;
+  flushOutput?: (prints: string[]) => void;
 };
+
+function createInput(memory: WebAssembly.Memory, runtime: HostRuntimeState) {
+  const jspi = getJspi();
+  if (!runtime.requestInput || !jspi) {
+    const reason = runtime.requestInput
+      ? "input() requires JS Promise Integration (JSPI), which this runtime does not support"
+      : "input() is not supported in this context (no input source configured)";
+    return () => {
+      throw new Error(`RuntimeError: ${reason}`);
+    };
+  }
+  const requestInput = runtime.requestInput;
+  return new jspi.Suspending(async (tag: number, value: bigint): Promise<[number, bigint]> => {
+    const exports = runtime.wasmExports;
+    if (!exports) throw new Error("WASM exports not initialised");
+    const args = restList(memory, [tag, value]);
+    if (args.length > 1) {
+      throw new Error(`TypeError: input() takes at most 1 argument (${args.length} given)`);
+    }
+    let prompt: string | undefined;
+    if (args.length === 1) {
+      exports.log(args[0][0], args[0][1]);
+      prompt = runtime.output.pop();
+    }
+    // CPython writes the prompt to stdout, without a newline, before it waits. Without a flush
+    // hook the text stays in the buffer, to be returned with the rest of the output.
+    if (runtime.flushOutput) {
+      const printed = runtime.output.splice(0);
+      if (prompt !== undefined) printed.push(prompt);
+      runtime.flushOutput(printed);
+    } else if (prompt !== undefined) {
+      runtime.output.push(prompt);
+    }
+    const answer = await requestInput(prompt);
+    return allocateWasmString(exports, memory, answer);
+  });
+}
 
 export function createHostImports(
   memory: WebAssembly.Memory,
@@ -119,6 +186,10 @@ export function createHostImports(
           `Closure (tag: ${tag}, arity: ${arity}, envSize: ${envSize}, parentEnv: ${parentEnv})`,
         ),
       log_none: () => capture("None"),
+      // Names the type of the value, as the other engines do.
+      log_not_callable: (tag: number) => {
+        throw new Error(`TypeError: '${pythonTypeNameOfTag(tag)}' object is not callable`);
+      },
       log_error: (tag: number) => {
         throw new Error(Object.values(ERROR_MAP).at(tag) ?? "Unknown Error");
       },
@@ -155,6 +226,19 @@ export function createHostImports(
       },
       log_raw: (tag: number, value: bigint) => captureRaw(tag, value),
       log_hostref: (index: bigint) => capture(hostrefDisplay(index)),
+    },
+    io: {
+      input: createInput(memory, runtime),
+      // print(*args): each argument rendered as a one-argument print would, joined by spaces.
+      print: (tag: number, value: bigint) => {
+        const exports = runtime.wasmExports;
+        if (!exports) throw new Error("WASM exports not initialised");
+        const parts = restList(memory, [tag, value]).map(([argTag, argValue]) => {
+          exports.log(argTag, argValue);
+          return runtime.output.pop() ?? "";
+        });
+        runtime.output.push(parts.join(" "));
+      },
     },
     equality: {
       // `==` on lists and tuples (see LIST_STRUCT_EQ_FX). Comparing elements never allocates,
@@ -216,6 +300,15 @@ export function createHostImports(
         () => runtime.wasmExports,
         dataEnd,
         () => runtime.timers,
+        (tag, value) => {
+          if (!runtime.wasmExports) throw new Error("WASM exports not initialised");
+          runtime.wasmExports.log(tag, value);
+          const rendered = runtime.output.pop();
+          if (rendered === undefined) throw new Error("print_llist: no rendered value");
+          return tag === TYPE_TAG.STRING ? escape(rendered) : rendered;
+        },
+        capture,
+        () => runtime.drawData,
       ),
     },
     stringify: {

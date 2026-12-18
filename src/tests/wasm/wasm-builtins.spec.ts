@@ -4,7 +4,6 @@
  * expectations, plus a sweep that every builtin a chapter offers resolves.
  */
 import { compileToWasmAndRun, importedNames, omitDefinitions } from "../../engines/wasm";
-import { WASM_UNSUPPORTED_BUILTINS } from "../../engines/wasm/bridgedBuiltins";
 import { WASM_GROUPS } from "../../engines/wasm/groups";
 import { runCode, VARIANT_GROUPS } from "../../runner";
 
@@ -228,23 +227,56 @@ describe("every builtin a chapter offers is available", () => {
         for (const name of group.builtins.keys()) names.add(name);
         for (const match of group.prelude.matchAll(/^def ([A-Za-z0-9]\w*)/gm)) names.add(match[1]);
       }
-      // draw_data needs the data visualizer, which the WASM engine has no
-      // connection to (see the headless-CLI work in #478).
-      const expectedMissing = new Set([...WASM_UNSUPPORTED_BUILTINS, "draw_data"]);
-
       const missing: string[] = [];
       for (const name of names) {
-        if (name.startsWith("_") || expectedMissing.has(name)) continue;
+        if (name.startsWith("_")) continue;
         const { error } = await runWasm(`f = ${name}\n`, chapter);
         if (error !== undefined) missing.push(name);
       }
       expect(missing).toEqual([]);
     }, 120000);
   }
+});
 
-  it("unsupported builtins say so instead of claiming the name is undefined", async () => {
-    const { error } = await runWasm("f = input\n");
-    expect(error).toBe("NameError: 'input' is not supported by the WASM engine");
+describe("print_llist, breakpoint and apply_in_underlying_python", () => {
+  for (const code of [
+    "print_llist(llist(1, 2, 3))\n",
+    "print_llist(pair(1, 2))\nprint_llist(pair(1, pair(2, 3)))\n",
+    "print_llist(llist('a', llist(1, None), None))\n",
+    "print_llist(None)\nprint_llist(5)\nprint_llist('hi')\nprint_llist(1.5)\n",
+    "x = pair(1, None)\nset_tail(x, x)\nprint_llist(x)\n",
+    "x = pair(1, pair(2, None))\nset_head(x, x)\nprint_llist(x)\n",
+    "print(print_llist(llist(1)))\n",
+    "breakpoint()\nprint(breakpoint())\nprint(breakpoint(1, 2))\n",
+    "def add(a, b):\n    return a + b\nprint(apply_in_underlying_python(add, llist(1, 2)))\n",
+    "print(apply_in_underlying_python(abs, llist(-5)))\n",
+    "print(apply_in_underlying_python(lambda: 42, None))\n",
+    "print(apply_in_underlying_python(max, llist(1, 9, 3)))\n",
+    "print(apply_in_underlying_python(llist, llist(1, 2, 3, 4, 5, 6, 7, 8)))\n",
+  ]) {
+    it(`same as CSE: ${code.trim().split("\n").join("; ")}`, async () => {
+      await expectSameAsCse(code);
+    });
+  }
+
+  it("apply_in_underlying_python rejects a wrong argument count", async () => {
+    const { error } = await runWasm(
+      "print(apply_in_underlying_python(lambda a, b: a, llist(1)))\n",
+    );
+    expect(errorKind(error)).toBe("TypeError");
+  });
+
+  it("apply_in_underlying_python reports more arguments than it can pass", async () => {
+    const { output, error } = await runWasm(
+      "print(apply_in_underlying_python(llist, llist(1, 2, 3, 4, 5, 6, 7, 8, 9)))\n",
+    );
+    expect(error).toBeDefined();
+    expect(output).toContain("at most 8 arguments");
+  });
+
+  it("print_llist is not defined in chapter 1", async () => {
+    const { error } = await runWasm("print_llist(1)\n", 1);
+    expect(error).toBeDefined();
   });
 });
 

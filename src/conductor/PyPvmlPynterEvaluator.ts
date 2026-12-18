@@ -9,6 +9,7 @@ import math from "../stdlib/math";
 import misc from "../stdlib/misc";
 import { EvaluatorError } from "./errors";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
+import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 
 // siwasm_run (Pynter's devices/wasm/wasm/lib.c) printf's one of these two
 // trailers to stdout on every run, as a debugging aid for the WASM demo,
@@ -71,6 +72,7 @@ export class PyPvmlPynterEvaluator extends BasicEvaluator {
   constructor(conductor: IRunnerPlugin) {
     super(conductor);
     registerAutoCompletePlugin(conductor, 3);
+    registerEditorCommandsPlugin(conductor, 3);
   }
 
   async evaluateChunk(chunk: string): Promise<void> {

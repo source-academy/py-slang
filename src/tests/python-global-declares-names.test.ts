@@ -1,13 +1,9 @@
-/**
- * A `global` declaration makes the name a name of the module (py-slang#614): CPython compiles
- * `def swap(y): print(x)` before `def g(): global x` without complaint, and fails at run time with a
- * NameError only if `swap` runs while nothing has bound `x`. The same in every engine that has
- * `global` (the WebAssembly one has none). CPython's answers are computed with `python3`; the tests
- * skip themselves without it.
- */
+// A later function's global declaration permits a reference before assignment.
+// CPython supplies the expected outcome when execution reaches that unbound name.
 import { spawnSync } from "child_process";
 import { runEStepper } from "../conductor/estepper/getSteps";
 import { runCodePy2Js } from "../engines/py2js";
+import { compileToWasmAndRun } from "../engines/wasm";
 import { parse } from "../parser";
 import { runCodePvmlInterpreter } from "../pvml-runner";
 import { runCode } from "../runner";
@@ -47,6 +43,14 @@ function cpython(code: string): Outcome {
 }
 
 const ENGINES: [string, (code: string) => Promise<string>][] = [
+  [
+    "wasm",
+    async code => {
+      const result = await compileToWasmAndRun(code, false);
+      if (result.errors.length > 0) throw result.errors[0];
+      return result.prints.join("\n");
+    },
+  ],
   ["cse", code => runCode(code, 4)],
   ["py2js", code => Promise.resolve(runCodePy2Js(code, 4).output)],
   ["pvml", code => runCodePvmlInterpreter(code, 4)],
