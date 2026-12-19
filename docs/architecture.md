@@ -47,7 +47,7 @@ Host metadata can accompany the node without replacing those fields.
 - The [py2js session](../src/engines/py2js/index.ts) keeps globals across chunks and uses dual compilation. Its synchronous one-shot API remains separate.
 - The [WASM session](../src/engines/wasm/session.ts) owns persistent globals and module handles. The browser adapter creates a new session for file execution.
 - The [lazy checker](../src/typecheck/loader.ts) keeps accepted chunks for recovery. A failed checker must not cause unchecked program execution.
-- Checker initialization has a deadline and terminates its workers after failure. Browser fetch deadlines and blob URL disposal still need work.
+- Checker download and initialization each have a 30-second deadline. Failed startup terminates its workers. Each worker adapter releases its blob URL after its first event or termination.
 - Standalone runners have no Conductor module loader. See [headless behavior](../README.md#running-the-standalone-cli-repl) for the documented host-service limits.
 
 ## Known integration limits

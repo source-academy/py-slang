@@ -174,9 +174,13 @@ frontend (unchanged)
   (`frontend/src/commons/sagas/helpers/conductorEvaluatorCache.ts`), so the evaluator cannot start
   a cross-origin `new Worker(url)`. It fetches the checker bundle, published next to the evaluators
   on GitHub Pages (which sends `Access-Control-Allow-Origin: *`), and starts it from a `blob:` URL.
-  The background-analysis worker that pyright asks for (`browser/newWorker`) is started from the
-  same blob. Fetching begins when the evaluator starts, so the download overlaps with the student
-  typing. The bundle is published as a separate file so that Python §4 users never download it.
+  The foreground and background workers use the same script Blob, with a separate URL for each worker.
+  The adapter revokes each URL after its first message/error, or when it terminates or construction fails.
+
+  Download and worker initialization each have a 30-second deadline. A timeout cancels the download or terminates the workers.
+  A later execution attempt can start a fresh checker; unchecked code does not run.
+  Download starts when the evaluator starts, while the student types.
+  The bundle is a separate file so that Python §4 users never download it.
 * **REPL chunks.** `evaluateChunk` keeps one Py2JsSession across chunks, so a later chunk can use
   names that an earlier chunk defined. The checker sees the same view: `checkChunk` checks each
   accepted chunk as a file of its own, with imports of the names of the earlier ones (phase 2 has
