@@ -2,7 +2,7 @@ import { cloneStepNode, type StepNode } from "../conductor/stepper/ast";
 
 test("stepper copies keep cycles and shared children but separate substitution occurrences", () => {
   const child: StepNode = { type: "Identifier", name: "x" };
-  const root: StepNode = { type: "BinaryExpression", left: child, right: child };
+  const root: StepNode = { type: "BinaryExpression", operator: "+", left: child, right: child };
   root.self = root;
   const first = cloneStepNode(root);
   const second = cloneStepNode(root);
@@ -16,13 +16,17 @@ test("stepper copies keep cycles and shared children but separate substitution o
 test.each([new Map(), new Set(), new Date(), new (class Custom {})()])(
   "unsupported object prototypes fail instead of losing their type: %p",
   value => {
-    expect(() => cloneStepNode({ type: "Literal", value })).toThrow(/plain objects and arrays/);
+    expect(() => cloneStepNode({ type: "Literal", value, raw: "opaque" })).toThrow(
+      /plain objects and arrays/,
+    );
   },
 );
 
 test("functions remain callable by identity, while an own __proto__ property stays data", () => {
   const callback = () => 3;
-  const node: StepNode = JSON.parse('{"type":"Literal","__proto__":{"name":"data"}}');
+  const node: StepNode = JSON.parse(
+    '{"type":"Literal","value":null,"raw":"None","__proto__":{"name":"data"}}',
+  );
   node.callback = callback;
   const copied = cloneStepNode(node);
   expect(copied.callback).toBe(callback);

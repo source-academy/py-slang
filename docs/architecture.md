@@ -39,6 +39,9 @@ The adapter combines its evaluator and handler for the module loader; [the compo
 Shared viewers do not execute Python. Another language needs its own step producer or state serializer for the shared display contract.
 Raw CSE stepping is a Python engine API; the directory's CSE capability does not provide a language-neutral scheduler.
 
+Each [stepper node](../src/conductor/stepper/ast.ts) has a fixed tag and typed child fields.
+Host metadata can accompany the node without replacing those fields.
+
 ## Sessions and failure handling
 
 - The [py2js session](../src/engines/py2js/index.ts) keeps globals across chunks and uses dual compilation. Its synchronous one-shot API remains separate.
