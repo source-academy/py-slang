@@ -15,7 +15,7 @@
  * list Value — chapter 2 has no list-literal syntax and no list.ts group, so
  * pair()/llist() (the only way to construct one) always produce exactly that
  * shape. A function crosses one way *as a value a builtin inspects* (a user function
- * becomes a minimal FunctionValue, so is_function answers True and error
+ * becomes a FunctionDescriptionValue, so is_function answers True and error
  * messages say 'function'; a py2js builtin becomes a stub BuiltinValue —
  * neither is callable from stdlib code, which no chapter-1/2 builtin
  * attempts) — but it can still flow back out *unchanged*, e.g.
@@ -50,7 +50,6 @@ import { Token, TokenType } from "../../tokenizer";
 import { GroupName } from "../../stdlib/utils";
 import type { Group } from "../../stdlib/utils";
 import { Context } from "../cse/context";
-import type { Environment } from "../cse/environment";
 import type { BuiltinValue, ListValue, Value } from "../cse/stash";
 import {
   isPairShaped,
@@ -119,8 +118,6 @@ function toTagged(v: PyValue, memo: Map<PyList, Value> = new Map()): Value {
             type: "function",
             name,
             params: [],
-            body: [],
-            env: undefined as unknown as Environment,
           };
       functionOrigin.set(tagged, v);
       return tagged;

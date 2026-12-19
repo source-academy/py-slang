@@ -265,11 +265,6 @@ export async function runCodePy2JsDual(
   return { output: rt.output.join("") };
 }
 
-export function compilePy2Js(code: string, variant = 1, mode: CompileMode = "sync"): string {
-  const { js } = prepare(code, variant, mode, {});
-  return js;
-}
-
 export interface Py2JsSessionOptions extends RunPy2JsOptions {
   /** May rewrite or reject a parsed chunk; its returned callback commits the validated chunk. */
   beforeValidation?: (
@@ -412,19 +407,10 @@ export class Py2JsSession {
       this.rt.setPendingImports(bindings);
     }
 
-    if (imports || resolver.referencedNames.has("input") || this.rt.compilingPrelude) {
-      const js = compileProgram(ast, Object.keys(this.rt.builtins), {
-        mode: "dual",
-        repl: { priorGlobals },
-      });
-      await new AsyncFunction("__py", js)(this.rt);
-      return;
-    }
-
     const js = compileProgram(ast, Object.keys(this.rt.builtins), {
-      mode: "sync",
+      mode: "dual",
       repl: { priorGlobals },
     });
-    new Function("__py", js)(this.rt);
+    await new AsyncFunction("__py", js)(this.rt);
   }
 }

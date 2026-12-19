@@ -1,5 +1,5 @@
 import type { Identifier } from "@sourceacademy/conductor/types";
-import type { ExprNS } from "../ast-types";
+import type { Locatable } from "../errors";
 import { createErrorIndicator, getFullLine, RuntimeSourceError } from "../errors";
 
 export abstract class ModuleInterfaceError extends RuntimeSourceError {
@@ -9,7 +9,7 @@ export abstract class ModuleInterfaceError extends RuntimeSourceError {
 
   constructor(
     name: string,
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     message: string,
     expectedBehavior: boolean,
@@ -53,7 +53,7 @@ export abstract class ModuleInterfaceError extends RuntimeSourceError {
 
 export class InvalidIdentifierError extends ModuleInterfaceError {
   constructor(
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     public readonly identifier: Identifier,
     public readonly identifierType: "array" | "pair" | "closure" | "opaque",
@@ -70,7 +70,7 @@ export class InvalidIdentifierError extends ModuleInterfaceError {
 
 export class InvalidTypeError extends ModuleInterfaceError {
   constructor(
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     public readonly noun: string,
     public readonly expected: string,
@@ -88,7 +88,7 @@ export class InvalidTypeError extends ModuleInterfaceError {
 
 export class InvalidLengthError extends ModuleInterfaceError {
   constructor(
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     public readonly noun: string,
     public readonly expected: number,
@@ -106,7 +106,7 @@ export class InvalidLengthError extends ModuleInterfaceError {
 
 export class InvalidIndexError extends ModuleInterfaceError {
   constructor(
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     public readonly index: number,
     public readonly length: number,
@@ -124,7 +124,7 @@ export class InvalidIndexError extends ModuleInterfaceError {
 
 export class InvalidArityError extends ModuleInterfaceError {
   constructor(
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     public readonly expected: number,
     public readonly actual: number,
@@ -135,7 +135,7 @@ export class InvalidArityError extends ModuleInterfaceError {
 
 export class InvalidOpaqueUpdateError extends ModuleInterfaceError {
   constructor(
-    node: ExprNS.Call | undefined,
+    node: Locatable | undefined,
     source: string | undefined,
     public readonly identifier: Identifier,
   ) {
@@ -144,7 +144,7 @@ export class InvalidOpaqueUpdateError extends ModuleInterfaceError {
 }
 
 export class InvalidArrayCreationError extends ModuleInterfaceError {
-  constructor(node: ExprNS.Call | undefined, source: string | undefined, type: string) {
+  constructor(node: Locatable | undefined, source: string | undefined, type: string) {
     super(
       "InternalModuleError",
       node,
