@@ -47,7 +47,7 @@ Host metadata can accompany the node without replacing those fields.
 - Browser evaluator bundles support blob URLs. The [WASM build policy](../scripts/inline-browser-wasm.mjs) inlines each imported WASM asset up to 512 KiB. An asset above that limit fails the build instead of becoming a relative fetch.
 - The [Pynter browser adapter](../scripts/pynter-browser.mjs) handles only the Node filesystem import in the Pynter loader. The tested dependency is `@sourceacademy/pynter-wasm` 0.3.1. The CommonJS plugin otherwise adds an unconditional `createRequire` call for that import. The adapter makes Node file access fail explicitly and leaves `document` and Node module globals absent.
 - Remove the adapter when the Pynter browser entry no longer needs that import and the smoke tests pass without it. The [Node library build](../rollup.lib.mjs) owns its own dependency handling.
-- `yarn test:browser-build` builds Pynter, py2js, and CSE bundles, then runs `print(6 * 7)` through Conductor in native Node workers. Each worker uses a browser-like context without DOM or Node globals. The suite also tests the WASM size guard. This is not a browser compatibility or memory measurement.
+- `yarn test:browser-build` builds Pynter, py2js, and CSE bundles, then runs `print(6 * 7)` through Conductor in native Node workers. Each worker uses a browser-like context without DOM or Node globals. The suite also tests the WASM size guard and an imported-file error through the Conductor worker boundary. This is not a browser compatibility or memory measurement.
 - `yarn test:browser-smoke` runs those checks against existing build artifacts. Use the full build command to verify source changes. Node CI runs this check after its full evaluator build.
 
 ## Sessions and failure handling
@@ -58,11 +58,23 @@ Host metadata can accompany the node without replacing those fields.
 - Checker download and initialization each have a 30-second deadline. Failed startup terminates its workers. Each worker adapter releases its blob URL after its first event or termination.
 - Standalone runners have no Conductor module loader. See [headless behavior](../README.md#running-the-standalone-cli-repl) for the documented host-service limits.
 
+## Original-file diagnostics
+
+- The [local-import transform](../src/modules/localImports.ts) supplies text and original-file spans through `bundleLocalImportsWithSourceMap`. The string API, `bundleLocalImports`, returns the same output. Copied text keeps its original positions; import assignments map to the import name. Support code has no learner position.
+- [py2js](../src/engines/py2js/index.ts) keeps each chunk's map with its compiled functions. An older function uses its own source context. Tail-call metadata is shared per call site. There is no permanent chunk registry.
+- `Py2JsSession.sourceDiagnostic(error, owner?)` supplies presentation data without changing the exception. The optional owner supplies context for an error in a collection. Original lines start at one; columns count UTF-16 units from zero. Messages show columns from one.
+- `origin` distinguishes original text, generated support code, and unavailable locations. Some runtime failures have no source span. Those failures receive no invented position. Native builtin failures can use their call-site span.
+- `setEntrypointFilePath(path, source?)` also identifies the editor text. Editor coordinates are present only when the original filename and text match that document. Imported files and earlier revisions keep their original positions in the message and separate fields.
+- [EvaluatorError](../src/conductor/errors.ts) keeps original positions in `fileName`, `originalLine`, and `originalColumn`. Its `line` and `column` fields refer to the active editor. `toData()` supplies plain data because worker transport drops custom fields from native errors. py2js and the shared typed-error path use this method.
+- Other engine adapters still use their existing diagnostic paths. This mapping does not add original-file locations to all evaluators.
+
+The checker still receives one flattened Python file. In the typed py2js folder path, annotation validation rejects generated helper parameters before checking starts. The diagnostic identifies generated support code, but the folder workflow remains blocked. A source map does not correct that validation model.
+
 ## Known integration limits
 
 Local-file imports use a [source transform](../src/modules/localImports.ts). Each imported file becomes a function, and exports pass through linked lists.
 This needs chapter 2 or later. External imports share the flattened outer scope, and conflicting aliases from different modules are rejected.
-An unassigned conditional export can fail while the export list is built. Diagnostics for local files use positions in the flattened text.
+An unassigned conditional export can fail while the export list is built. See [original-file diagnostics](#original-file-diagnostics) for positions in py2js.
 These are limits of the implemented folder model; a different namespace or export policy needs a language-contract decision.
 
 The browser checker uses a fixed publication URL. It does not yet bind the checker artifact to an evaluator release.

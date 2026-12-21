@@ -311,16 +311,7 @@ If result conversion fails after execution, the converter throws instead of exec
 
 ## Known limitations / future work
 
-- **Error source locations are not attached yet.** Errors carry the
-  correct Python error-class name (matching the CSE machine) but not a
-  source position; the stdlib bridge's synthetic `command` nodes carry no
-  real position at all (py-slang#397: errors.ts skips the location header
-  entirely for a synthetic token, rather than printing a misleading one).
-  Where the failing builtin was called from inside a predefined (prelude)
-  function like `map`, the message names that function instead (e.g.
-  `unsupported argument type for tail: integer (in predefined function
-'map')` — see `Py2JsRuntime.enclosingPreludeFunction`), which is the
-  closest substitute for a real position until one exists.
+- **Original-file diagnostics have a defined scope.** Local-import resolver, validator, checker, import-loader, and native builtin failures can keep original positions. `Py2JsSession.sourceDiagnostic` supplies presentation data and keeps the thrown exception. `runCodePy2JsDual` includes mapped positions in `Py2JsRunError` when available. Some runtime failures have no source span. See the [diagnostic contract](../../../docs/architecture.md#original-file-diagnostics) for generated code, editor coordinates, and typed-folder limits.
 - Negative list indices work for reads and assignments. An index outside the list raises `IndexError`.
 - The stdlib bridge converts CSE runtime errors to Python errors with their error class and message.
 - `input()` round-trips through the conductor evaluator's `requestInput` hook

@@ -46,15 +46,16 @@ test("a WASM asset above the inline budget fails instead of emitting a relative 
   }
 });
 
-async function runWorker(file, signal) {
+async function runWorker(file, signal, scenario = {}) {
   const worker = new Worker(new URL("./browser-worker-smoke.mjs", import.meta.url), {
     workerData: { file },
   });
   const outputs = [];
+  const errors = [];
   let probe;
   let evaluated = false;
   const complete = () => {
-    if (probe && evaluated) finish();
+    if (probe && (scenario.error ? errors.length > 0 : evaluated)) finish();
   };
   let finish;
   let fail;
@@ -89,8 +90,8 @@ async function runWorker(file, signal) {
     true,
   );
   class Host extends BasicHostPlugin {
-    async requestFile() {
-      return "print(6 * 7)\n";
+    async requestFile(fileName) {
+      return scenario.files ? scenario.files[fileName] : "print(6 * 7)\n";
     }
     async requestLoadPlugin() {}
     queryPluginResolutions() {
@@ -100,10 +101,13 @@ async function runWorker(file, signal) {
       outputs.push(message);
     }
     receiveError(error) {
-      fail(new Error(error.message ?? String(error)));
+      if (!scenario.error) fail(new Error(error.message ?? String(error)));
+      errors.push(error);
+      complete();
     }
     receiveStatusUpdate(status) {
-      if (status === RunnerStatus.ERROR) fail(new Error("Evaluator reported an error status"));
+      if (status === RunnerStatus.ERROR && !scenario.error)
+        fail(new Error("Evaluator reported an error status"));
       if (status === RunnerStatus.EVAL_READY) {
         evaluated = true;
         complete();
@@ -113,7 +117,10 @@ async function runWorker(file, signal) {
   try {
     conduit.registerPlugin(Host).startEvaluator("/main.py");
     await done;
-    assert.match(outputs.join(""), /^42\n?$/);
+    if (scenario.error) {
+      assert.equal(errors.length, 1);
+      scenario.error(errors[0]);
+    } else assert.match(outputs.join(""), /^42\n?$/);
     assert.deepEqual(probe, {
       browserProbe: true,
       document: "undefined",
@@ -129,7 +136,7 @@ async function runWorker(file, signal) {
   }
 }
 
-for (const target of ["PyPvmlPynterEvaluator", "Py2JsEvaluator1", "PyCseEvaluator3"]) {
+for (const target of ["PyPvmlPynterEvaluator", "Py2JsEvaluator2", "PyCseEvaluator3"]) {
   test(
     `${target} runs in a worker without DOM or Node globals`,
     { timeout: 20_000 },
@@ -138,3 +145,26 @@ for (const target of ["PyPvmlPynterEvaluator", "Py2JsEvaluator1", "PyCseEvaluato
     },
   );
 }
+
+test(
+  "py2js imported-file diagnostics survive the Conductor worker boundary",
+  { timeout: 20_000 },
+  async context => {
+    await runWorker(path.resolve("dist", "Py2JsEvaluator2.js"), context.signal, {
+      files: {
+        "/main.py": "from .helpers import broken\nbroken()\n",
+        "/helpers.py": "def broken():\n    return head(None)\n",
+      },
+      error(error) {
+        assert.equal(error.fileName, "/helpers.py");
+        assert.equal(error.originalLine, 2);
+        assert.equal(error.originalColumn, 11);
+        assert.equal(error.line, undefined);
+        assert.equal(error.column, undefined);
+        assert.match(error.message, /File "\/helpers.py", line 2, column 12/);
+        assert.equal(typeof error.name, "string");
+        assert.equal(typeof error.errorType, "string");
+      },
+    });
+  },
+);

@@ -10,7 +10,7 @@ Phase headings retain the original estimates; this table records implementation 
 | 0: language design | The document records the rules and marks proposals. | Review the rules and specification with the SICPy authors. |
 | 1: parser | Annotations and type parameters are implemented. | Keep the parser and specification consistent. |
 | 2: checker | Worker build, diagnostics, stubs, and REPL checks are implemented. | See the limitations below. |
-| 3: evaluators | Typed py2js, CSE, and environment-stepper evaluators are implemented. | Pyright autocomplete and original locations for local files remain incomplete. |
+| 3: evaluators | Typed py2js, CSE, and environment-stepper evaluators are implemented. | Pyright autocomplete remains incomplete. Typed py2js folder execution fails annotation validation on generated helpers. |
 | 4: module types | Temporary descriptions cover seven modules. | Fetch module-owned descriptions for the selected runtime release. |
 | 5: release | Evaluator builds and user documentation exist. | Keep deployment and directory entries compatible; see the phase details. |
 
@@ -187,8 +187,10 @@ frontend (unchanged)
   the details). A rejected chunk is not added.
 * **Folder imports.** py2js fetches local files through its file getter and converts the folder to one Python source string before type checking.
   The checker receives that flattened text. It does not retain a separate source file for each local import.
+  In typed py2js, annotation validation rejects generated helper parameters before the checker starts. Folder execution remains blocked.
 * **Positions.** For a single file, the checker converts its 0-based lines to Source's 1-based lines and keeps 0-based columns.
-  For local imports, diagnostics refer to the flattened program. Original-file mapping remains incomplete.
+  py2js maps available local-import spans to original files and identifies generated support code. Other evaluators use their existing position handling.
+  See the [diagnostic contract](architecture.md#original-file-diagnostics) for editor coordinates and failures without a source span.
 
 ## Phases
 
