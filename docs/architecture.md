@@ -42,6 +42,14 @@ Raw CSE stepping is a Python engine API; the directory's CSE capability does not
 Each [stepper node](../src/conductor/stepper/ast.ts) has a fixed tag and typed child fields.
 Host metadata can accompany the node without replacing those fields.
 
+## Browser bundles
+
+- Browser evaluator bundles support blob URLs. The [WASM build policy](../scripts/inline-browser-wasm.mjs) inlines each imported WASM asset up to 512 KiB. An asset above that limit fails the build instead of becoming a relative fetch.
+- The [Pynter browser adapter](../scripts/pynter-browser.mjs) handles only the Node filesystem import in the Pynter loader. The tested dependency is `@sourceacademy/pynter-wasm` 0.3.1. The CommonJS plugin otherwise adds an unconditional `createRequire` call for that import. The adapter makes Node file access fail explicitly and leaves `document` and Node module globals absent.
+- Remove the adapter when the Pynter browser entry no longer needs that import and the smoke tests pass without it. The [Node library build](../rollup.lib.mjs) owns its own dependency handling.
+- `yarn test:browser-build` builds Pynter, py2js, and CSE bundles, then runs `print(6 * 7)` through Conductor in native Node workers. Each worker uses a browser-like context without DOM or Node globals. The suite also tests the WASM size guard. This is not a browser compatibility or memory measurement.
+- `yarn test:browser-smoke` runs those checks against existing build artifacts. Use the full build command to verify source changes. Node CI runs this check after its full evaluator build.
+
 ## Sessions and failure handling
 
 - The [py2js session](../src/engines/py2js/index.ts) keeps globals across chunks and uses dual compilation. Its synchronous one-shot API remains separate.
