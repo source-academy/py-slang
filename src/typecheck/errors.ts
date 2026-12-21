@@ -10,7 +10,7 @@ export class StaticTypeError extends Error {
   readonly endLine: number;
   readonly endCol: number;
 
-  constructor(diagnostic: TypeDiagnostic) {
+  constructor(readonly diagnostic: TypeDiagnostic) {
     super(diagnostic.message);
     this.name = "StaticTypeError";
     this.line = diagnostic.line;

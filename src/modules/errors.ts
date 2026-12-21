@@ -1,9 +1,11 @@
+import type { RawSourceDiagnostic } from "../errors/sourceDiagnostics";
 import type { Identifier } from "@sourceacademy/conductor/types";
 import type { Locatable } from "../errors";
 import { createErrorIndicator, getFullLine, RuntimeSourceError } from "../errors";
 
 export abstract class ModuleInterfaceError extends RuntimeSourceError {
   public readonly name: string;
+  public readonly diagnostic?: RawSourceDiagnostic;
 
   public readonly expectedBehavior: boolean;
 
@@ -22,6 +24,12 @@ export abstract class ModuleInterfaceError extends RuntimeSourceError {
       (this.expectedBehavior
         ? ""
         : "\nPlease report this error (along with the code sample) on EdStem.");
+    if (node)
+      this.diagnostic = {
+        message: hint,
+        start: node.startToken.indexInSource,
+        end: node.endToken.indexInSource + node.endToken.lexeme.length,
+      };
     if (!node || !source) {
       this.message = hint;
       return;

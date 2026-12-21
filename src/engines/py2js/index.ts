@@ -3,7 +3,14 @@ import { StmtNS } from "../../ast-types";
 import { GenericDataHandler } from "../../modules/dataHandler";
 import type { ModuleDataHandler } from "../../modules/dataHandlerTypes";
 import { CHAPTER_GROUPS } from "../../stdlib/groups";
-import { bundleLocalImports } from "../../modules/localImports";
+import { bundleLocalImportsWithSourceMap } from "../../modules/localImports";
+import { MappedSource } from "../../modules/mappedSource";
+import {
+  projectSourceDiagnostic,
+  rememberDiagnosticSource,
+  type DiagnosticSource,
+  type SourceDiagnostic,
+} from "../../errors/sourceDiagnostics";
 import { parse } from "../../parser";
 import { Resolver } from "../../resolver";
 import type { Group } from "../../stdlib/utils";
@@ -11,7 +18,14 @@ import { makeValidatorsForChapter } from "../../validator";
 import { CompileMode, compileProgram, Py2JsCompileError } from "./compiler";
 import { RECURSION_ERROR_MESSAGE, isStackOverflow } from "../../errors/recursion";
 import { hasImports, loadChunkImports } from "./moduleInterop";
-import { annotateHostFunction, Py2JsRuntime, Py2JsRuntimeError, PyValue } from "./runtime";
+import {
+  type Py2JsSourceContext,
+  type Py2JsCallSource,
+  annotateHostFunction,
+  Py2JsRuntime,
+  Py2JsRuntimeError,
+  PyValue,
+} from "./runtime";
 import { bridgeStdlibGroups } from "./stdlibBridge";
 
 const SUPPORTED_CHAPTERS = [1, 2, 3, 4];
@@ -21,14 +35,21 @@ export type { CompileMode, PyValue };
 
 /** Distinguishes parse, analysis, and runtime failures, including partial output. */
 export class Py2JsRunError extends Error {
+  readonly fileName?: string;
+  readonly line?: number;
+  readonly col?: number;
   constructor(
     public readonly kind: "parse" | "analysis" | "runtime",
     message: string,
     /** Output produced before the failure. */
     public readonly output: string = "",
+    diagnostic?: SourceDiagnostic,
   ) {
     super(message);
     this.name = "Py2JsRunError";
+    this.fileName = diagnostic?.fileName;
+    this.line = diagnostic?.line;
+    this.col = diagnostic?.column;
   }
 }
 
@@ -47,6 +68,34 @@ export interface RunPy2JsResult {
   output: string;
 }
 
+function createSourceContext(
+  source: DiagnosticSource,
+  onCall: (start: number, end: number, callee: PyValue) => void,
+): Py2JsSourceContext {
+  const tails = new Map<number, Map<number, Py2JsCallSource>>();
+  const context: Py2JsSourceContext = {
+    setCurrentCall: onCall,
+    tailSource(start, end) {
+      let ends = tails.get(start);
+      if (!ends) {
+        ends = new Map();
+        tails.set(start, ends);
+      }
+      let call = ends.get(end);
+      if (!call) {
+        call = { context, start, end };
+        ends.set(end, call);
+      }
+      return call;
+    },
+    recordError(error, start, end, callee) {
+      const native = typeof callee === "function" && callee.pyBuiltin === true;
+      rememberDiagnosticSource(error, source, native ? { start, end } : undefined);
+    },
+  };
+  return context;
+}
+
 function toFileGetter(
   options: Pick<RunPy2JsOptions, "files" | "fileGetter">,
 ): (path: string) => Promise<string | undefined> {
@@ -61,13 +110,15 @@ function hasLocalImports(statements: StmtNS.Stmt[]): boolean {
 
 function formatCaughtError(e: unknown): string {
   if (isStackOverflow(e)) return RECURSION_ERROR_MESSAGE;
+  const diagnostic = projectSourceDiagnostic(e);
+  if (diagnostic) return diagnostic.message;
   if (!(e instanceof Error)) return String(e);
   return /^[A-Za-z]+: /.test(e.message) ? e.message : `${e.name}: ${e.message}`;
 }
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (
   ...args: string[]
-) => (rt: Py2JsRuntime) => Promise<void>;
+) => (rt: Py2JsRuntime, source?: Py2JsSourceContext) => Promise<void>;
 
 function compileScript(
   rt: Py2JsRuntime,
@@ -168,7 +219,7 @@ async function prepareDual(
   code: string,
   variant: number,
   options: RunPy2JsOptions,
-): Promise<{ rt: Py2JsRuntime; js: string }> {
+): Promise<{ rt: Py2JsRuntime; js: string; source?: DiagnosticSource }> {
   const { rt, script } = setupRuntime(code, variant, options);
 
   let ast;
@@ -179,23 +230,37 @@ async function prepareDual(
   }
 
   let effectiveScript = script;
+  let source: DiagnosticSource | undefined;
   if (hasLocalImports(ast.statements)) {
     const entrypointFilePath = options.entrypointFilePath ?? "/main.py";
     try {
-      effectiveScript = await bundleLocalImports(
+      const mapped = await bundleLocalImportsWithSourceMap(
         script,
         entrypointFilePath,
         toFileGetter(options),
         variant,
       );
+      effectiveScript = mapped.text;
+      source = { map: mapped, bundled: true };
     } catch (e: unknown) {
-      throw new Py2JsRunError("analysis", (e as Error)?.message ?? String(e));
+      throw new Py2JsRunError(
+        "analysis",
+        projectSourceDiagnostic(e)?.message ?? (e as Error)?.message ?? String(e),
+        "",
+        projectSourceDiagnostic(e),
+      );
     }
     rt.builtins.__program__ = effectiveScript;
     try {
       ast = parse(effectiveScript);
     } catch (e: unknown) {
-      throw new Py2JsRunError("parse", String((e as { message?: string })?.message ?? e));
+      if (source) rememberDiagnosticSource(e, { ...source, generatedFailure: true });
+      throw new Py2JsRunError(
+        "parse",
+        projectSourceDiagnostic(e)?.message ?? String((e as { message?: string })?.message ?? e),
+        "",
+        projectSourceDiagnostic(e),
+      );
     }
   }
 
@@ -210,15 +275,22 @@ async function prepareDual(
   );
   const errors = resolver.resolve(ast);
   if (errors.length > 0) {
-    throw new Py2JsRunError("analysis", errors.map(e => e.message).join("\n"));
+    for (const error of errors) if (source) rememberDiagnosticSource(error, source);
+    throw new Py2JsRunError(
+      "analysis",
+      errors.map(error => projectSourceDiagnostic(error)?.message ?? error.message).join("\n"),
+      "",
+      errors.length === 1 ? projectSourceDiagnostic(errors[0]) : undefined,
+    );
   }
 
   try {
     const js = compileProgram(ast, Object.keys(rt.builtins), {
       mode: "dual",
+      sourceContext: source !== undefined,
       repl: { priorGlobals },
     });
-    return { rt, js };
+    return { rt, js, source };
   } catch (e: unknown) {
     if (e instanceof Py2JsCompileError) throw new Py2JsRunError("analysis", e.message);
     throw e;
@@ -251,15 +323,19 @@ export async function runCodePy2JsDual(
   variant: number,
   options: RunPy2JsOptions = {},
 ): Promise<RunPy2JsResult> {
-  const { rt, js } = await prepareDual(code, variant, options);
+  const { rt, js, source } = await prepareDual(code, variant, options);
+  const context =
+    source && createSourceContext(source, (start, end) => rt.setCurrentCall(start, end));
   try {
-    await new AsyncFunction("__py", js)(rt);
+    await new AsyncFunction("__py", "__source", js)(rt, context);
   } catch (e: unknown) {
+    if (source) rememberDiagnosticSource(e, source);
     throw new Py2JsRunError(
       "runtime",
 
       formatCaughtError(e),
       rt.output.join(""),
+      projectSourceDiagnostic(e),
     );
   }
   return { output: rt.output.join("") };
@@ -291,6 +367,7 @@ export class Py2JsSession {
   private readonly dataHandler: ModuleDataHandler;
 
   private entrypointFilePath: string;
+  private editorSource?: { fileName: string; source: string };
 
   private readonly fileGetter: (path: string) => Promise<string | undefined>;
   private preludeLoaded = false;
@@ -326,9 +403,18 @@ export class Py2JsSession {
     }
   }
 
-  /** Sets the absolute entrypoint path used to resolve relative imports. */
-  setEntrypointFilePath(path: string): void {
+  /** Sets the absolute entrypoint path; optional editor text permits matching diagnostic highlights. */
+  setEntrypointFilePath(path: string, source?: string): void {
     this.entrypointFilePath = path;
+    this.editorSource =
+      source === undefined
+        ? undefined
+        : { fileName: path, source: source.endsWith("\n") ? source : source + "\n" };
+  }
+
+  /** Gives original-file diagnostics without changing the thrown exception. Owner supplies the context for a diagnostic in an error collection. */
+  sourceDiagnostic(error: unknown, owner: unknown = error): SourceDiagnostic | undefined {
+    return projectSourceDiagnostic(error, this.editorSource, owner);
   }
 
   private setProgramText(text: string): void {
@@ -368,49 +454,69 @@ export class Py2JsSession {
     let script = code.endsWith("\n") ? code : code + "\n";
     let ast = parse(script);
 
-    if (hasLocalImports(ast.statements)) {
-      script = await bundleLocalImports(
+    let mapped = MappedSource.file(this.entrypointFilePath, script);
+    const bundled = hasLocalImports(ast.statements);
+    if (bundled) {
+      mapped = await bundleLocalImportsWithSourceMap(
         script,
         this.entrypointFilePath,
         this.fileGetter,
         this.variant,
         new Set(Object.keys(this.rt.globals)),
       );
-      ast = parse(script);
+      script = mapped.text;
+      try {
+        ast = parse(script);
+      } catch (error) {
+        rememberDiagnosticSource(error, { map: mapped, bundled: true, generatedFailure: true });
+        throw error;
+      }
     }
 
-    const accepted = this.rt.compilingPrelude
-      ? undefined
-      : await this.beforeValidation?.(script, ast);
-
-    this.dataHandler.setCurrentSource(script);
-
-    this.setProgramText(script);
-
-    const priorGlobals = Object.keys(this.rt.globals);
-    const resolver = new Resolver(
-      script,
-      ast,
-      makeValidatorsForChapter(this.variant),
-      [],
-      Object.keys(this.rt.builtins),
-      priorGlobals,
-    );
-    const errors = resolver.resolve(ast);
-    if (errors.length > 0) throw errors[0];
-
-    accepted?.();
-
-    const imports = hasImports(ast.statements);
-    if (imports) {
-      const bindings = await loadChunkImports(this.rt, this.dataHandler, ast.statements);
-      this.rt.setPendingImports(bindings);
-    }
-
-    const js = compileProgram(ast, Object.keys(this.rt.builtins), {
-      mode: "dual",
-      repl: { priorGlobals },
+    const source: DiagnosticSource = { map: mapped, bundled };
+    const context = createSourceContext(source, (start, end, callee) => {
+      if (typeof callee !== "function" || (!callee.pyBuiltin && !callee.moduleClosure)) return;
+      this.dataHandler.setCurrentSource(mapped.text);
+      this.dataHandler.setCurrentCallLocation(start, end);
     });
-    await new AsyncFunction("__py", js)(this.rt);
+    try {
+      const accepted = this.rt.compilingPrelude
+        ? undefined
+        : await this.beforeValidation?.(script, ast);
+
+      this.dataHandler.setCurrentSource(script);
+
+      this.setProgramText(script);
+
+      const priorGlobals = Object.keys(this.rt.globals);
+      const resolver = new Resolver(
+        script,
+        ast,
+        makeValidatorsForChapter(this.variant),
+        [],
+        Object.keys(this.rt.builtins),
+        priorGlobals,
+      );
+      const errors = resolver.resolve(ast);
+      if (errors.length > 0) throw errors[0];
+
+      accepted?.();
+
+      const imports = hasImports(ast.statements);
+      if (imports) {
+        const bindings = await loadChunkImports(this.rt, this.dataHandler, ast.statements);
+        this.rt.setPendingImports(bindings);
+      }
+
+      const js = compileProgram(ast, Object.keys(this.rt.builtins), {
+        mode: "dual",
+        sourceContext: true,
+        repl: { priorGlobals },
+      });
+      await new AsyncFunction("__py", "__source", js)(this.rt, context);
+    } catch (error) {
+      rememberDiagnosticSource(error, source);
+      throw error;
+    }
   }
 }

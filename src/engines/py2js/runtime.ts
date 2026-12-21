@@ -1,3 +1,4 @@
+import type { RawSourceDiagnostic } from "../../errors/sourceDiagnostics";
 /**
  * py2js engine — runtime library.
  *
@@ -168,23 +169,39 @@ export interface PyFunction {
   moduleClosure?: TypedValue<DataType.CLOSURE>;
 }
 
+/** Source hooks retained by compiled closures, including calls made by the tail-call trampoline. */
+export interface Py2JsSourceContext {
+  setCurrentCall(start: number, end: number, callee: PyValue): void;
+  tailSource(start: number, end: number): Py2JsCallSource;
+  recordError(error: unknown, start: number, end: number, callee: PyValue): void;
+}
+
+/** Immutable call-site coordinates shared by repeated trampoline bounces. */
+export interface Py2JsCallSource {
+  readonly context: Py2JsSourceContext;
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface TailCall {
   __tail: true;
   f: PyValue;
   args: PyValue[];
+  source?: Py2JsCallSource;
 }
 
 /**
  * Runtime error raised by compiled py2js code. `pyKind` names the Python
  * error type (UnsupportedOperandTypeError, ZeroDivisionError, TypeError, …),
  * matching the CSE machine's error-class names so callers can compare
- * behavior across engines. Source locations are not attached yet — see the
- * engine README's future-work notes.
+ * behavior across engines. Optional diagnostic offsets refer to compiled Python text;
+ * source presentation maps them to original files.
  */
 export class Py2JsRuntimeError extends Error {
   constructor(
     public readonly pyKind: string,
     message: string,
+    readonly diagnostic?: RawSourceDiagnostic,
   ) {
     super(message);
     this.name = pyKind;
@@ -1107,10 +1124,15 @@ export class Py2JsRuntime {
         (result as TailCall).__tail === true
       ) {
         const t = result as TailCall;
-        fn = this.checkCallable(t.f, t.args.length, true);
-        // A tail call bounces on the *same* logical frame — preludeOrigin is
-        // deliberately not touched here; see its own doc comment for why.
-        result = fn(...t.args);
+        t.source?.context.setCurrentCall(t.source.start, t.source.end, t.f);
+        try {
+          fn = this.checkCallable(t.f, t.args.length, true);
+          // Tail calls retain the logical prelude frame while changing the source call site.
+          result = fn(...t.args);
+        } catch (error) {
+          t.source?.context.recordError(error, t.source.start, t.source.end, t.f);
+          throw error;
+        }
       }
       return result === undefined ? null : (result as PyValue);
     } finally {
@@ -1135,8 +1157,14 @@ export class Py2JsRuntime {
         (result as TailCall).__tail === true
       ) {
         const t = result as TailCall;
-        fn = this.checkCallable(t.f, t.args.length, false);
-        result = await (fn.asyncBody ?? fn)(...t.args);
+        t.source?.context.setCurrentCall(t.source.start, t.source.end, t.f);
+        try {
+          fn = this.checkCallable(t.f, t.args.length, false);
+          result = await (fn.asyncBody ?? fn)(...t.args);
+        } catch (error) {
+          t.source?.context.recordError(error, t.source.start, t.source.end, t.f);
+          throw error;
+        }
       }
       return result === undefined ? null : (result as PyValue);
     } finally {
@@ -1159,8 +1187,8 @@ export class Py2JsRuntime {
   }
 
   /** Tail call marker: bounced on the caller's trampoline instead of growing the stack. */
-  tail(f: PyValue, args: PyValue[]): TailCall {
-    return { __tail: true, f, args };
+  tail(f: PyValue, args: PyValue[], source?: TailCall["source"]): TailCall {
+    return source ? { __tail: true, f, args, source } : { __tail: true, f, args };
   }
 
   /**
