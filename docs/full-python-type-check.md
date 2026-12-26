@@ -42,7 +42,8 @@ gave warnings on about 20 % of them.
 
 `TypeWarningsPlugin` (`src/conductor/plugins/TypeWarningsPlugin.ts`) is a runner plugin with one channel,
 `__type_warnings_channel__`, as the plugins of the autocomplete and of EV3 are: the conductor needs no
-change. After each chunk the evaluator sends `{ type: "warnings", warnings }` with the warnings of that
+change. The ids and the messages are defined once, in `@sourceacademy/common-type-warnings` (the `plugins`
+repository), which the frontend uses too. After each chunk the evaluator sends `{ type: "warnings", warnings }` with the warnings of that
 chunk and the text of the chunk (lines count from 1, columns from 0); an empty list clears the earlier
 ones. The evaluator asks the host to load the web plugin `__type_warnings_plugin_web`, which the frontend has
 built in; it shows them in the editor, not as output of the program. A host that does not attach to the

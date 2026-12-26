@@ -1,3 +1,4 @@
+import { TYPE_WARNINGS_WEB_PLUGIN_ID } from "@sourceacademy/common-type-warnings";
 import { CHAPTER_GROUPS } from "../stdlib/groups";
 import { BasicEvaluator, IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
@@ -22,7 +23,7 @@ import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
-import { TYPE_WARNINGS_WEB_PLUGIN_ID, TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
+import { TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
 import { browserFullPythonChecker, isCheckable, LazyFullChecker } from "../typecheck";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
 
