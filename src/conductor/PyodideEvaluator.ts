@@ -23,7 +23,7 @@ import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandle
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 import { TYPE_WARNINGS_WEB_PLUGIN_ID, TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
-import { browserFullPythonChecker, LazyFullChecker } from "../typecheck";
+import { browserFullPythonChecker, isCheckable, LazyFullChecker } from "../typecheck";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
 
 /** The `sourceacademy-sicp` (python/) submodule backing each stdlib group —
@@ -520,6 +520,13 @@ export class PyodideEvaluator4 extends ChapterPyodideEvaluator {
 export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
   private readonly typeChecker?: LazyFullChecker;
   private readonly typeWarningsPlugin?: TypeWarningsPlugin;
+  // Only the latest text that the editor asks to have checked is worth checking: it is held while a
+  // check runs, and a newer text replaces it.
+  private pendingText?: string;
+  private checkingText = false;
+  // Counts the checks of the editor's text, so that the result of a chunk that was started before the
+  // latest of them does not replace its warnings.
+  private textChecks = 0;
 
   /** @param typeChecker the check to use instead of the one that fetches its workers (the tests). */
   constructor(conductor: IRunnerPlugin, typeChecker?: LazyFullChecker) {
@@ -531,6 +538,7 @@ export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
         : new LazyFullChecker(() => browserFullPythonChecker()));
     if (this.typeChecker) {
       this.typeWarningsPlugin = conductor.registerPlugin(TypeWarningsPlugin);
+      this.typeWarningsPlugin.onCheck(source => this.checkText(source));
       void conductor.hostLoadPlugin(TYPE_WARNINGS_WEB_PLUGIN_ID);
     }
   }
@@ -540,8 +548,37 @@ export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
   }
 
   protected override checkTypes(chunk: string): void {
+    const started = this.textChecks;
     void this.typeChecker?.chunkWarnings(chunk).then(warnings => {
-      this.typeWarningsPlugin?.publish(chunk, warnings);
+      if (this.textChecks === started) {
+        this.typeWarningsPlugin?.publish(chunk, warnings);
+      }
     });
+  }
+
+  private checkText(source: string): void {
+    this.pendingText = source;
+    this.textChecks++;
+    if (!this.checkingText) {
+      void this.drainTextChecks();
+    }
+  }
+
+  private async drainTextChecks(): Promise<void> {
+    this.checkingText = true;
+    try {
+      while (this.pendingText !== undefined) {
+        const source = this.pendingText;
+        this.pendingText = undefined;
+        // A text that py-slang cannot parse (half typed) is not checked: the earlier warnings stay.
+        if (!isCheckable(source)) {
+          continue;
+        }
+        const warnings = (await this.typeChecker?.warnings(source)) ?? [];
+        this.typeWarningsPlugin?.publish(source, warnings);
+      }
+    } finally {
+      this.checkingText = false;
+    }
   }
 }
