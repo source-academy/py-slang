@@ -70,7 +70,7 @@ function importedModules(program: StmtNS.Stmt): string[] {
 // A program that py-slang cannot parse gets no check: running it reports the error.
 function parseProgram(source: string): StmtNS.Stmt | undefined {
   try {
-    return parse(source.endsWith("\n") ? source : source + "\n");
+    return parse(source.endsWith("\n") ? source : source + "\n", { importsAnywhere: true });
   } catch {
     return undefined;
   }
