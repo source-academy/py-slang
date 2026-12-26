@@ -1,8 +1,6 @@
 import type { IChannel, IConduit } from "@sourceacademy/conductor/conduit";
-import {
-  TYPE_WARNINGS_CHANNEL_ID,
-  TypeWarningsPlugin,
-} from "../conductor/plugins/TypeWarningsPlugin";
+import { TYPE_WARNINGS_CHANNEL_ID } from "@sourceacademy/common-type-warnings";
+import { TypeWarningsPlugin } from "../conductor/plugins/TypeWarningsPlugin";
 
 describe("TypeWarningsPlugin", () => {
   test("sends the warnings of a chunk over its channel, and an empty list to clear them", () => {

@@ -87,6 +87,7 @@
     "@sourceacademy/common-e-stepper": "^0.1.0",
     "@sourceacademy/common-editor-commands": "^0.0.2",
     "@sourceacademy/common-stepper": "^0.1.0",
+    "@sourceacademy/common-type-warnings": "^0.0.1",
     "@sourceacademy/conductor": "^1.0.0",
     "@sourceacademy/pynter-wasm": "^0.3.1",
     "@sourceacademy/runner-autocomplete": "^0.1.0",
