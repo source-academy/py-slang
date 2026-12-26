@@ -152,6 +152,8 @@ export function stdlibClosure(files: Map<string, TypeshedFile>, roots: string[])
 export interface BuildOptions {
   /** The modules whose standard library stubs are kept, with everything they import: `builtins`, … */
   stdlibRoots: string[];
+  /** Keeps every standard library stub, whatever `stdlibRoots` says (only the third-party stubs are dropped). */
+  keepAllStdlib?: boolean;
   /** Files of typeshed to replace, by path below `/typeshed-fallback/` (such as `stdlib/builtins.pyi`). */
   replace: Record<string, string>;
   /** Files to add to the embedded file system, by absolute path. */
@@ -171,7 +173,8 @@ interface Edit {
 }
 
 export function buildWorkerBundle(bundle: WorkerBundle, options: BuildOptions): BuildResult {
-  const keep = stdlibClosure(bundle.files, options.stdlibRoots);
+  const closure = stdlibClosure(bundle.files, options.stdlibRoots);
+  const keep = { has: (path: string) => options.keepAllStdlib === true || closure.has(path) };
   const edits: Edit[] = [];
   let kept = 0;
   let dropped = 0;

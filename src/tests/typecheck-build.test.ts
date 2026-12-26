@@ -83,6 +83,12 @@ describe("building the worker", () => {
     expect(() => parse(result.source, { ecmaVersion: "latest" })).not.toThrow();
   });
 
+  test("the whole standard library can be kept: only the third-party stubs are dropped", () => {
+    const result = buildWorkerBundle(readWorkerBundle(source), { ...options, keepAllStdlib: true });
+    expect(result.dropped).toBe(100);
+    expect(readWorkerBundle(result.source).files.has("stdlib/os/__init__.pyi")).toBe(true);
+  });
+
   test("a file can be replaced, and files can be added", () => {
     const result = buildWorkerBundle(readWorkerBundle(source), {
       ...options,
