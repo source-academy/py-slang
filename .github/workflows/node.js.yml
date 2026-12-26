@@ -37,6 +37,8 @@ jobs:
           git fetch --no-tags origin "$BASE_SHA" --depth=1
           yarn tsx scripts/comment-only-report.ts "$BASE_SHA"
       - run: yarn run build --all
+      - name: Run browser worker smoke tests
+        run: yarn test:browser-smoke
       - run: yarn run format:ci
       - run: yarn run lint
       # The differential tests compare against CPython, whose behaviour differs between versions,

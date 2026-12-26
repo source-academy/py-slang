@@ -1,7 +1,20 @@
 # Python §4 Typed
 
-Status: project plan. Phase 0 (language design) in progress: the specification draft is
-`docs/specs/python_4_typed.tex` (with `python_4_typed_bnf.tex` and `python_static_typing.tex`).
+Status: parser, checker, and typed evaluators implemented. Language-design review and module publication work remain open.
+
+The specification draft is `docs/specs/python_4_typed.tex`, with `python_4_typed_bnf.tex` and `python_static_typing.tex`.
+Phase headings retain the original estimates; this table records implementation status.
+
+| Phase | Implementation status | Remaining work |
+| --- | --- | --- |
+| 0: language design | The document records the rules and marks proposals. | Review the rules and specification with the SICPy authors. |
+| 1: parser | Annotations and type parameters are implemented. | Keep the parser and specification consistent. |
+| 2: checker | Worker build, diagnostics, stubs, and REPL checks are implemented. | See the limitations below. |
+| 3: evaluators | Typed py2js, CSE, and environment-stepper evaluators are implemented. | Pyright autocomplete remains incomplete. Typed py2js folder execution fails annotation validation on generated helpers. |
+| 4: module types | Temporary descriptions cover seven modules. | Fetch module-owned descriptions for the selected runtime release. |
+| 5: release | Evaluator builds and user documentation exist. | Keep deployment and directory entries compatible; see the phase details. |
+
+See the [boundary index](architecture.md) for ownership and integration contracts.
 
 ## Goal
 
@@ -161,17 +174,23 @@ frontend (unchanged)
   (`frontend/src/commons/sagas/helpers/conductorEvaluatorCache.ts`), so the evaluator cannot start
   a cross-origin `new Worker(url)`. It fetches the checker bundle, published next to the evaluators
   on GitHub Pages (which sends `Access-Control-Allow-Origin: *`), and starts it from a `blob:` URL.
-  The background-analysis worker that pyright asks for (`browser/newWorker`) is started from the
-  same blob. Fetching begins when the evaluator starts, so the download overlaps with the student
-  typing. The bundle is published as a separate file so that Python §4 users never download it.
+  The foreground and background workers use the same script Blob, with a separate URL for each worker.
+  The adapter revokes each URL after its first message/error, or when it terminates or construction fails.
+
+  Download and worker initialization each have a 30-second deadline. A timeout cancels the download or terminates the workers.
+  A later execution attempt can start a fresh checker; unchecked code does not run.
+  Download starts when the evaluator starts, while the student types.
+  The bundle is a separate file so that Python §4 users never download it.
 * **REPL chunks.** `evaluateChunk` keeps one Py2JsSession across chunks, so a later chunk can use
   names that an earlier chunk defined. The checker sees the same view: `checkChunk` checks each
   accepted chunk as a file of its own, with imports of the names of the earlier ones (phase 2 has
   the details). A rejected chunk is not added.
-* **Folder imports.** Local imports (`from .foo import x`, PR #379) map to files in the checker's
-  file system. The client fetches them through the same `onRequestFile` path the engine already uses.
-* **Positions.** The program text is passed to pyright unchanged, so its 0-based line and character
-  map directly to Source's 1-based line and 0-based column.
+* **Folder imports.** py2js fetches local files through its file getter and converts the folder to one Python source string before type checking.
+  The checker receives that flattened text. It does not retain a separate source file for each local import.
+  In typed py2js, annotation validation rejects generated helper parameters before the checker starts. Folder execution remains blocked.
+* **Positions.** For a single file, the checker converts its 0-based lines to Source's 1-based lines and keeps 0-based columns.
+  py2js maps available local-import spans to original files and identifies generated support code. Other evaluators use their existing position handling.
+  See the [diagnostic contract](architecture.md#original-file-diagnostics) for editor coordinates and failures without a source span.
 
 ## Phases
 
@@ -399,16 +418,16 @@ Done, for three engines. What was built, and the decisions on the way:
 
 Carried over to the later phases:
 
-* A program that imports a Source Academy module (`from rune import heart`) is an error for the
-  checker until the module has a description of its types (phase 4): pyright cannot resolve the import. Phase 4 comes
-  before the language is released.
+* A module import needs a type description. Seven modules have temporary descriptions; imports of other modules give a missing-types error.
+  Phase 4 records the module-owned publication work.
 * The language-directory entry (phase 5) lists the three evaluators of the language: py2js, the CSE
   machine (capability `CSE`) and the environment stepper (capability `E_STEPPER`).
 
 ### Phase 4: the types of the Source Academy modules (≈ 1 week, and more as modules are described)
 
-The problem: a program that imports a module (`from rune import show`) cannot be checked, because
-the module is loaded at run time and the checker sees only the text. Today such a program is rejected.
+Runtime modules load separately from the checker. The checker needs their export types before it can check an import.
+Temporary descriptions support `binary_tree`, `curve`, `matrix`, `repeat`, `rune`, `scrabble`, and `sound`.
+Other modules give a missing-types error. Module-owned publication and release matching remain incomplete.
 
 The decision: **modules are language-agnostic, so their types are described once, in a language-neutral
 form, and each typed language maps that description to its own types.** The alternative, a stub file

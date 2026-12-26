@@ -92,60 +92,43 @@ class PyWasmEvaluator extends BasicEvaluator {
    * (their handles live in the session's table, see WasmSession.handles)
    * rather than seeding a global environment. */
   private async loadImports(ast: StmtNS.FileInput): Promise<PreparedModuleBindings | undefined> {
-    const importsByModule = new Map<string, { name: string; alias: string | undefined }[]>();
-    for (const stmt of ast.statements) {
-      if (stmt instanceof StmtNS.FromImport) {
-        if (stmt.level > 0) {
-          // Local-file imports (leading dots) aren't implemented on the WASM
-          // engine yet (see py2js for the supported engine) — reject
-          // explicitly rather than treating the dotted path as a conductor
-          // module name.
-          throw new Error(RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE);
-        }
-        const moduleName = stmt.module.lexeme;
-        if (!importsByModule.has(moduleName)) {
-          importsByModule.set(moduleName, []);
-        }
-        importsByModule
-          .get(moduleName)!
-          .push(...stmt.names.map(spec => ({ name: spec.name.lexeme, alias: spec.alias?.lexeme })));
-      }
+    const imports = ast.statements.filter(
+      (stmt): stmt is StmtNS.FromImport => stmt instanceof StmtNS.FromImport,
+    );
+    for (const stmt of imports) {
+      if (stmt.level > 0) throw new Error(RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE);
     }
-    if (importsByModule.size === 0) {
-      return undefined;
-    }
+    if (imports.length === 0) return;
 
-    // Lazily registered on first actual import, exactly once per evaluator
-    // instance — see PyPvmlEvaluatorBase's identical loadImports comment for
-    // why the static ModuleLoaderRunnerPlugin.instance is deliberately not
-    // used instead.
     this.moduleLoader ??= this.conductor.registerPlugin(
       ModuleLoaderRunnerPlugin,
       this.conductor,
       asInterfacableEvaluator(this, this.dataHandler),
     );
     const loader = this.moduleLoader;
-
-    const entries: { name: string; value: TypedValue<DataType> }[] = [];
-    await Promise.all(
-      [...importsByModule].map(async ([moduleName, specs]) => {
-        let exports;
-        try {
-          exports = (await loader.requestModule(moduleName)).exports;
-        } catch {
-          // Same wording as the CSE machine's ModuleNotFoundError.
-          throw new Error(`Module "${moduleName}" not found.`);
-        }
-        const bySymbol = new Map(exports.map(e => [e.symbol, e]));
-        for (const spec of specs) {
-          const entry = bySymbol.get(spec.name);
-          if (!entry) {
-            throw new Error(`Module "${moduleName}" has no export named "${spec.name}".`);
+    const moduleNames = [...new Set(imports.map(stmt => stmt.module.lexeme))];
+    const modules = new Map(
+      await Promise.all(
+        moduleNames.map(async name => {
+          try {
+            return [name, (await loader.requestModule(name)).exports] as const;
+          } catch {
+            throw new Error(`Module "${name}" not found.`);
           }
-          entries.push({ name: spec.alias ?? spec.name, value: entry.value });
-        }
-      }),
+        }),
+      ),
     );
+    const entries: { name: string; value: TypedValue<DataType> }[] = [];
+    for (const stmt of imports) {
+      const moduleName = stmt.module.lexeme;
+      const exports = new Map(modules.get(moduleName)!.map(entry => [entry.symbol, entry]));
+      for (const spec of stmt.names) {
+        const name = spec.name.lexeme;
+        const entry = exports.get(name);
+        if (!entry) throw new Error(`Module "${moduleName}" has no export named "${name}".`);
+        entries.push({ name: (spec.alias ?? spec.name).lexeme, value: entry.value });
+      }
+    }
     return prepareModuleBindings(this.dataHandler, entries, this.session.handles);
   }
 

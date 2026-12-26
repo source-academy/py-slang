@@ -29,6 +29,8 @@
     "jsdoc:run": "./scripts/jsdoc.sh run",
     "jsdoc:clean": "./scripts/jsdoc.sh clean",
     "test": "node --experimental-wasm-jspi node_modules/jest/bin/jest.js",
+    "test:browser-build": "tsx scripts/build.ts --evaluator PyPvmlPynterEvaluator && tsx scripts/build.ts --evaluator Py2JsEvaluator2 && tsx scripts/build.ts --evaluator PyCseEvaluator3 && yarn test:browser-smoke",
+    "test:browser-smoke": "node --experimental-wasm-jspi --test scripts/browser-build.test.mjs",
     "test-coverage": "node --experimental-wasm-jspi node_modules/jest/bin/jest.js --coverage",
     "test:pyodide": "node --experimental-vm-modules node_modules/.bin/jest --testPathIgnorePatterns=\"/node_modules/|/dist/\" --testPathPattern=\"[Pp]yodide\"",
     "pynter:report": "tsx scripts/pynter-parity-report.ts",

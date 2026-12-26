@@ -74,6 +74,8 @@ export type CompileMode = "sync" | "dual";
 
 export interface CompileOptions {
   mode?: CompileMode;
+  /** Generated code also receives __source, a Py2JsSourceContext, after its runtime argument. */
+  sourceContext?: boolean;
   /**
    * REPL mode (see file header): compile as one chunk of a persistent
    * session. `priorGlobals` are the names earlier chunks (or the prelude)
@@ -95,6 +97,7 @@ interface Scope {
 
 interface EmitCtx {
   dual: boolean;
+  sourceContext: boolean;
   /**
    * REPL mode only: every module-level name — this chunk's top-level
    * bindings plus priorGlobals. References resolve through the runtime's
@@ -202,9 +205,15 @@ function emitCall(c: ExprNS.Call, a: boolean, ctx: EmitCtx): string {
   // Evaluate callee/arguments first: either can contain another call and
   // update the active span.  Set this call's span only immediately before its
   // own dispatch, so a module error is attributed to the outer call.
+  const locate = ctx.sourceContext ? "__source.setCurrentCall" : "__py.setCurrentCall";
+  const location = `${start}, ${end}${ctx.sourceContext ? ", __callee" : ""}`;
+  const call = `${a ? "await __py.acall" : "__py.call"}(__callee, __args)`;
+  const dispatch = ctx.sourceContext
+    ? `try { return ${call}; } catch (__error) { __source.recordError(__error, ${start}, ${end}, __callee); throw __error; }`
+    : `return ${call};`;
   return a
-    ? `(await (async () => { const __callee = ${callee}; const __args = [${args}]; __py.setCurrentCall(${start}, ${end}); return await __py.acall(__callee, __args); })())`
-    : `(() => { const __callee = ${callee}; const __args = [${args}]; __py.setCurrentCall(${start}, ${end}); return __py.call(__callee, __args); })()`;
+    ? `(await (async () => { const __callee = ${callee}; const __args = [${args}]; ${locate}(${location}); ${dispatch} })())`
+    : `(() => { const __callee = ${callee}; const __args = [${args}]; ${locate}(${location}); ${dispatch} })()`;
 }
 
 /** The JavaScript BigInt literal of an int literal: `0000` (valid in Python) is `0n` in JavaScript. */
@@ -333,7 +342,10 @@ function emitTailPosition(e: ExprNS.Expr, a: boolean, ctx: EmitCtx): string {
       // synchronously (no stack growth, no await) and the caller's
       // trampoline — sync or async — bounces it.
       const c = e as ExprNS.Call;
-      return `__py.tail(${emitExpr(c.callee, a, ctx)}, [${emitArgs(c.args, a, ctx)}])`;
+      const source = ctx.sourceContext
+        ? `, __source.tailSource(${c.startToken.indexInSource}, ${c.endToken.indexInSource + c.endToken.lexeme.length})`
+        : "";
+      return `__py.tail(${emitExpr(c.callee, a, ctx)}, [${emitArgs(c.args, a, ctx)}]${source})`;
     }
     case "Grouping":
       return `(${emitTailPosition((e as ExprNS.Grouping).expression, a, ctx)})`;
@@ -627,9 +639,8 @@ function emitStmt(s: StmtNS.Stmt, indent: string, a: boolean, ctx: EmitCtx): str
 }
 
 /**
- * Compile a parsed program (FileInput) into the body of a
- * `new Function("__py", body)` (sync mode) or an AsyncFunction (dual mode) —
- * the runtime is the single free variable.
+ * Compiles a parsed program to a function body with the runtime argument `__py`.
+ * Dual mode needs an AsyncFunction; sourceContext also needs the `__source` argument.
  */
 export function compileProgram(
   ast: StmtNS.Stmt,
@@ -652,6 +663,7 @@ export function compileProgram(
   ]);
   const ctx: EmitCtx = {
     dual,
+    sourceContext: options.sourceContext ?? false,
     scopes: [],
     globals: options.repl ? new Set([...options.repl.priorGlobals, ...topLevelNames]) : undefined,
     programGlobals: options.repl ? undefined : topLevelNames,

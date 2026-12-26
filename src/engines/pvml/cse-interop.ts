@@ -1,14 +1,10 @@
-import { Environment } from "../cse/environment";
-import { BuiltinValue, FunctionValue, Value } from "../cse/stash";
+import { BuiltinValue, FunctionDescriptionValue, Value } from "../cse/stash";
 import { PyComplexNumber } from "../../types";
 import { PRIMITIVE_FUNCTIONS } from "./primitives";
 import { isPVMLObject, PVMLBoxType } from "./types";
 
-// Formatting reads only the function name, so no executable environment is needed.
-const PLACEHOLDER_ENV: Environment = { id: "pvml", name: "pvml", tail: null, head: {} };
-
-function functionDisplayValue(name: string): FunctionValue {
-  return { type: "function", name, params: [], body: [], env: PLACEHOLDER_ENV };
+function functionDisplayValue(name: string): FunctionDescriptionValue {
+  return { type: "function", name, params: [] };
 }
 
 // The first name for each index is canonical; later entries can be aliases.

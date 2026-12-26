@@ -29,7 +29,7 @@ export abstract class TypedPy2JsEvaluatorBase extends Py2JsEvaluatorBase {
   /** A program with type errors is not run: each error is reported, with its place. */
   protected override reportError(e: unknown): void {
     if (e instanceof StaticTypeErrors) {
-      sendStaticTypeErrors(this.conductor, e.errors);
+      sendStaticTypeErrors(this.conductor, e.errors, error => this.sourceDiagnostic(error, e));
     } else {
       super.reportError(e);
     }

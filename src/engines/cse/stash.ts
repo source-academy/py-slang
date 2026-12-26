@@ -16,6 +16,7 @@ export type Value =
   | BoolValue
   | ComplexValue
   | StringValue
+  | FunctionDescriptionValue
   | FunctionValue
   | MultiLambdaValue
   | ErrorValue
@@ -60,10 +61,14 @@ export interface StringValue {
   value: string;
 }
 
-export interface FunctionValue {
+/** Function metadata for inspection; this record has no executable body or environment. */
+export interface FunctionDescriptionValue {
   type: "function";
   name: string;
   params: string[];
+}
+
+export interface FunctionValue extends FunctionDescriptionValue {
   body: StmtNS.Stmt[];
   env: Environment;
 }

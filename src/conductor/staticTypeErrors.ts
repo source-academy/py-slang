@@ -1,24 +1,25 @@
+import type { SourceDiagnostic } from "../errors/sourceDiagnostics";
 import { ErrorType } from "@sourceacademy/conductor/common";
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import type { StaticTypeError } from "../typecheck/errors";
 import { EvaluatorError } from "./errors";
 
-/**
- * How a type error of Python §4 Typed is reported to the host, by any evaluator: with its line and
- * column, and as a type error. (This is apart from ./typed.ts, which has the checker: an evaluator
- * of plain Python §4 reports these too, and is not to contain the checker for that.)
- */
 class StaticTypeConductorError extends EvaluatorError {
   override readonly errorType = ErrorType.EVALUATOR_TYPE;
 }
 
-export function staticTypeConductorError(error: StaticTypeError): EvaluatorError {
-  return new StaticTypeConductorError(error);
+export function staticTypeConductorError(
+  error: StaticTypeError,
+  diagnostic?: SourceDiagnostic,
+): EvaluatorError {
+  return new StaticTypeConductorError(error, diagnostic);
 }
 
 export function sendStaticTypeErrors(
   conductor: IRunnerPlugin,
   errors: readonly StaticTypeError[],
+  project?: (error: StaticTypeError) => SourceDiagnostic | undefined,
 ): void {
-  for (const error of errors) conductor.sendError(staticTypeConductorError(error));
+  for (const error of errors)
+    conductor.sendError(staticTypeConductorError(error, project?.(error)).toData());
 }

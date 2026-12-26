@@ -95,24 +95,13 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
   }
 
   private async loadImports(ast: StmtNS.FileInput): Promise<void> {
-    const importsByModule = new Map<string, { name: string; alias: string | undefined }[]>();
-    for (const stmt of ast.statements) {
-      if (stmt instanceof StmtNS.FromImport) {
-        if (stmt.level > 0) {
-          throw new Error(RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE);
-        }
-        const moduleName = stmt.module.lexeme;
-        if (!importsByModule.has(moduleName)) {
-          importsByModule.set(moduleName, []);
-        }
-        importsByModule
-          .get(moduleName)!
-          .push(...stmt.names.map(spec => ({ name: spec.name.lexeme, alias: spec.alias?.lexeme })));
-      }
+    const imports = ast.statements.filter(
+      (stmt): stmt is StmtNS.FromImport => stmt instanceof StmtNS.FromImport,
+    );
+    for (const stmt of imports) {
+      if (stmt.level > 0) throw new Error(RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE);
     }
-    if (importsByModule.size === 0) {
-      return;
-    }
+    if (imports.length === 0) return;
 
     this.moduleLoader ??= this.conductor.registerPlugin(
       ModuleLoaderRunnerPlugin,
@@ -120,28 +109,32 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
       asInterfacableEvaluator(this, this.dataHandler),
     );
     const loader = this.moduleLoader;
-
-    await Promise.all(
-      [...importsByModule].map(async ([moduleName, specs]) => {
-        let exports;
-        try {
-          exports = (await loader.requestModule(moduleName)).exports;
-        } catch {
-          throw new Error(`Module "${moduleName}" not found.`);
-        }
-        const bySymbol = new Map(exports.map(e => [e.symbol, e]));
-        for (const spec of specs) {
-          const entry = bySymbol.get(spec.name);
-          if (!entry) {
-            throw new Error(`Module "${moduleName}" has no export named "${spec.name}".`);
+    const moduleNames = [...new Set(imports.map(stmt => stmt.module.lexeme))];
+    const modules = new Map(
+      await Promise.all(
+        moduleNames.map(async name => {
+          try {
+            return [name, (await loader.requestModule(name)).exports] as const;
+          } catch {
+            throw new Error(`Module "${name}" not found.`);
           }
-          this.globalEnv.set(
-            spec.alias ?? spec.name,
-            await moduleToPvml(this.dataHandler, entry.value, spec.name),
-          );
-        }
-      }),
+        }),
+      ),
     );
+
+    for (const stmt of imports) {
+      const moduleName = stmt.module.lexeme;
+      const exports = new Map(modules.get(moduleName)!.map(entry => [entry.symbol, entry]));
+      for (const spec of stmt.names) {
+        const name = spec.name.lexeme;
+        const entry = exports.get(name);
+        if (!entry) throw new Error(`Module "${moduleName}" has no export named "${name}".`);
+        this.globalEnv.set(
+          (spec.alias ?? spec.name).lexeme,
+          await moduleToPvml(this.dataHandler, entry.value, name),
+        );
+      }
+    }
   }
 
   async evaluateChunk(chunk: string): Promise<void> {

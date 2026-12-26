@@ -49,7 +49,7 @@ export namespace ExprNS {
       this.startToken = startToken;
       this.endToken = endToken;
     }
-    abstract accept(visitor: Visitor<any>): any;
+    abstract accept<T>(visitor: Visitor<T>): T;
   }
   export class BigIntLiteral extends Expr {
     readonly kind = "BigIntLiteral";
@@ -58,7 +58,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitBigIntLiteralExpr(this);
     }
   }
@@ -73,7 +73,7 @@ export namespace ExprNS {
       this.operator = operator;
       this.right = right;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitBinaryExpr(this);
     }
   }
@@ -88,7 +88,7 @@ export namespace ExprNS {
       this.operator = operator;
       this.right = right;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitCompareExpr(this);
     }
   }
@@ -103,7 +103,7 @@ export namespace ExprNS {
       this.operator = operator;
       this.right = right;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitBoolOpExpr(this);
     }
   }
@@ -114,7 +114,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.expression = expression;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitGroupingExpr(this);
     }
   }
@@ -125,7 +125,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitLiteralExpr(this);
     }
   }
@@ -138,7 +138,7 @@ export namespace ExprNS {
       this.operator = operator;
       this.right = right;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitUnaryExpr(this);
     }
   }
@@ -159,7 +159,7 @@ export namespace ExprNS {
       this.consequent = consequent;
       this.alternative = alternative;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitTernaryExpr(this);
     }
   }
@@ -172,7 +172,7 @@ export namespace ExprNS {
       this.parameters = parameters;
       this.body = body;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitLambdaExpr(this);
     }
   }
@@ -193,7 +193,7 @@ export namespace ExprNS {
       this.body = body;
       this.varDecls = varDecls;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitMultiLambdaExpr(this);
     }
   }
@@ -204,7 +204,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.name = name;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitVariableExpr(this);
     }
   }
@@ -217,7 +217,7 @@ export namespace ExprNS {
       this.callee = callee;
       this.args = args;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitCallExpr(this);
     }
   }
@@ -228,7 +228,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.elements = elements;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitListExpr(this);
     }
   }
@@ -241,7 +241,7 @@ export namespace ExprNS {
       this.value = value;
       this.index = index;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitSubscriptExpr(this);
     }
   }
@@ -252,7 +252,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitStarredExpr(this);
     }
   }
@@ -265,7 +265,7 @@ export namespace ExprNS {
       this.value = value;
       this.name = name;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitAttributeExpr(this);
     }
   }
@@ -286,7 +286,7 @@ export namespace ExprNS {
       this.operators = operators;
       this.comparators = comparators;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitCompareChainExpr(this);
     }
   }
@@ -297,7 +297,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.elements = elements;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitTupleExpr(this);
     }
   }
@@ -310,7 +310,7 @@ export namespace ExprNS {
       this.keys = keys;
       this.values = values;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitDictExpr(this);
     }
   }
@@ -321,7 +321,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.elements = elements;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitSetExpr(this);
     }
   }
@@ -345,7 +345,7 @@ export namespace ExprNS {
       this.value = value;
       this.generators = generators;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitComprehensionExpr(this);
     }
   }
@@ -358,7 +358,7 @@ export namespace ExprNS {
       this.value = value;
       this.delegate = delegate;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitYieldExpr(this);
     }
   }
@@ -379,7 +379,7 @@ export namespace ExprNS {
       this.upper = upper;
       this.step = step;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitSliceExpr(this);
     }
   }
@@ -390,7 +390,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitDoubleStarredExpr(this);
     }
   }
@@ -403,7 +403,7 @@ export namespace ExprNS {
       this.name = name;
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitKeywordExpr(this);
     }
   }
@@ -412,7 +412,7 @@ export namespace ExprNS {
     constructor(startToken: Token, endToken: Token) {
       super(startToken, endToken);
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitNoneExpr(this);
     }
   }
@@ -423,7 +423,7 @@ export namespace ExprNS {
       super(startToken, endToken);
       this.value = PyComplexNumber.fromString(value);
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitComplexExpr(this);
     }
   }
@@ -467,14 +467,14 @@ export namespace StmtNS {
       this.startToken = startToken;
       this.endToken = endToken;
     }
-    abstract accept(visitor: Visitor<any>): any;
+    abstract accept<T>(visitor: Visitor<T>): T;
   }
   export class Pass extends Stmt {
     readonly kind = "Pass";
     constructor(startToken: Token, endToken: Token) {
       super(startToken, endToken);
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitPassStmt(this);
     }
   }
@@ -487,7 +487,7 @@ export namespace StmtNS {
       this.target = target;
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitAssignStmt(this);
     }
   }
@@ -508,7 +508,7 @@ export namespace StmtNS {
       this.operator = operator;
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitAugAssignStmt(this);
     }
   }
@@ -521,7 +521,7 @@ export namespace StmtNS {
       this.target = target;
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitAttributeAssignStmt(this);
     }
   }
@@ -542,7 +542,7 @@ export namespace StmtNS {
       this.iter = iter;
       this.body = body;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitForUnpackStmt(this);
     }
   }
@@ -555,7 +555,7 @@ export namespace StmtNS {
       this.target = target;
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitTupleAssignStmt(this);
     }
   }
@@ -576,7 +576,7 @@ export namespace StmtNS {
       this.value = value;
       this.ann = ann;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitAnnAssignStmt(this);
     }
   }
@@ -585,7 +585,7 @@ export namespace StmtNS {
     constructor(startToken: Token, endToken: Token) {
       super(startToken, endToken);
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitBreakStmt(this);
     }
   }
@@ -594,7 +594,7 @@ export namespace StmtNS {
     constructor(startToken: Token, endToken: Token) {
       super(startToken, endToken);
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitContinueStmt(this);
     }
   }
@@ -605,7 +605,7 @@ export namespace StmtNS {
       super(startToken, endToken);
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitReturnStmt(this);
     }
   }
@@ -626,7 +626,7 @@ export namespace StmtNS {
       this.names = names;
       this.level = level;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitFromImportStmt(this);
     }
   }
@@ -637,7 +637,7 @@ export namespace StmtNS {
       super(startToken, endToken);
       this.names = names;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitGlobalStmt(this);
     }
   }
@@ -648,7 +648,7 @@ export namespace StmtNS {
       super(startToken, endToken);
       this.names = names;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitNonLocalStmt(this);
     }
   }
@@ -666,7 +666,7 @@ export namespace StmtNS {
       this.value = value;
       this.message = message;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitAssertStmt(this);
     }
   }
@@ -687,7 +687,7 @@ export namespace StmtNS {
       this.bases = bases;
       this.body = body;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitClassStmt(this);
     }
   }
@@ -700,7 +700,7 @@ export namespace StmtNS {
       this.decorators = decorators;
       this.definition = definition;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitDecoratedStmt(this);
     }
   }
@@ -724,7 +724,7 @@ export namespace StmtNS {
       this.orElse = orElse;
       this.finalBody = finalBody;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitTryStmt(this);
     }
   }
@@ -742,7 +742,7 @@ export namespace StmtNS {
       this.value = value;
       this.cause = cause;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitRaiseStmt(this);
     }
   }
@@ -760,7 +760,7 @@ export namespace StmtNS {
       this.items = items;
       this.body = body;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitWithStmt(this);
     }
   }
@@ -771,7 +771,7 @@ export namespace StmtNS {
       super(startToken, endToken);
       this.targets = targets;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitDelStmt(this);
     }
   }
@@ -782,7 +782,7 @@ export namespace StmtNS {
       super(startToken, endToken);
       this.names = names;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitImportStmt(this);
     }
   }
@@ -803,7 +803,7 @@ export namespace StmtNS {
       this.body = body;
       this.elseBlock = elseBlock;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitIfStmt(this);
     }
   }
@@ -816,7 +816,7 @@ export namespace StmtNS {
       this.condition = condition;
       this.body = body;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitWhileStmt(this);
     }
   }
@@ -837,7 +837,7 @@ export namespace StmtNS {
       this.iter = iter;
       this.body = body;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitForStmt(this);
     }
   }
@@ -867,7 +867,7 @@ export namespace StmtNS {
       this.returns = returns;
       this.typeParams = typeParams;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitFunctionDefStmt(this);
     }
   }
@@ -888,7 +888,7 @@ export namespace StmtNS {
       this.typeParams = typeParams;
       this.value = value;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitTypeAliasStmt(this);
     }
   }
@@ -899,7 +899,7 @@ export namespace StmtNS {
       super(startToken, endToken);
       this.expression = expression;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitSimpleExprStmt(this);
     }
   }
@@ -912,7 +912,7 @@ export namespace StmtNS {
       this.statements = statements;
       this.varDecls = varDecls;
     }
-    override accept(visitor: Visitor<any>): any {
+    override accept<T>(visitor: Visitor<T>): T {
       return visitor.visitFileInputStmt(this);
     }
   }
