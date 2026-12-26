@@ -4,7 +4,11 @@ import {
   hasTypeAnnotations,
   LazyFullChecker,
   loosenPrelude,
+  PyrightClient,
+  toStub,
+  type ModuleDescription,
 } from "../typecheck";
+import { temporaryModuleDescriptions } from "../typecheck/modules";
 import { ensureFullPythonChecker } from "../typecheck/bundler/full";
 import { nodeWorkerFactory } from "../typecheck/node-worker";
 import { parse } from "../parser/parser-adapter";
@@ -60,8 +64,9 @@ describe("hasTypeAnnotations", () => {
 
 describe("the type check of Full Python", () => {
   let checker: FullPythonChecker;
+  let files: Record<"strict" | "lax", string>;
   beforeAll(async () => {
-    const files = {
+    files = {
       strict: await ensureFullPythonChecker("strict"),
       lax: await ensureFullPythonChecker("lax"),
     };
@@ -115,6 +120,98 @@ describe("the type check of Full Python", () => {
 
   test("a program that does not parse has no warnings: running it reports the error", async () => {
     expect(await checker.check("def f(:\n")).toEqual([]);
+  });
+
+  describe("the modules of Source Academy", () => {
+    test("an annotated program is checked against the declared types of a module", async () => {
+      const found = await checker.check(
+        "from rune import heart, show\nok: int = 1\nbad: int = heart\nshow(heart)\nshow(5)\n",
+      );
+      expect(found.map(d => [d.line, d.rule])).toEqual([
+        [3, "reportAssignmentType"],
+        [5, "reportArgumentType"],
+      ]);
+    });
+
+    test("`import rune` is known too", async () => {
+      const found = await checker.check("import rune\nok: int = 1\nrune.show(5)\n");
+      expect(found.map(d => [d.line, d.rule])).toEqual([[3, "reportArgumentType"]]);
+    });
+
+    test("a program without annotations is not given the types of a module", async () => {
+      expect(await checker.check("from rune import show\nshow(5)\n")).toEqual([]);
+    });
+
+    test("a module without a description stays unchecked, and is no warning", async () => {
+      const found = await checker.check(
+        "from plotly import draw\nok: int = 1\ndraw(5, 6, 7)\nbad: int = 'a'\n",
+      );
+      expect(found.map(d => d.line)).toEqual([4]);
+    });
+
+    test("the stub of every description that py-slang carries checks without an error", async () => {
+      const strict = await ensureFullPythonChecker("strict");
+      const client = await PyrightClient.start(nodeWorkerFactory(strict));
+      try {
+        for (const description of temporaryModuleDescriptions()) {
+          const found = await client.check(`${description.module}.pyi`, toStub(description));
+          expect({
+            module: description.module,
+            errors: found.filter(d => d.severity === 1),
+          }).toEqual({
+            module: description.module,
+            errors: [],
+          });
+        }
+      } finally {
+        client.dispose();
+      }
+    });
+
+    test("a module whose stub does not check stays unchecked: its names have no type, and are no warning", async () => {
+      // Two parameters with one name make a stub that the mapper writes and pyright rejects.
+      const broken: ModuleDescription = {
+        version: 1,
+        module: "odd",
+        opaqueTypes: [],
+        functions: [
+          {
+            name: "make",
+            params: [
+              { name: "a", type: "number" },
+              { name: "a", type: "number" },
+            ],
+            returns: "void",
+          },
+        ],
+        constants: [],
+      };
+      const odd = new FullPythonChecker(
+        mode => Promise.resolve(nodeWorkerFactory(files[mode])),
+        module => (module === "odd" ? broken : undefined),
+      );
+      const found = await odd.check(
+        "from odd import make, other\nok: int = 1\nmake(1, 2, 3)\nother()\nbad: int = 'a'\n",
+      );
+      expect(found.map(d => d.line)).toEqual([5]);
+      const attribute = await odd.check(
+        "import odd\nok: int = 1\nodd.anything(1, 2)\nbad: int = 'a'\n",
+      );
+      expect(attribute.map(d => d.line)).toEqual([4]);
+      odd.dispose();
+    });
+
+    test("a description of another module is not used", async () => {
+      const wrong = new FullPythonChecker(
+        mode => Promise.resolve(nodeWorkerFactory(files[mode])),
+        module =>
+          module === "sound"
+            ? temporaryModuleDescriptions().find(d => d.module === "rune")
+            : undefined,
+      );
+      expect(await wrong.check("from sound import show\nok: int = 1\nshow(5)\n")).toEqual([]);
+      wrong.dispose();
+    });
   });
 });
 
@@ -204,6 +301,17 @@ describe("the checker of an evaluator", () => {
       expect(
         await session.chunkWarnings("print(_hidden, shown, other)\nprint(nope)\n"),
       ).toMatchObject([{ line: 2, rule: "reportUndefinedVariable" }]);
+      session.dispose();
+    });
+
+    test("a module that an earlier chunk imported is typed in the next ones", async () => {
+      const session = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await session.chunkWarnings("from rune import heart\nbase: int = 1\n")).toEqual([]);
+      expect(await session.chunkWarnings("other: int = heart\n")).toMatchObject([
+        { line: 1, rule: "reportAssignmentType" },
+      ]);
       session.dispose();
     });
 
