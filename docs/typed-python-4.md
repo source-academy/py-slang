@@ -540,8 +540,7 @@ and is **settled**; the work in the `modules` repository is [#997](https://githu
 * **Squiggles while typing.** This needs a conductor feature that sends diagnostics to the host
   without running the program, and a frontend editor plugin. The checker already supports it;
   frontend and conductor work is needed.
-* **Full Python with types**: #632. Use the full typeshed bundle and CPython's builtins,
-  together with the Pyodide evaluator.
+* **Full Python with types**: #632, see [full-python-type-check.md](full-python-type-check.md).
 
 Python §1–§3 Typed are not planned.
 
