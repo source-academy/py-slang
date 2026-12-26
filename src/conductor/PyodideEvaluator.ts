@@ -22,6 +22,8 @@ import { EvaluatorError } from "./errors";
 import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandler";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
+import { TYPE_WARNINGS_WEB_PLUGIN_ID, TypeWarningsPlugin } from "./plugins/TypeWarningsPlugin";
+import { browserFullPythonChecker, LazyFullChecker } from "../typecheck";
 import { FULL_PYTHON_VARIANT } from "./plugins/autocomplete/keywords";
 
 /** The `sourceacademy-sicp` (python/) submodule backing each stdlib group —
@@ -430,7 +432,11 @@ _sa_missing
     return Object.keys(names).filter(k => !(k.startsWith("__") && k.endsWith("__")));
   }
 
+  // Called with every chunk before it runs; it must not delay or stop the run.
+  protected checkTypes(_chunk: string): void {}
+
   async evaluateChunk(chunk: string): Promise<void> {
+    this.checkTypes(chunk);
     try {
       this.validateChunk(chunk, [...this.definedNames]);
     } catch (e) {
@@ -505,13 +511,37 @@ export class PyodideEvaluator4 extends ChapterPyodideEvaluator {
 
 /** Full, unrestricted Python — no chapter feature gate (see class doc on
  * PyodideEvaluatorBase), and the whole sourceacademy-sicp package bridged in
- * rather than a chapter's subset. */
+ * rather than a chapter's subset.
+ *
+ * Every chunk is also type-checked, beside the run and only as advice (src/typecheck/full-checker.ts):
+ * the worker is fetched when the first chunk arrives, a program is never held up for it, and the
+ * warnings go to the editor over the channel of TypeWarningsPlugin. Where there is no web worker (Node)
+ * there is no check. */
 export class PyodideEvaluatorFull extends PyodideEvaluatorBase {
-  constructor(conductor: IRunnerPlugin) {
+  private readonly typeChecker?: LazyFullChecker;
+  private readonly typeWarningsPlugin?: TypeWarningsPlugin;
+
+  /** @param typeChecker the check to use instead of the one that fetches its workers (the tests). */
+  constructor(conductor: IRunnerPlugin, typeChecker?: LazyFullChecker) {
     super(conductor, "*", FULL_PYTHON_VARIANT);
+    this.typeChecker =
+      typeChecker ??
+      (typeof Worker === "undefined"
+        ? undefined
+        : new LazyFullChecker(() => browserFullPythonChecker()));
+    if (this.typeChecker) {
+      this.typeWarningsPlugin = conductor.registerPlugin(TypeWarningsPlugin);
+      void conductor.hostLoadPlugin(TYPE_WARNINGS_WEB_PLUGIN_ID);
+    }
   }
 
   protected validateChunk(): void {
     // No-op: Python Full accepts anything CPython itself accepts.
+  }
+
+  protected override checkTypes(chunk: string): void {
+    void this.typeChecker?.chunkWarnings(chunk).then(warnings => {
+      this.typeWarningsPlugin?.publish(chunk, warnings);
+    });
   }
 }
