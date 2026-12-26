@@ -6,6 +6,7 @@ import {
   loosenPrelude,
   PyrightClient,
   toStub,
+  type ModuleDescription,
 } from "../typecheck";
 import { temporaryModuleDescriptions } from "../typecheck/modules";
 import { ensureFullPythonChecker } from "../typecheck/bundler/full";
@@ -165,6 +166,39 @@ describe("the type check of Full Python", () => {
       } finally {
         client.dispose();
       }
+    });
+
+    test("a module whose stub does not check stays unchecked: its names have no type, and are no warning", async () => {
+      // Two parameters with one name make a stub that the mapper writes and pyright rejects.
+      const broken: ModuleDescription = {
+        version: 1,
+        module: "odd",
+        opaqueTypes: [],
+        functions: [
+          {
+            name: "make",
+            params: [
+              { name: "a", type: "number" },
+              { name: "a", type: "number" },
+            ],
+            returns: "void",
+          },
+        ],
+        constants: [],
+      };
+      const odd = new FullPythonChecker(
+        mode => Promise.resolve(nodeWorkerFactory(files[mode])),
+        module => (module === "odd" ? broken : undefined),
+      );
+      const found = await odd.check(
+        "from odd import make, other\nok: int = 1\nmake(1, 2, 3)\nother()\nbad: int = 'a'\n",
+      );
+      expect(found.map(d => d.line)).toEqual([5]);
+      const attribute = await odd.check(
+        "import odd\nok: int = 1\nodd.anything(1, 2)\nbad: int = 'a'\n",
+      );
+      expect(attribute.map(d => d.line)).toEqual([4]);
+      odd.dispose();
     });
 
     test("a description of another module is not used", async () => {

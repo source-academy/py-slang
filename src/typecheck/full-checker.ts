@@ -54,6 +54,9 @@ export function isCheckable(source: string): boolean {
   return parseProgram(source) !== undefined;
 }
 
+// A module whose names have no type: any attribute, and any name imported from it, is `Any`.
+const UNCHECKED_MODULE_STUB = "from typing import Any\n\ndef __getattr__(name: str) -> Any: ...\n";
+
 // The modules that a program imports (`import rune`, `from rune import show`), not its own files.
 function importedModules(program: StmtNS.Stmt): string[] {
   const modules = new Set<string>();
@@ -106,7 +109,7 @@ export class FullPythonChecker {
 
   // A program with annotations is checked against the declared types of the modules that it imports,
   // as a stub `rune.pyi` made from the description of the module. A module without a description, or
-  // with one whose stub does not check, stays unresolved: its names have no type, and nothing is
+  // with one whose stub does not check, stays unchecked: its names have no type, and nothing is
   // reported. Programs without annotations are not given stubs, as the loose library is not given types.
   private async provideModules(client: PyrightClient, modules: readonly string[]): Promise<void> {
     for (const module of modules) {
@@ -117,7 +120,9 @@ export class FullPythonChecker {
       const file = `${module.replace(/\./g, "/")}.pyi`;
       try {
         const found = await client.check(file, toStub(description));
-        if (found.some(d => d.severity === 1)) await client.check(file, "");
+        // A stub with an error is replaced by one that gives every name the type `Any`: the module
+        // stays unchecked, as it is without a description, and no name of it is a warning.
+        if (found.some(d => d.severity === 1)) await client.check(file, UNCHECKED_MODULE_STUB);
       } catch {
         // The module stays unresolved.
       }
