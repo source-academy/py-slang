@@ -70,6 +70,7 @@ export class FullPythonChecker {
   private readonly clients: Partial<Record<FullCheckMode, Promise<PyrightClient>>> = {};
   private readonly chunkFiles: string[] = [];
   private readonly declared = new Map<string, { chunk: number; annotation: string }>();
+  private readonly bound = new Map<string, number>();
   private readonly sent: Record<FullCheckMode, number> = { strict: 0, lax: 0 };
   // Once a chunk has annotations the whole session is checked against the strict library.
   private annotated = false;
@@ -144,9 +145,21 @@ export class FullPythonChecker {
         `${name}: ${annotation} = __declared_${name}`,
       );
     }
+    // A star import leaves out the names that start with an underscore, and all but the `__all__` ones
+    // once a chunk sets it; the namespace of the REPL keeps them, so they are imported by name.
+    const hidesNames = this.bound.has("__all__") || own.all.includes("__all__");
+    const named = new Map<number, string[]>();
+    for (const [name, chunk] of this.bound) {
+      if (own.definitions.includes(name) || (!hidesNames && !name.startsWith("_"))) continue;
+      if (this.declared.has(name) && !own.annotations.has(name)) continue;
+      named.set(chunk, [...(named.get(chunk) ?? []), name]);
+    }
+    for (const [chunk, names] of [...named].sort(([a], [b]) => a - b))
+      header.push(`from .chunk_${chunk} import ${names.join(", ")}`);
     const after = futureImportsEnd(program);
     const lines = source.split("\n");
     this.chunkFiles.push([...lines.slice(0, after), ...header, ...lines.slice(after)].join("\n"));
+    for (const name of own.all) this.bound.set(name, index);
     for (const name of own.definitions) this.declared.delete(name);
     for (const [name, annotation] of own.annotations)
       this.declared.set(name, { chunk: index, annotation });

@@ -195,6 +195,18 @@ describe("the checker of an evaluator", () => {
       session.dispose();
     });
 
+    test("names with an underscore, and names that __all__ leaves out, stay known", async () => {
+      const session = new LazyFullChecker(
+        () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
+      );
+      expect(await session.chunkWarnings("_hidden = 1\nshown = 2\n")).toEqual([]);
+      expect(await session.chunkWarnings("__all__ = ['shown']\nother = 3\n")).toEqual([]);
+      expect(
+        await session.chunkWarnings("print(_hidden, shown, other)\nprint(nope)\n"),
+      ).toMatchObject([{ line: 2, rule: "reportUndefinedVariable" }]);
+      session.dispose();
+    });
+
     test("a chunk that starts with a __future__ import is checked as written", async () => {
       const session = new LazyFullChecker(
         () => new FullPythonChecker(mode => Promise.resolve(nodeWorkerFactory(files[mode]))),
