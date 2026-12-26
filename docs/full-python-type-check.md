@@ -56,13 +56,18 @@ place, and the warnings of a chunk that started before such a request do not rep
 takes about 30 ms for a short program, 70 ms for 170 lines and 300 ms for 1700 lines, after the worker has
 started (about 0.7 s once); the frontend waits for a pause in the typing before it asks.
 
+A program with annotations is also checked against the types of the Source Academy modules that it imports
+(`import rune`, `from rune import show`): the checker is given a stub (`rune.pyi`) made from the module's
+description by the mapper of Typed Python §4 (`src/typecheck/module-description.ts`; the descriptions are the
+temporary ones in `src/typecheck/modules/` until the modules publish their own). A module without a
+description, or with one whose stub does not check, stays unresolved: its names have no type and nothing is
+reported. A program without annotations is not given stubs, because the loose library gives no types either.
+
 The check is always on. It is not done for the EV3 evaluator, and where there is no web worker (Node).
 
 ## Not done yet
 
 * **Warnings that stay while the student types.** The editor shows the warnings of a program while it
   holds the program that was checked, so an edit takes them away until the next check arrives.
-* **Stubs of the Source Academy modules** for annotated programs that call them (an unresolved import is
-  no warning, and its names have no types).
 * **Annotated course programs** and broken student attempts are not measured: the assessments have few
   annotations.

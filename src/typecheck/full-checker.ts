@@ -4,6 +4,8 @@ import { traverseAST } from "../validator";
 import { topLevelNames } from "./checker";
 import { PyrightClient, type LspDiagnostic, type WorkerFactory, type WorkerLike } from "./client";
 import { tidy, toTypeDiagnostic, type TypeDiagnostic } from "./diagnostics";
+import { toStub } from "./module-description";
+import { temporaryDescriptions, type DescriptionSource } from "./modules";
 
 /** Which library the program is checked against: see {@link FullPythonChecker}. */
 export type FullCheckMode = "strict" | "lax";
@@ -52,6 +54,16 @@ export function isCheckable(source: string): boolean {
   return parseProgram(source) !== undefined;
 }
 
+// The modules that a program imports (`import rune`, `from rune import show`), not its own files.
+function importedModules(program: StmtNS.Stmt): string[] {
+  const modules = new Set<string>();
+  traverseAST(program, node => {
+    if (node instanceof StmtNS.FromImport && node.level === 0) modules.add(node.module.lexeme);
+    if (node instanceof StmtNS.Import) node.names.forEach(({ name }) => modules.add(name.lexeme));
+  });
+  return [...modules];
+}
+
 // A program that py-slang cannot parse gets no check: running it reports the error.
 function parseProgram(source: string): StmtNS.Stmt | undefined {
   try {
@@ -81,7 +93,36 @@ export class FullPythonChecker {
   private annotated = false;
   private chunkQueue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly workerFactory: (mode: FullCheckMode) => Promise<WorkerFactory>) {}
+  // The imports of each chunk of the session, to give the stubs of their modules to the worker.
+  private readonly chunkModules: string[][] = [];
+  // The modules whose stub the strict worker has been given (or has rejected): once each.
+  private readonly stubbed = new Set<string>();
+
+  /** @param descriptions what the types of a module that a program imports are (default: py-slang's own). */
+  constructor(
+    private readonly workerFactory: (mode: FullCheckMode) => Promise<WorkerFactory>,
+    private readonly descriptions: DescriptionSource = temporaryDescriptions,
+  ) {}
+
+  // A program with annotations is checked against the declared types of the modules that it imports,
+  // as a stub `rune.pyi` made from the description of the module. A module without a description, or
+  // with one whose stub does not check, stays unresolved: its names have no type, and nothing is
+  // reported. Programs without annotations are not given stubs, as the loose library is not given types.
+  private async provideModules(client: PyrightClient, modules: readonly string[]): Promise<void> {
+    for (const module of modules) {
+      if (this.stubbed.has(module)) continue;
+      this.stubbed.add(module);
+      const description = this.descriptions(module);
+      if (!description || description.module !== module) continue;
+      const file = `${module.replace(/\./g, "/")}.pyi`;
+      try {
+        const found = await client.check(file, toStub(description));
+        if (found.some(d => d.severity === 1)) await client.check(file, "");
+      } catch {
+        // The module stays unresolved.
+      }
+    }
+  }
 
   private client(mode: FullCheckMode): Promise<PyrightClient> {
     const existing = this.clients[mode];
@@ -106,7 +147,9 @@ export class FullPythonChecker {
   async check(source: string): Promise<TypeDiagnostic[]> {
     const program = parseProgram(source);
     if (!program) return [];
-    const client = await this.client(hasTypeAnnotations(program) ? "strict" : "lax");
+    const strict = hasTypeAnnotations(program);
+    const client = await this.client(strict ? "strict" : "lax");
+    if (strict) await this.provideModules(client, importedModules(program));
     return this.advise(await client.check("main.py", source));
   }
 
@@ -164,6 +207,7 @@ export class FullPythonChecker {
     const after = futureImportsEnd(program);
     const lines = source.split("\n");
     this.chunkFiles.push([...lines.slice(0, after), ...header, ...lines.slice(after)].join("\n"));
+    this.chunkModules.push(importedModules(program));
     for (const name of own.all) this.bound.set(name, index);
     for (const name of own.definitions) this.declared.delete(name);
     for (const [name, annotation] of own.annotations)
@@ -198,8 +242,10 @@ export class FullPythonChecker {
     const index = this.chunkFiles.length - 1;
     const mode: FullCheckMode = this.annotated ? "strict" : "lax";
     const client = await this.client(mode);
-    for (let k = this.sent[mode]; k < index; k++)
-      await client.check(`chunk_${k}.py`, this.chunkFiles[k]);
+    for (let k = this.sent[mode]; k <= index; k++) {
+      if (mode === "strict") await this.provideModules(client, this.chunkModules[k]);
+      if (k < index) await client.check(`chunk_${k}.py`, this.chunkFiles[k]);
+    }
     const found = await client.check(`chunk_${index}.py`, this.chunkFiles[index]);
     this.sent[mode] = index + 1;
     // The star import brings the name that this chunk defines again, with the type that it had.
