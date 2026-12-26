@@ -223,6 +223,7 @@ describe("PyodideEvaluatorFull type check", () => {
   function conductorWithWarnings() {
     const mock = makeMockConductor();
     const published: { source: string; warnings: { line: number }[] }[] = [];
+    const asked: { check?: (source: string) => void } = {};
     (mock.conductor as unknown as { registerPlugin: unknown }).registerPlugin = (
       plugin: unknown,
     ) =>
@@ -230,9 +231,12 @@ describe("PyodideEvaluatorFull type check", () => {
         ? {
             publish: (source: string, warnings: { line: number }[]) =>
               published.push({ source, warnings }),
+            onCheck: (handler: (source: string) => void) => {
+              asked.check = handler;
+            },
           }
         : undefined;
-    return { ...mock, published };
+    return { ...mock, published, asked };
   }
   const warningAtFirstLine = () => {
     const line = 1;
@@ -281,6 +285,77 @@ describe("PyodideEvaluatorFull type check", () => {
       expect(errors).toEqual([]);
       expect(results).toEqual([undefined]);
       expect(published).toEqual([{ source: "1 + 1\n", warnings: [] }]);
+    },
+    PYODIDE_TIMEOUT,
+  );
+
+  test(
+    "checks the text that the editor asks for, only the latest while one is running",
+    async () => {
+      const { conductor, published, asked } = conductorWithWarnings();
+      const seen: string[] = [];
+      const release: (() => void)[] = [];
+      const checker = {
+        chunkWarnings: () => Promise.resolve([]),
+        warnings: (source: string) => {
+          seen.push(source);
+          return new Promise(done => release.push(() => done([warningAtFirstLine()])));
+        },
+      };
+      new PyodideEvaluatorFull(conductor, checker as never);
+
+      asked.check?.("a = 1\n");
+      asked.check?.("a = 2\n");
+      asked.check?.("a = 3\n");
+      expect(seen).toEqual(["a = 1\n"]);
+      release[0]();
+      await new Promise(done => setTimeout(done, 0));
+      expect(seen).toEqual(["a = 1\n", "a = 3\n"]);
+      release[1]();
+      await new Promise(done => setTimeout(done, 0));
+
+      expect(published.map(p => p.source)).toEqual(["a = 1\n", "a = 3\n"]);
+    },
+    PYODIDE_TIMEOUT,
+  );
+
+  test(
+    "a text that does not parse is not checked, and keeps the earlier warnings",
+    async () => {
+      const { conductor, published, asked } = conductorWithWarnings();
+      let calls = 0;
+      const warnings = () => {
+        calls++;
+        return Promise.resolve([]);
+      };
+      new PyodideEvaluatorFull(conductor, {
+        chunkWarnings: () => Promise.resolve([]),
+        warnings,
+      } as never);
+      asked.check?.("def f(:\n");
+      await new Promise(done => setTimeout(done, 0));
+      expect(calls).toBe(0);
+      expect(published).toEqual([]);
+    },
+    PYODIDE_TIMEOUT,
+  );
+
+  test(
+    "the warnings of a chunk that started before a check of the text do not replace its warnings",
+    async () => {
+      const { conductor, published, asked } = conductorWithWarnings();
+      let finishChunk: () => void = () => undefined;
+      const checker = {
+        chunkWarnings: () => new Promise<never[]>(done => (finishChunk = () => done([]))),
+        warnings: () => Promise.resolve([]),
+      };
+      const evaluator = new PyodideEvaluatorFull(conductor, checker as never);
+      (evaluator as unknown as { checkTypes: (chunk: string) => void }).checkTypes("x = 1\n");
+      asked.check?.("y = 2\n");
+      await new Promise(done => setTimeout(done, 0));
+      finishChunk();
+      await new Promise(done => setTimeout(done, 0));
+      expect(published.map(p => p.source)).toEqual(["y = 2\n"]);
     },
     PYODIDE_TIMEOUT,
   );

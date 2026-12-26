@@ -48,13 +48,20 @@ ones. The evaluator asks the host to load the web plugin `__type_warnings_plugin
 built in; it shows them in the editor, not as output of the program. A host that does not attach to the
 channel never sees them, and the run is the same.
 
+The editor can also ask for a check of its text without a run, while the student types: it sends
+`{ type: "check", source }` on the same channel, and the evaluator answers with a `warnings` message whose
+text is `source`. Only the latest text is checked: one that arrives while a check runs replaces the one that
+was waiting. A text that py-slang cannot parse (half typed) is not checked and leaves the earlier warnings in
+place, and the warnings of a chunk that started before such a request do not replace its answer. A check
+takes about 30 ms for a short program, 70 ms for 170 lines and 300 ms for 1700 lines, after the worker has
+started (about 0.7 s once); the frontend waits for a pause in the typing before it asks.
+
 The check is always on. It is not done for the EV3 evaluator, and where there is no web worker (Node).
 
 ## Not done yet
 
-* **Warnings while the student types, and underlines.** The frontend shows the warnings of a program as
-  gutter warnings (source-academy/frontend#4733) while the editor holds the program that was checked; the
-  check runs when the program is run.
+* **Warnings that stay while the student types.** The editor shows the warnings of a program while it
+  holds the program that was checked, so an edit takes them away until the next check arrives.
 * **Stubs of the Source Academy modules** for annotated programs that call them (an unresolved import is
   no warning, and its names have no types).
 * **Annotated course programs** and broken student attempts are not measured: the assessments have few

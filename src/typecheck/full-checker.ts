@@ -47,6 +47,11 @@ function futureImportsEnd(program: StmtNS.Stmt): number {
   return end;
 }
 
+/** Whether py-slang can parse the program: if it cannot, there is no check (running it reports why). */
+export function isCheckable(source: string): boolean {
+  return parseProgram(source) !== undefined;
+}
+
 // A program that py-slang cannot parse gets no check: running it reports the error.
 function parseProgram(source: string): StmtNS.Stmt | undefined {
   try {

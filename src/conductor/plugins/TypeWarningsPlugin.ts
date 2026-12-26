@@ -18,14 +18,34 @@ export interface TypeWarningsMessage {
   warnings: TypeDiagnostic[];
 }
 
+/**
+ * What the editor may send: the text of the program, to be checked now without running it (while the
+ * student types). The answer is a `TypeWarningsMessage` for that text.
+ */
+export interface TypeCheckRequest {
+  type: "check";
+  source: string;
+}
+
 /** Carries the warnings of the type check of Full Python (src/typecheck/full-checker.ts) to the editor. */
 export class TypeWarningsPlugin implements IPlugin {
   readonly id: string = "__type_warnings_runner";
   static readonly channelAttach = [TYPE_WARNINGS_CHANNEL_ID];
-  private readonly channel: IChannel<TypeWarningsMessage>;
+  private readonly channel: IChannel<TypeWarningsMessage | TypeCheckRequest>;
+  private checkHandler?: (source: string) => void;
 
-  constructor(_conduit: IConduit, [channel]: IChannel<TypeWarningsMessage>[]) {
+  constructor(_conduit: IConduit, [channel]: IChannel<TypeWarningsMessage | TypeCheckRequest>[]) {
     this.channel = channel;
+    channel.subscribe(message => {
+      if (message.type === "check" && typeof message.source === "string") {
+        this.checkHandler?.(message.source);
+      }
+    });
+  }
+
+  /** Sets what happens when the editor asks for a check of its text. */
+  onCheck(handler: (source: string) => void): void {
+    this.checkHandler = handler;
   }
 
   publish(source: string, warnings: TypeDiagnostic[]): void {
