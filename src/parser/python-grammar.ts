@@ -168,22 +168,9 @@ const tokList = ([first, rest]: [moo.Token, [unknown, moo.Token][]]) => [
 const Lexer = pythonLexer;
 const ParserRules = [
   { name: "program$ebnf$1", symbols: [] },
-  { name: "program$ebnf$1$subexpression$1$ebnf$1", symbols: [] },
-  { name: "program$ebnf$1$subexpression$1$ebnf$1$subexpression$1", symbols: [{ type: "newline" }] },
-  {
-    name: "program$ebnf$1$subexpression$1$ebnf$1",
-    symbols: [
-      "program$ebnf$1$subexpression$1$ebnf$1",
-      "program$ebnf$1$subexpression$1$ebnf$1$subexpression$1",
-    ],
-    postprocess: function arrpush<T>(d: [T[], T]) {
-      return d[0].concat([d[1]]);
-    },
-  },
-  {
-    name: "program$ebnf$1$subexpression$1",
-    symbols: ["program$ebnf$1$subexpression$1$ebnf$1", "import_stmt", { type: "newline" }],
-  },
+  { name: "program$ebnf$1$subexpression$1", symbols: ["import_stmt", { type: "newline" }] },
+  { name: "program$ebnf$1$subexpression$1", symbols: ["statement"] },
+  { name: "program$ebnf$1$subexpression$1", symbols: [{ type: "newline" }] },
   {
     name: "program$ebnf$1",
     symbols: ["program$ebnf$1", "program$ebnf$1$subexpression$1"],
@@ -191,26 +178,11 @@ const ParserRules = [
       return d[0].concat([d[1]]);
     },
   },
-  { name: "program$ebnf$2", symbols: [] },
-  { name: "program$ebnf$2$subexpression$1", symbols: ["statement"] },
-  { name: "program$ebnf$2$subexpression$1", symbols: [{ type: "newline" }] },
-  {
-    name: "program$ebnf$2",
-    symbols: ["program$ebnf$2", "program$ebnf$2$subexpression$1"],
-    postprocess: function arrpush<T>(d: [T[], T]) {
-      return d[0].concat([d[1]]);
-    },
-  },
   {
     name: "program",
-    symbols: ["program$ebnf$1", "program$ebnf$2"],
-    postprocess: ([imports, stmts]: [
-      [moo.Token[], StmtNS.FromImport, moo.Token][],
-      ([StmtNS.Stmt] | [moo.Token])[],
-    ]) => {
-      const importNodes = imports.map(d => d[1]);
-      const stmtNodes = stmts.map(d => d[0]).filter(s => "startToken" in s);
-      const filtered = [...importNodes, ...stmtNodes];
+    symbols: ["program$ebnf$1"],
+    postprocess: ([items]: [([StmtNS.FromImport, moo.Token] | [StmtNS.Stmt] | [moo.Token])[]]) => {
+      const filtered = items.map(d => d[0]).filter(s => "startToken" in s) as StmtNS.Stmt[];
       const start = filtered[0]
         ? filtered[0].startToken
         : toAstToken({ type: "newline", value: "", line: 1, col: 1, offset: 0 });

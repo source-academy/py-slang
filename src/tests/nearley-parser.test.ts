@@ -1448,6 +1448,31 @@ describe("Negative cases — spec restrictions", () => {
     expect(() => parseStmts("x = 1\nfrom math import sqrt")).toThrow();
   });
 
+  test("a from-import after a statement, or after an import statement, is rejected with its position", () => {
+    expect(() => parse("x = 1\nfrom math import sqrt\n")).toThrow(/line 2, column 1/);
+    expect(() => parse("import math\nfrom math import sqrt\n")).toThrow(/line 2, column 1/);
+  });
+
+  test("with importsAnywhere (Full Python), a from-import may follow statements, but not stand inside a block", () => {
+    const options = { importsAnywhere: true };
+    const program = parse("x = 1\nfrom math import sqrt\ny = sqrt(4)\n", options);
+    expect(program.statements.map(s => s.constructor.name)).toEqual([
+      "Assign",
+      "FromImport",
+      "Assign",
+    ]);
+    expect(() => parse("def f():\n    from math import sqrt\n", options)).toThrow();
+  });
+
+  test("a blank line or a comment before and between from-imports does not change the program", () => {
+    const program = parse("\n# c\nfrom a import b\n\n# d\nfrom c import d\nx = 1\n");
+    expect(program.statements.map(s => s.constructor.name)).toEqual([
+      "FromImport",
+      "FromImport",
+      "Assign",
+    ]);
+  });
+
   test("import inside function body is rejected", () => {
     expect(() => parseStmts("def f():\n    from math import sqrt")).toThrow();
   });

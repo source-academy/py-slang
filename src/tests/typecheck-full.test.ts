@@ -122,6 +122,16 @@ describe("the type check of Full Python", () => {
     expect(await checker.check("def f(:\n")).toEqual([]);
   });
 
+  test("a from-import after other statements is checked, as CPython accepts it", async () => {
+    const found = await checker.check(
+      "import math\nx: int = 1\nfrom math import sqrt\ny: int = sqrt(4)\nz: int = 'a'\n",
+    );
+    expect(found.map(d => [d.line, d.rule])).toEqual([
+      [4, "reportAssignmentType"],
+      [5, "reportAssignmentType"],
+    ]);
+  });
+
   describe("the modules of Source Academy", () => {
     test("an annotated program is checked against the declared types of a module", async () => {
       const found = await checker.check(
