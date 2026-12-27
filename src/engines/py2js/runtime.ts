@@ -528,11 +528,9 @@ function complexBinop(
 
 export class Py2JsRuntime {
   /**
-   * True at chapter 3+: `==`/`!=` are total over any operand pair (instead of
-   * excluding bool/function entirely), `is`/`is not` are legal, and bool
-   * participates in ordering comparisons as the int it is. Defaults to the
-   * chapter 1-2 (restricted) behavior so existing no-argument construction
-   * sites are unaffected; index.ts passes `variant >= 3` explicitly.
+   * True at chapter 3+: `==`/`!=` are total over any operand pair (instead of excluding
+   * bool/function), `is`/`is not` are legal, and bool orders as the int it is. Defaults to the
+   * chapter 1-2 behavior; index.ts passes `variant >= 3`.
    */
   constructor(public readonly universalEquality: boolean = false) {}
 
@@ -545,46 +543,29 @@ export class Py2JsRuntime {
   }
 
   /**
-   * True while `setupRuntime` (index.ts) is executing a stdlib group's
-   * compiled prelude script — `def`/`def2` tag every function created during
-   * that window `pyPrelude: true`. Never true for anything
-   * else: native/bridged builtins are `def`'d directly from TS, and the
-   * user's own script always compiles and runs in a separate call, outside
-   * this window.
+   * True while `setupRuntime` (index.ts) runs a stdlib group's compiled prelude script: `def`/`def2`
+   * tag every function created in that window `pyPrelude: true`. Builtins are `def`'d directly from
+   * TS, and the user's script always runs in a separate call, so neither is tagged.
    */
   compilingPrelude = false;
 
   /**
-   * Parallel to the call stack, one entry per currently-executing frame: the name of
-   * the outermost predefined (prelude) function that frame is logically running
-   * inside of, or undefined if it isn't (and isn't nested within one). Lets
-   * `enclosingPreludeFunction` find which predefined function, if any,
-   * a bridged builtin's error occurred inside of — e.g. `tail()` failing partway
-   * through `map()`'s own `_map` helper should name `map`, the function the user
-   * actually called, not `_map`, an implementation detail they never wrote.
+   * One entry per frame on the call stack: the name of the outermost predefined (prelude) function
+   * that frame is running inside of, or undefined. Lets `enclosingPreludeFunction` name the function
+   * the user called (`map`), not its helper (`_map`), when a bridged builtin such as `tail()` fails.
    *
-   * Set once by `call`/`acall` when a frame is genuinely pushed, and deliberately
-   * left untouched across a tail-call bounce: TCO means "the same logical frame, a
-   * different function now running in it" (map tail-calling into _map is exactly
-   * this), so the frame's already-resolved origin must survive the bounce rather
-   * than being recomputed from whatever function it bounces into.
+   * Set when a frame is pushed and left alone across a tail-call bounce, which is the same logical
+   * frame running a different function: its resolved origin must survive.
    */
   private readonly preludeOrigin: (string | undefined)[] = [];
 
   /**
-   * The origin a *new* frame for `fn` should record when genuinely pushed (not
-   * bounced into):
-   *  - prelude code: its own name if entered fresh, or the caller's inherited
-   *    origin if already nested inside prelude code (a deeper prelude helper
-   *    doesn't override the outer one the user actually called).
-   *  - a native/bridged builtin: transparently passes the caller's origin
-   *    through unchanged — it's a leaf operation, never itself a boundary,
-   *    so it inherits "still inside map" from a prelude caller just as much
-   *    as it inherits "not inside anything" from a top-level one.
-   *  - anything else (a genuine user-defined function): always undefined,
-   *    a hard boundary — an error inside code the user actually wrote must
-   *    never be attributed to a predefined function, even if that function
-   *    was itself invoked as a callback passed into one (e.g. map(f, xs)).
+   * The origin a new frame for `fn` records:
+   *  - prelude code: its own name if entered fresh, else the caller's origin, so the outer function
+   *    the user called wins over a deeper helper.
+   *  - native/bridged builtin: the caller's origin; a leaf is never a boundary.
+   *  - user-defined function: undefined, a hard boundary. An error in the student's own code is never
+   *    attributed to a predefined function, even if it ran as a callback passed to one (map(f, xs)).
    */
   private originForNewFrame(fn: PyFunction): string | undefined {
     const callerOrigin = this.preludeOrigin[this.preludeOrigin.length - 1];
@@ -593,10 +574,8 @@ export class Py2JsRuntime {
     return undefined;
   }
 
-  /** The predefined function, if any, the currently executing frame is running
-   * inside of — undefined when it isn't nested within prelude code at all (e.g. a
-   * builtin called directly at the top level, or from inside a user-defined
-   * function that was itself called from prelude code). */
+  /** The predefined function the executing frame is running inside of, or undefined: a builtin
+   * called at the top level, or from a user-defined function that prelude code called, is not. */
   enclosingPreludeFunction(): string | undefined {
     return this.preludeOrigin[this.preludeOrigin.length - 1];
   }
@@ -611,56 +590,40 @@ export class Py2JsRuntime {
   onOutput?: (line: string) => void;
 
   /**
-   * Reports a scheduled set_timeout callback beginning (+1) or ending/being
-   * cancelled (-1) — the conductor evaluator forwards these to
-   * BasicEvaluator's beginPendingWork()/endPendingWork() (source-academy/
-   * conductor), which keeps the host from tearing down this runtime (and any
-   * real setTimeout still pending in it) the instant the top-level chunk's
-   * own evaluateChunk() call resolves. See set_timeout's own doc comment for
-   * why that race exists at all.
+   * Reports a set_timeout callback beginning (+1) or ending or being cancelled (-1). The conductor
+   * evaluator forwards it to BasicEvaluator's beginPendingWork()/endPendingWork(), so the host does
+   * not tear down this runtime while a timer is pending. See set_timeout for the race.
    */
   onPendingWorkChange?: (delta: 1 | -1) => void;
 
   /**
-   * Requests one line of input, resolving with what the user typed —
-   * the conductor evaluator wires this to conductor.requestInput, the same
-   * contract the CSE machine's createInputStream/receiveInput use (see
-   * src/engines/cse/streams.ts). Absent when running standalone
-   * (runCodePy2Js/runCodePy2JsDual with no conductor), in which case
-   * input() raises RuntimeError instead of hanging forever.
+   * Requests one line of input. The conductor evaluator wires it to conductor.requestInput, the
+   * contract of the CSE machine's createInputStream/receiveInput (src/engines/cse/streams.ts).
+   * Absent when running standalone (runCodePy2Js/runCodePy2JsDual without a conductor), where
+   * input() raises RuntimeError instead of hanging.
    */
   requestInput?: (prompt?: string) => Promise<string>;
 
   /**
-   * Persistent module-level bindings for REPL-mode chunks (see compiler.ts's
-   * REPL-mode doc): every top-level binding of every chunk lives here, so a
-   * later chunk — and functions from earlier chunks, via gref's late lookup —
-   * see the current binding, as with the CSE machine's global environment.
-   * Object.create(null): plain dictionary, no prototype pollution concerns
-   * with student-chosen names like "constructor".
+   * Module-level bindings that persist across REPL-mode chunks (see compiler.ts): a later chunk, and
+   * functions from earlier chunks via gref's late lookup, see the current binding, as in the CSE
+   * machine's global environment. Object.create(null) keeps names like "constructor" from hitting
+   * the prototype.
    */
   readonly globals: Record<string, PyValue> = Object.create(null) as Record<string, PyValue>;
 
-  /** Guarded read of a module-level binding — falling back to the true
-   * builtin of the same name, if any, before raising NameError:
-   * CPython resolves a module-level name dynamically, at the point of the
-   * read, checking globals() first and *then* builtins — never statically,
-   * ahead of time. `compileProgram`'s builtin preamble (compiler.ts) skips a
-   * `const $name = __py.builtins[name]` binding for any name this chunk
-   * assigns anywhere at module level (so a later reassignment can shadow the
-   * builtin, once it actually runs), which left an *earlier* read — before
-   * that assignment executes — with nothing to fall back to but NameError,
-   * even though the real builtin is genuinely still what CPython would use
-   * at that point. undefined is not a PyValue, so both checks are exact. */
+  /** Guarded read of a module-level binding that falls back to the builtin of the same name before
+   * raising NameError, as CPython does: it resolves a name at the read, globals first, then builtins.
+   * `compileProgram` (compiler.ts) skips the builtin binding for any name the chunk assigns at module
+   * level, so a read before that assignment runs would find nothing to fall back to. undefined is not
+   * a PyValue, so both checks are exact. */
   gref(name: string): PyValue {
     return this.moduleRead(this.globals[name], name);
   }
 
-  /** Same guarded-read-with-builtin-fallback as {@link gref}, for a program-
-   * mode (non-REPL) module-level name: compiled as an inline read of the
-   * chunk's own hoisted `let` (see emitName's `programGlobals` branch in
-   * compiler.ts) rather than an indexed lookup into `globals`, so the
-   * "current value so far" has to be passed in rather than looked up here. */
+  /** {@link gref} for a program-mode (non-REPL) module-level name, which compiles to an inline read
+   * of the chunk's hoisted `let` (`programGlobals` in compiler.ts), so the current value is passed
+   * in. */
   pgref(value: PyValue | undefined, name: string): PyValue {
     return this.moduleRead(value, name);
   }
@@ -672,10 +635,8 @@ export class Py2JsRuntime {
     this.nameErr(name);
   }
 
-  /** A module-level name whose binding never executed, and which isn't a
-   * builtin either (compiled reads guard with `=== undefined`, then fall
-   * back to `this.builtins` — see `moduleRead` above; `emitName` in
-   * compiler.ts). */
+  /** A module-level name whose binding never executed and which is not a builtin either (compiled
+   * reads guard with `=== undefined`, then fall back to `this.builtins`; see `moduleRead`). */
   nameErr(name: string): never {
     throw new Py2JsRuntimeError("NameError", `name '${name}' is not defined`);
   }
@@ -691,12 +652,9 @@ export class Py2JsRuntime {
   }
 
   /**
-   * Values resolved by an async import-loading pre-pass (module loaded,
-   * converted to native PyValues — see moduleInterop.ts), keyed by the bound
-   * (aliased) name, for the compiled FromImport statement about to run to
-   * read via importedValue. Set fresh per chunk by whatever's running it
-   * (Py2JsSession.runChunk in index.ts); a chunk with no imports never
-   * touches this.
+   * Values resolved by the async import pre-pass (see moduleInterop.ts), keyed by the bound
+   * (aliased) name, for the compiled FromImport statement about to run to read via importedValue.
+   * Set per chunk by Py2JsSession.runChunk (index.ts).
    */
   private pendingImports: Record<string, PyValue> = Object.create(null) as Record<string, PyValue>;
 
@@ -767,9 +725,7 @@ export class Py2JsRuntime {
       }
     }
 
-    // Computed once, up front — passed down through every unsupported()-reaching
-    // path below (see that function's doc comment for why the free helpers it
-    // calls need this threaded in rather than looked up via `this`).
+    // Computed once and passed to every path below that can reach unsupported().
     const enclosing = this.enclosingPreludeFunction();
 
     // Same dispatch order as evaluateBinaryExpression (cse/operators.ts):
@@ -794,13 +750,10 @@ export class Py2JsRuntime {
         return (op === "is not") !== pyIdentical(l, r);
     }
 
-    // `list * int` / `int * list` (chapter 3+ only, like CSE): a generic
-    // list constructor repeating the list's elements as shallow copies (the
-    // same PyValue references, not deep clones) `n` times, or `[]` for
-    // `n <= 0` — see docs/specs/python_typing_middle_34.tex. `bool` is
-    // deliberately not a valid count (unlike real Python) -- checked as its
-    // own JS `boolean`, not `bigint`, so it falls into the dedicated error
-    // below rather than being silently coerced.
+    // `list * int` and `int * list` (chapter 3+, like CSE): the elements repeated `n` times as
+    // shallow copies, `[]` for `n <= 0` (docs/specs/python_typing_middle_34.tex). A bool is
+    // deliberately not a valid count, unlike Python: it is a JS `boolean`, not a `bigint`, so it
+    // reaches the error below.
     if (this.universalEquality && op === "*" && (Array.isArray(l) || Array.isArray(r))) {
       const list = Array.isArray(l) ? l : (r as PyValue[]);
       const other = Array.isArray(l) ? r : l;
@@ -821,7 +774,6 @@ export class Py2JsRuntime {
       return complexBinop(op, l, r, !this.universalEquality, enclosing);
     }
 
-    // String concatenation: str + str only.
     if (typeof l === "string" || typeof r === "string") {
       if (op === "+" && typeof l === "string" && typeof r === "string") return l + r;
       unsupported(op, l, r, !this.universalEquality, enclosing);
@@ -953,14 +905,10 @@ export class Py2JsRuntime {
   }
 
   /**
-   * `if`/`elif` condition, and conditional-expression (`x if p else y`) condition — SICP calls both
-   * of these a *predicate*: like `whileCond` below, a bare bool is required.
-   * docs/specs/python_typing.tex:56-57 states this explicitly for `if`/`elif`: "Following if and
-   * elif, Python §x only allows boolean expressions." The conditional expression isn't separately
-   * named there, but docs/md/README_1.md and up present it as the same feature, under the same
-   * "Conditional statements and conditional expressions" heading, so its predicate is held to the
-   * identical rule here. One message for both constructs, matching the wording of an ordinary
-   * operand-type error (e.g. `unsupported operand type(s) for -: 'int' and 'str'`).
+   * `if`/`elif` and conditional-expression (`x if p else y`) conditions: a bare bool is required (SICP
+   * calls both a *predicate*), as in `whileCond`. docs/specs/python_typing.tex:56-57 states this for
+   * `if`/`elif`; docs/md/README_1.md presents the conditional expression as the same feature, so it
+   * is held to the same rule.
    */
   condBool(v: PyValue): boolean {
     if (typeof v !== "boolean") {
@@ -973,10 +921,9 @@ export class Py2JsRuntime {
   }
 
   /**
-   * `while` condition (chapter 3+): a bare bool is
-   * required — mirrors the CSE machine's WHILE instruction, which is
-   * deliberately stricter here than Python's usual any-type truthiness (see
-   * src/tests/loops.test.ts's "while 1:"/"while y + 1:" TypeError cases).
+   * `while` condition (chapter 3+): a bare bool is required, as in the CSE machine's WHILE
+   * instruction. That is stricter than Python's truthiness (see the "while 1:"/"while y + 1:"
+   * TypeError cases in src/tests/loops.test.ts).
    */
   whileCond(v: PyValue): boolean {
     if (typeof v !== "boolean") {
@@ -1009,12 +956,10 @@ export class Py2JsRuntime {
   }
 
   /**
-   * The enclosing-function naming below is called before the attempted
-   * call's own frame is pushed, so the current top of preludeOrigin is already the
-   * caller's — e.g. reduce(1, 2, xs) fails because reduce itself tries to call its
-   * non-callable first argument; the student never called anything literally named
-   * "reduce" wrongly, reduce did. Unlike stdlibBridge.ts's equivalent (which reads one
-   * frame later, from inside the already-pushed, already-failing call itself).
+   * The enclosing-function name is read before the call's own frame is pushed, so the top of
+   * preludeOrigin is the caller's: reduce(1, 2, xs) fails because reduce itself calls its
+   * non-callable first argument, not because the student misused reduce. stdlibBridge.ts reads one
+   * frame later, from inside the failing call.
    */
   private checkCallable(f: PyValue, nArgs: number, sync: boolean): PyFunction {
     const enclosing = this.enclosingPreludeFunction();
@@ -1070,8 +1015,7 @@ export class Py2JsRuntime {
       ) {
         const t = result as TailCall;
         fn = this.checkCallable(t.f, t.args.length, true);
-        // A tail call bounces on the *same* logical frame — preludeOrigin is
-        // deliberately not touched here; see its own doc comment for why.
+        // A tail call bounces on the same logical frame: preludeOrigin stays as it is.
         result = fn(...t.args);
       }
       return result === undefined ? null : (result as PyValue);
