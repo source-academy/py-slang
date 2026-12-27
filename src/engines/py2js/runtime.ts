@@ -81,15 +81,10 @@ export type PyValue =
   | PyFunction;
 
 /**
- * A Python list — chapter 2's pair (built by pair()/llist()) and chapter 3's
- * arbitrary-length list literal alike: a plain mutable JS array of PyValues.
- * One representation for both, matching the CSE machine's own internal
- * `{type:"list", value: Value[]}` (src/engines/cse/stash.ts), which has no
- * separate pair type either. Array.isArray is a free, zero-cost discriminant
- * since nothing else in PyValue is a JS array. A 2-element PyList is what
- * pair()/llist()/set_head/set_tail/subscripting treat as a cons cell; that's
- * a structural fact about its length, not a tag on the value — the same
- * duality CSE itself has (see the file header).
+ * A Python list: a chapter-2 pair (from pair()/llist()) or a chapter-3 list literal, both a plain
+ * mutable JS array of PyValues, as in the CSE machine's `{type:"list", value: Value[]}`
+ * (src/engines/cse/stash.ts). Array.isArray is a free discriminant, since nothing else in PyValue
+ * is an array. A 2-element PyList is a cons cell by its length alone (see the file header).
  */
 export type PyList = PyValue[];
 
@@ -220,13 +215,10 @@ export function pyTypeName(v: PyValue, sayPair = false): string {
 }
 
 /**
- * Prefixes `detail` with "in predefined function 'X': " when `enclosing` is set — the
- * predefined (prelude) function whose own code is what tripped over a bad argument,
- * e.g. llist_ref(xs, False) fails because llist_ref's own `n == 0`
- * comparison rejects a bool, not because of anything in a callback the student wrote.
- * A free function, not a Py2JsRuntime method, since operator-error call sites like
- * pyEquals/pyOrder/complexBinop below have no `this` to call enclosingPreludeFunction
- * on themselves — their caller (binop, a method) computes it once and passes it down.
+ * Prefixes `detail` with "in predefined function 'X': " when `enclosing` is set: the predefined
+ * function whose own code rejected an argument, e.g. llist_ref(xs, False) fails on llist_ref's own
+ * `n == 0` comparison, not on anything in a callback the student wrote. A free function because
+ * operator-error sites like pyEquals have no `this`; their caller computes `enclosing` and passes it.
  */
 function withEnclosingPredefinedFunction(detail: string, enclosing: string | undefined): string {
   return enclosing ? `in predefined function '${enclosing}': ${detail}` : detail;
@@ -250,22 +242,14 @@ function unsupported(
 }
 
 /**
- * Converts a PyValue into the minimal CSE Value shape src/utils/stringify.ts
- * needs, so pyStr's pair rendering (bracket notation, and recursively for
- * anything nested inside) is pixel-identical to the CSE machine's own
- * structured print — by reusing the actual algorithm, not a second
- * hand-written copy that could quietly drift. Only reached for pairs (and
- * whatever they contain); every other pyStr case keeps its own fast path.
+ * Converts a PyValue to the minimal CSE Value shape that src/utils/stringify.ts needs, so pyStr
+ * renders pairs exactly as the CSE machine does, by reusing its algorithm rather than a copy that
+ * could drift. Only reached for pairs and what they contain.
  *
- * `memo` maps a PyList already being converted to its (still being filled
- * in) ListValue, keyed by identity and populated *before* recursing into the
- * list's elements — a chapter-3 `a[0] = a` self-reference is a real cyclic
- * JS array, and without this a naive `v.map(toDisplayValue)` recurses
- * forever. Populating the memo before descending means a
- * PyList reachable from itself converts to a ListValue reachable from
- * itself — the same cyclic-graph shape stringify.ts's own ancestor
- * tracking already knows how to render (as CPython does) without
- * stringify needing to know anything py2js-specific.
+ * `memo` maps a PyList being converted to its (still being filled) ListValue and is populated
+ * before recursing: a chapter-3 `a[0] = a` is a cyclic JS array, and a plain `v.map(toDisplayValue)`
+ * would recurse forever. The result has the cyclic shape that stringify.ts already renders as
+ * CPython does.
  */
 function toDisplayValue(v: PyValue, memo: Map<PyList, Value> = new Map()): Value {
   if (v === null) return { type: "none" };
@@ -279,8 +263,7 @@ function toDisplayValue(v: PyValue, memo: Map<PyList, Value> = new Map()): Value
     case "string":
       return { type: "string", value: v };
     case "function":
-      // stringify's convert() only reads `.name` for these two Value kinds —
-      // the rest of BuiltinValue/FunctionValue's shape is irrelevant here.
+      // stringify's convert() only reads `.name` of these two Value kinds.
       return (
         v.pyBuiltin ? { type: "builtin", name: v.pyName } : { type: "function", name: v.pyName }
       ) as Value;
@@ -293,10 +276,8 @@ function toDisplayValue(v: PyValue, memo: Map<PyList, Value> = new Map()): Value
         listValue.value = v.map(elem => toDisplayValue(elem, memo));
         return listValue;
       }
-      // stringify()'s convert() has no dedicated "opaque" case — it falls to
-      // the generic `<${type} object>` fallback, matching pyStr's own
-      // "<opaque object>" rendering, so this is just as accurate as a
-      // dedicated case would be.
+      // convert() has no "opaque" case; its generic `<${type} object>` fallback matches
+      // pyStr's "<opaque object>".
       if (v instanceof PyOpaque) return { type: "opaque", value: v.typed };
       return { type: "complex", value: v };
   }
@@ -317,20 +298,15 @@ export function pyStr(v: PyValue): string {
     case "object":
       if (v === null) return "None";
       if (Array.isArray(v)) return stringify(toDisplayValue(v));
-      // Matches the CSE machine's toPythonString default case (stdlib/
-      // utils.ts) for its "opaque" Value type.
+      // As the CSE machine's toPythonString does for "opaque" (stdlib/utils.ts).
       return v instanceof PyOpaque ? "<opaque object>" : v.toString();
     default:
       return "None";
   }
 }
 
-/** A 2-element PyList — the shape pair()/llist()/set_head/set_tail treat as
- * a cons cell. Structural, not a type tag (see the file header): a genuine
- * N-element (N≠2) literal list is never mistaken for one, and neither is a
- * coincidentally-2-element literal list mistaken for anything other than
- * what it structurally is — matching CSE's own isPair (src/stdlib/
- * linked-list.ts), which makes exactly the same length check. */
+/** A 2-element PyList, the shape pair()/llist()/set_head/set_tail treat as a cons cell. Structural,
+ * not a type tag (see the file header), as in CSE's isPair (src/stdlib/linked-list.ts). */
 export const isPairShaped = (v: PyValue): v is [PyValue, PyValue] =>
   Array.isArray(v) && v.length === 2;
 
@@ -449,16 +425,10 @@ function pyEqualsStep(
 }
 
 /**
- * `is`/`is not` (chapter 3+ only — chapter 1-2 reject the operator entirely
- * at resolve time via NoIsOperatorValidator; this is an independent runtime
- * backstop, mirroring the CSE machine's own variant gate on top of its own
- * validator). Mirrors pyIdentical in src/engines/cse/operators.ts, which
- * exists mostly to compare CSE's *boxed* Values by their underlying
- * primitive; py2js's values are already unboxed, so plain `===` already *is*
- * that comparison for every case except complex numbers (each occurrence is
- * a freshly-allocated PyComplexNumber object, so `===` would never consider
- * two equal-valued complex numbers identical — CSE's pyIdentical special-
- * cases this the same way).
+ * `is`/`is not` (chapter 3+). Chapters 1-2 reject the operator at resolve time
+ * (NoIsOperatorValidator); this is a runtime backstop. Mirrors pyIdentical in
+ * src/engines/cse/operators.ts. Values are unboxed here, so `===` is the comparison, except for
+ * complex numbers: each is a fresh PyComplexNumber, so equal-valued ones need `equals`.
  */
 function pyIdentical(l: PyValue, r: PyValue): boolean {
   if (isComplex(l) && isComplex(r)) return l.equals(r);
