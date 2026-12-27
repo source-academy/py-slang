@@ -81,15 +81,10 @@ export type PyValue =
   | PyFunction;
 
 /**
- * A Python list — chapter 2's pair (built by pair()/llist()) and chapter 3's
- * arbitrary-length list literal alike: a plain mutable JS array of PyValues.
- * One representation for both, matching the CSE machine's own internal
- * `{type:"list", value: Value[]}` (src/engines/cse/stash.ts), which has no
- * separate pair type either. Array.isArray is a free, zero-cost discriminant
- * since nothing else in PyValue is a JS array. A 2-element PyList is what
- * pair()/llist()/set_head/set_tail/subscripting treat as a cons cell; that's
- * a structural fact about its length, not a tag on the value — the same
- * duality CSE itself has (see the file header).
+ * A Python list: a chapter-2 pair (from pair()/llist()) or a chapter-3 list literal, both a plain
+ * mutable JS array of PyValues, as in the CSE machine's `{type:"list", value: Value[]}`
+ * (src/engines/cse/stash.ts). Array.isArray is a free discriminant, since nothing else in PyValue
+ * is an array. A 2-element PyList is a cons cell by its length alone (see the file header).
  */
 export type PyList = PyValue[];
 
@@ -112,7 +107,7 @@ export interface PyFunction {
    * True for a function compiled from a stdlib group's own SICPy prelude
    * source (e.g. linked-list.prelude.ts's map/filter/reduce), set by `def`
    * while `compilingPrelude` is on — see that field and
-   * `enclosingPreludeFunction` (py-slang#397). Unset for both native/bridged
+   * `enclosingPreludeFunction`. Unset for both native/bridged
    * builtins and the user's own compiled functions.
    */
   pyPrelude?: boolean;
@@ -120,9 +115,9 @@ export interface PyFunction {
    * True for a native/bridged builtin (set by `builtin()` and
    * `bridgeBuiltin`) — a leaf operation that is never itself "user code" or
    * "library code" and so, unlike pyPrelude/plain user functions, must not
-   * become its own boundary when computing `enclosingPreludeFunction`
-   * (py-slang#397): it transparently passes its caller's origin through
-   * rather than resetting or claiming it.
+   * become its own boundary when computing `enclosingPreludeFunction`: it
+   * transparently passes its caller's origin through rather than resetting or
+   * claiming it.
    */
   pyNative?: boolean;
   /**
@@ -220,13 +215,10 @@ export function pyTypeName(v: PyValue, sayPair = false): string {
 }
 
 /**
- * Prefixes `detail` with "in predefined function 'X': " when `enclosing` is set — the
- * predefined (prelude) function whose own code is what tripped over a bad argument
- * (py-slang#397), e.g. llist_ref(xs, False) fails because llist_ref's own `n == 0`
- * comparison rejects a bool, not because of anything in a callback the student wrote.
- * A free function, not a Py2JsRuntime method, since operator-error call sites like
- * pyEquals/pyOrder/complexBinop below have no `this` to call enclosingPreludeFunction
- * on themselves — their caller (binop, a method) computes it once and passes it down.
+ * Prefixes `detail` with "in predefined function 'X': " when `enclosing` is set: the predefined
+ * function whose own code rejected an argument, e.g. llist_ref(xs, False) fails on llist_ref's own
+ * `n == 0` comparison, not on anything in a callback the student wrote. A free function because
+ * operator-error sites like pyEquals have no `this`; their caller computes `enclosing` and passes it.
  */
 function withEnclosingPredefinedFunction(detail: string, enclosing: string | undefined): string {
   return enclosing ? `in predefined function '${enclosing}': ${detail}` : detail;
@@ -250,22 +242,14 @@ function unsupported(
 }
 
 /**
- * Converts a PyValue into the minimal CSE Value shape src/utils/stringify.ts
- * needs, so pyStr's pair rendering (bracket notation, and recursively for
- * anything nested inside) is pixel-identical to the CSE machine's own
- * structured print — by reusing the actual algorithm, not a second
- * hand-written copy that could quietly drift. Only reached for pairs (and
- * whatever they contain); every other pyStr case keeps its own fast path.
+ * Converts a PyValue to the minimal CSE Value shape that src/utils/stringify.ts needs, so pyStr
+ * renders pairs exactly as the CSE machine does, by reusing its algorithm rather than a copy that
+ * could drift. Only reached for pairs and what they contain.
  *
- * `memo` maps a PyList already being converted to its (still being filled
- * in) ListValue, keyed by identity and populated *before* recursing into the
- * list's elements — a chapter-3 `a[0] = a` self-reference is a real cyclic
- * JS array, and without this a naive `v.map(toDisplayValue)` recurses
- * forever (issue #341). Populating the memo before descending means a
- * PyList reachable from itself converts to a ListValue reachable from
- * itself — the same cyclic-graph shape stringify.ts's own ancestor
- * tracking already knows how to render (as CPython does) without
- * stringify needing to know anything py2js-specific.
+ * `memo` maps a PyList being converted to its (still being filled) ListValue and is populated
+ * before recursing: a chapter-3 `a[0] = a` is a cyclic JS array, and a plain `v.map(toDisplayValue)`
+ * would recurse forever. The result has the cyclic shape that stringify.ts already renders as
+ * CPython does.
  */
 function toDisplayValue(v: PyValue, memo: Map<PyList, Value> = new Map()): Value {
   if (v === null) return { type: "none" };
@@ -279,8 +263,7 @@ function toDisplayValue(v: PyValue, memo: Map<PyList, Value> = new Map()): Value
     case "string":
       return { type: "string", value: v };
     case "function":
-      // stringify's convert() only reads `.name` for these two Value kinds —
-      // the rest of BuiltinValue/FunctionValue's shape is irrelevant here.
+      // stringify's convert() only reads `.name` of these two Value kinds.
       return (
         v.pyBuiltin ? { type: "builtin", name: v.pyName } : { type: "function", name: v.pyName }
       ) as Value;
@@ -293,10 +276,8 @@ function toDisplayValue(v: PyValue, memo: Map<PyList, Value> = new Map()): Value
         listValue.value = v.map(elem => toDisplayValue(elem, memo));
         return listValue;
       }
-      // stringify()'s convert() has no dedicated "opaque" case — it falls to
-      // the generic `<${type} object>` fallback, matching pyStr's own
-      // "<opaque object>" rendering, so this is just as accurate as a
-      // dedicated case would be.
+      // convert() has no "opaque" case; its generic `<${type} object>` fallback matches
+      // pyStr's "<opaque object>".
       if (v instanceof PyOpaque) return { type: "opaque", value: v.typed };
       return { type: "complex", value: v };
   }
@@ -317,20 +298,15 @@ export function pyStr(v: PyValue): string {
     case "object":
       if (v === null) return "None";
       if (Array.isArray(v)) return stringify(toDisplayValue(v));
-      // Matches the CSE machine's toPythonString default case (stdlib/
-      // utils.ts) for its "opaque" Value type.
+      // As the CSE machine's toPythonString does for "opaque" (stdlib/utils.ts).
       return v instanceof PyOpaque ? "<opaque object>" : v.toString();
     default:
       return "None";
   }
 }
 
-/** A 2-element PyList — the shape pair()/llist()/set_head/set_tail treat as
- * a cons cell. Structural, not a type tag (see the file header): a genuine
- * N-element (N≠2) literal list is never mistaken for one, and neither is a
- * coincidentally-2-element literal list mistaken for anything other than
- * what it structurally is — matching CSE's own isPair (src/stdlib/
- * linked-list.ts), which makes exactly the same length check. */
+/** A 2-element PyList, the shape pair()/llist()/set_head/set_tail treat as a cons cell. Structural,
+ * not a type tag (see the file header), as in CSE's isPair (src/stdlib/linked-list.ts). */
 export const isPairShaped = (v: PyValue): v is [PyValue, PyValue] =>
   Array.isArray(v) && v.length === 2;
 
@@ -384,16 +360,8 @@ function isNaNValue(v: PyValue): boolean {
 }
 
 /**
- * Chapter 1 `==`/`!=`: structural equality over any operand pair except bool
- * and function, which are excluded entirely (docs/specs/
- * python_typing_middle_12.tex; excludedFromChapter12Equality in the CSE
- * operators). NaN is unequal to everything; numbers compare across
- * int/float/complex; None == None; strings by value; remaining different
- * types are simply unequal.
- */
-/**
  * The same number twice: a float or a complex with the same bit patterns (PyPy's identity of a
- * number), so that a nan is equal to itself inside a container (py-slang#579).
+ * number), so that a nan is equal to itself inside a container.
  */
 function sameNumber(a: PyValue, b: PyValue): boolean {
   if (typeof a === "number") return Object.is(a, b);
@@ -457,16 +425,10 @@ function pyEqualsStep(
 }
 
 /**
- * `is`/`is not` (chapter 3+ only — chapter 1-2 reject the operator entirely
- * at resolve time via NoIsOperatorValidator; this is an independent runtime
- * backstop, mirroring the CSE machine's own variant gate on top of its own
- * validator). Mirrors pyIdentical in src/engines/cse/operators.ts, which
- * exists mostly to compare CSE's *boxed* Values by their underlying
- * primitive; py2js's values are already unboxed, so plain `===` already *is*
- * that comparison for every case except complex numbers (each occurrence is
- * a freshly-allocated PyComplexNumber object, so `===` would never consider
- * two equal-valued complex numbers identical — CSE's pyIdentical special-
- * cases this the same way).
+ * `is`/`is not` (chapter 3+). Chapters 1-2 reject the operator at resolve time
+ * (NoIsOperatorValidator); this is a runtime backstop. Mirrors pyIdentical in
+ * src/engines/cse/operators.ts. Values are unboxed here, so `===` is the comparison, except for
+ * complex numbers: each is a fresh PyComplexNumber, so equal-valued ones need `equals`.
  */
 function pyIdentical(l: PyValue, r: PyValue): boolean {
   if (isComplex(l) && isComplex(r)) return l.equals(r);
@@ -566,11 +528,9 @@ function complexBinop(
 
 export class Py2JsRuntime {
   /**
-   * True at chapter 3+: `==`/`!=` are total over any operand pair (instead of
-   * excluding bool/function entirely), `is`/`is not` are legal, and bool
-   * participates in ordering comparisons as the int it is. Defaults to the
-   * chapter 1-2 (restricted) behavior so existing no-argument construction
-   * sites are unaffected; index.ts passes `variant >= 3` explicitly.
+   * True at chapter 3+: `==`/`!=` are total over any operand pair (instead of excluding
+   * bool/function), `is`/`is not` are legal, and bool orders as the int it is. Defaults to the
+   * chapter 1-2 behavior; index.ts passes `variant >= 3`.
    */
   constructor(public readonly universalEquality: boolean = false) {}
 
@@ -583,46 +543,29 @@ export class Py2JsRuntime {
   }
 
   /**
-   * True while `setupRuntime` (index.ts) is executing a stdlib group's
-   * compiled prelude script — `def`/`def2` tag every function created during
-   * that window `pyPrelude: true` (py-slang#397). Never true for anything
-   * else: native/bridged builtins are `def`'d directly from TS, and the
-   * user's own script always compiles and runs in a separate call, outside
-   * this window.
+   * True while `setupRuntime` (index.ts) runs a stdlib group's compiled prelude script: `def`/`def2`
+   * tag every function created in that window `pyPrelude: true`. Builtins are `def`'d directly from
+   * TS, and the user's script always runs in a separate call, so neither is tagged.
    */
   compilingPrelude = false;
 
   /**
-   * Parallel to the call stack, one entry per currently-executing frame: the name of
-   * the outermost predefined (prelude) function that frame is logically running
-   * inside of, or undefined if it isn't (and isn't nested within one). Lets
-   * `enclosingPreludeFunction` (py-slang#397) find which predefined function, if any,
-   * a bridged builtin's error occurred inside of — e.g. `tail()` failing partway
-   * through `map()`'s own `_map` helper should name `map`, the function the user
-   * actually called, not `_map`, an implementation detail they never wrote.
+   * One entry per frame on the call stack: the name of the outermost predefined (prelude) function
+   * that frame is running inside of, or undefined. Lets `enclosingPreludeFunction` name the function
+   * the user called (`map`), not its helper (`_map`), when a bridged builtin such as `tail()` fails.
    *
-   * Set once by `call`/`acall` when a frame is genuinely pushed, and deliberately
-   * left untouched across a tail-call bounce: TCO means "the same logical frame, a
-   * different function now running in it" (map tail-calling into _map is exactly
-   * this), so the frame's already-resolved origin must survive the bounce rather
-   * than being recomputed from whatever function it bounces into.
+   * Set when a frame is pushed and left alone across a tail-call bounce, which is the same logical
+   * frame running a different function: its resolved origin must survive.
    */
   private readonly preludeOrigin: (string | undefined)[] = [];
 
   /**
-   * The origin a *new* frame for `fn` should record when genuinely pushed (not
-   * bounced into):
-   *  - prelude code: its own name if entered fresh, or the caller's inherited
-   *    origin if already nested inside prelude code (a deeper prelude helper
-   *    doesn't override the outer one the user actually called).
-   *  - a native/bridged builtin: transparently passes the caller's origin
-   *    through unchanged — it's a leaf operation, never itself a boundary,
-   *    so it inherits "still inside map" from a prelude caller just as much
-   *    as it inherits "not inside anything" from a top-level one.
-   *  - anything else (a genuine user-defined function): always undefined,
-   *    a hard boundary — an error inside code the user actually wrote must
-   *    never be attributed to a predefined function, even if that function
-   *    was itself invoked as a callback passed into one (e.g. map(f, xs)).
+   * The origin a new frame for `fn` records:
+   *  - prelude code: its own name if entered fresh, else the caller's origin, so the outer function
+   *    the user called wins over a deeper helper.
+   *  - native/bridged builtin: the caller's origin; a leaf is never a boundary.
+   *  - user-defined function: undefined, a hard boundary. An error in the student's own code is never
+   *    attributed to a predefined function, even if it ran as a callback passed to one (map(f, xs)).
    */
   private originForNewFrame(fn: PyFunction): string | undefined {
     const callerOrigin = this.preludeOrigin[this.preludeOrigin.length - 1];
@@ -631,10 +574,8 @@ export class Py2JsRuntime {
     return undefined;
   }
 
-  /** The predefined function, if any, the currently executing frame is running
-   * inside of — undefined when it isn't nested within prelude code at all (e.g. a
-   * builtin called directly at the top level, or from inside a user-defined
-   * function that was itself called from prelude code). */
+  /** The predefined function the executing frame is running inside of, or undefined: a builtin
+   * called at the top level, or from a user-defined function that prelude code called, is not. */
   enclosingPreludeFunction(): string | undefined {
     return this.preludeOrigin[this.preludeOrigin.length - 1];
   }
@@ -649,56 +590,40 @@ export class Py2JsRuntime {
   onOutput?: (line: string) => void;
 
   /**
-   * Reports a scheduled set_timeout callback beginning (+1) or ending/being
-   * cancelled (-1) — the conductor evaluator forwards these to
-   * BasicEvaluator's beginPendingWork()/endPendingWork() (source-academy/
-   * conductor), which keeps the host from tearing down this runtime (and any
-   * real setTimeout still pending in it) the instant the top-level chunk's
-   * own evaluateChunk() call resolves. See set_timeout's own doc comment for
-   * why that race exists at all.
+   * Reports a set_timeout callback beginning (+1) or ending or being cancelled (-1). The conductor
+   * evaluator forwards it to BasicEvaluator's beginPendingWork()/endPendingWork(), so the host does
+   * not tear down this runtime while a timer is pending. See set_timeout for the race.
    */
   onPendingWorkChange?: (delta: 1 | -1) => void;
 
   /**
-   * Requests one line of input, resolving with what the user typed —
-   * the conductor evaluator wires this to conductor.requestInput, the same
-   * contract the CSE machine's createInputStream/receiveInput use (see
-   * src/engines/cse/streams.ts). Absent when running standalone
-   * (runCodePy2Js/runCodePy2JsDual with no conductor), in which case
-   * input() raises RuntimeError instead of hanging forever.
+   * Requests one line of input. The conductor evaluator wires it to conductor.requestInput, the
+   * contract of the CSE machine's createInputStream/receiveInput (src/engines/cse/streams.ts).
+   * Absent when running standalone (runCodePy2Js/runCodePy2JsDual without a conductor), where
+   * input() raises RuntimeError instead of hanging.
    */
   requestInput?: (prompt?: string) => Promise<string>;
 
   /**
-   * Persistent module-level bindings for REPL-mode chunks (see compiler.ts's
-   * REPL-mode doc): every top-level binding of every chunk lives here, so a
-   * later chunk — and functions from earlier chunks, via gref's late lookup —
-   * see the current binding, as with the CSE machine's global environment.
-   * Object.create(null): plain dictionary, no prototype pollution concerns
-   * with student-chosen names like "constructor".
+   * Module-level bindings that persist across REPL-mode chunks (see compiler.ts): a later chunk, and
+   * functions from earlier chunks via gref's late lookup, see the current binding, as in the CSE
+   * machine's global environment. Object.create(null) keeps names like "constructor" from hitting
+   * the prototype.
    */
   readonly globals: Record<string, PyValue> = Object.create(null) as Record<string, PyValue>;
 
-  /** Guarded read of a module-level binding — falling back to the true
-   * builtin of the same name, if any, before raising NameError (py-slang#415):
-   * CPython resolves a module-level name dynamically, at the point of the
-   * read, checking globals() first and *then* builtins — never statically,
-   * ahead of time. `compileProgram`'s builtin preamble (compiler.ts) skips a
-   * `const $name = __py.builtins[name]` binding for any name this chunk
-   * assigns anywhere at module level (so a later reassignment can shadow the
-   * builtin, once it actually runs), which left an *earlier* read — before
-   * that assignment executes — with nothing to fall back to but NameError,
-   * even though the real builtin is genuinely still what CPython would use
-   * at that point. undefined is not a PyValue, so both checks are exact. */
+  /** Guarded read of a module-level binding that falls back to the builtin of the same name before
+   * raising NameError, as CPython does: it resolves a name at the read, globals first, then builtins.
+   * `compileProgram` (compiler.ts) skips the builtin binding for any name the chunk assigns at module
+   * level, so a read before that assignment runs would find nothing to fall back to. undefined is not
+   * a PyValue, so both checks are exact. */
   gref(name: string): PyValue {
     return this.moduleRead(this.globals[name], name);
   }
 
-  /** Same guarded-read-with-builtin-fallback as {@link gref}, for a program-
-   * mode (non-REPL) module-level name: compiled as an inline read of the
-   * chunk's own hoisted `let` (see emitName's `programGlobals` branch in
-   * compiler.ts) rather than an indexed lookup into `globals`, so the
-   * "current value so far" has to be passed in rather than looked up here. */
+  /** {@link gref} for a program-mode (non-REPL) module-level name, which compiles to an inline read
+   * of the chunk's hoisted `let` (`programGlobals` in compiler.ts), so the current value is passed
+   * in. */
   pgref(value: PyValue | undefined, name: string): PyValue {
     return this.moduleRead(value, name);
   }
@@ -710,10 +635,8 @@ export class Py2JsRuntime {
     this.nameErr(name);
   }
 
-  /** A module-level name whose binding never executed, and which isn't a
-   * builtin either (compiled reads guard with `=== undefined`, then fall
-   * back to `this.builtins` — see `moduleRead` above; `emitName` in
-   * compiler.ts). */
+  /** A module-level name whose binding never executed and which is not a builtin either (compiled
+   * reads guard with `=== undefined`, then fall back to `this.builtins`; see `moduleRead`). */
   nameErr(name: string): never {
     throw new Py2JsRuntimeError("NameError", `name '${name}' is not defined`);
   }
@@ -729,12 +652,9 @@ export class Py2JsRuntime {
   }
 
   /**
-   * Values resolved by an async import-loading pre-pass (module loaded,
-   * converted to native PyValues — see moduleInterop.ts), keyed by the bound
-   * (aliased) name, for the compiled FromImport statement about to run to
-   * read via importedValue. Set fresh per chunk by whatever's running it
-   * (Py2JsSession.runChunk in index.ts); a chunk with no imports never
-   * touches this.
+   * Values resolved by the async import pre-pass (see moduleInterop.ts), keyed by the bound
+   * (aliased) name, for the compiled FromImport statement about to run to read via importedValue.
+   * Set per chunk by Py2JsSession.runChunk (index.ts).
    */
   private pendingImports: Record<string, PyValue> = Object.create(null) as Record<string, PyValue>;
 
@@ -805,9 +725,7 @@ export class Py2JsRuntime {
       }
     }
 
-    // Computed once, up front — passed down through every unsupported()-reaching
-    // path below (see that function's doc comment for why the free helpers it
-    // calls need this threaded in rather than looked up via `this`).
+    // Computed once and passed to every path below that can reach unsupported().
     const enclosing = this.enclosingPreludeFunction();
 
     // Same dispatch order as evaluateBinaryExpression (cse/operators.ts):
@@ -832,13 +750,10 @@ export class Py2JsRuntime {
         return (op === "is not") !== pyIdentical(l, r);
     }
 
-    // `list * int` / `int * list` (chapter 3+ only, like CSE): a generic
-    // list constructor repeating the list's elements as shallow copies (the
-    // same PyValue references, not deep clones) `n` times, or `[]` for
-    // `n <= 0` — see docs/specs/python_typing_middle_34.tex. `bool` is
-    // deliberately not a valid count (unlike real Python) -- checked as its
-    // own JS `boolean`, not `bigint`, so it falls into the dedicated error
-    // below rather than being silently coerced.
+    // `list * int` and `int * list` (chapter 3+, like CSE): the elements repeated `n` times as
+    // shallow copies, `[]` for `n <= 0` (docs/specs/python_typing_middle_34.tex). A bool is
+    // deliberately not a valid count, unlike Python: it is a JS `boolean`, not a `bigint`, so it
+    // reaches the error below.
     if (this.universalEquality && op === "*" && (Array.isArray(l) || Array.isArray(r))) {
       const list = Array.isArray(l) ? l : (r as PyValue[]);
       const other = Array.isArray(l) ? r : l;
@@ -859,7 +774,6 @@ export class Py2JsRuntime {
       return complexBinop(op, l, r, !this.universalEquality, enclosing);
     }
 
-    // String concatenation: str + str only.
     if (typeof l === "string" || typeof r === "string") {
       if (op === "+" && typeof l === "string" && typeof r === "string") return l + r;
       unsupported(op, l, r, !this.universalEquality, enclosing);
@@ -991,14 +905,10 @@ export class Py2JsRuntime {
   }
 
   /**
-   * `if`/`elif` condition, and conditional-expression (`x if p else y`) condition — SICP calls both
-   * of these a *predicate*: like `whileCond` below, a bare bool is required.
-   * docs/specs/python_typing.tex:56-57 states this explicitly for `if`/`elif`: "Following if and
-   * elif, Python §x only allows boolean expressions." The conditional expression isn't separately
-   * named there, but docs/md/README_1.md and up present it as the same feature, under the same
-   * "Conditional statements and conditional expressions" heading, so its predicate is held to the
-   * identical rule here. One message for both constructs, matching the wording of an ordinary
-   * operand-type error (e.g. `unsupported operand type(s) for -: 'int' and 'str'`).
+   * `if`/`elif` and conditional-expression (`x if p else y`) conditions: a bare bool is required (SICP
+   * calls both a *predicate*), as in `whileCond`. docs/specs/python_typing.tex:56-57 states this for
+   * `if`/`elif`; docs/md/README_1.md presents the conditional expression as the same feature, so it
+   * is held to the same rule.
    */
   condBool(v: PyValue): boolean {
     if (typeof v !== "boolean") {
@@ -1011,10 +921,9 @@ export class Py2JsRuntime {
   }
 
   /**
-   * `while` condition (chapter 3+): a bare bool is
-   * required — mirrors the CSE machine's WHILE instruction, which is
-   * deliberately stricter here than Python's usual any-type truthiness (see
-   * src/tests/loops.test.ts's "while 1:"/"while y + 1:" TypeError cases).
+   * `while` condition (chapter 3+): a bare bool is required, as in the CSE machine's WHILE
+   * instruction. That is stricter than Python's truthiness (see the "while 1:"/"while y + 1:"
+   * TypeError cases in src/tests/loops.test.ts).
    */
   whileCond(v: PyValue): boolean {
     if (typeof v !== "boolean") {
@@ -1047,12 +956,10 @@ export class Py2JsRuntime {
   }
 
   /**
-   * The enclosing-function naming below (py-slang#397) is called before the attempted
-   * call's own frame is pushed, so the current top of preludeOrigin is already the
-   * caller's — e.g. reduce(1, 2, xs) fails because reduce itself tries to call its
-   * non-callable first argument; the student never called anything literally named
-   * "reduce" wrongly, reduce did. Unlike stdlibBridge.ts's equivalent (which reads one
-   * frame later, from inside the already-pushed, already-failing call itself).
+   * The enclosing-function name is read before the call's own frame is pushed, so the top of
+   * preludeOrigin is the caller's: reduce(1, 2, xs) fails because reduce itself calls its
+   * non-callable first argument, not because the student misused reduce. stdlibBridge.ts reads one
+   * frame later, from inside the failing call.
    */
   private checkCallable(f: PyValue, nArgs: number, sync: boolean): PyFunction {
     const enclosing = this.enclosingPreludeFunction();
@@ -1108,8 +1015,7 @@ export class Py2JsRuntime {
       ) {
         const t = result as TailCall;
         fn = this.checkCallable(t.f, t.args.length, true);
-        // A tail call bounces on the *same* logical frame — preludeOrigin is
-        // deliberately not touched here; see its own doc comment for why.
+        // A tail call bounces on the same logical frame: preludeOrigin stays as it is.
         result = fn(...t.args);
       }
       return result === undefined ? null : (result as PyValue);
@@ -1221,36 +1127,23 @@ export class Py2JsRuntime {
   }
 
   /**
-   * Real (non-DOM, non-Node-specific) timer handles scheduled by set_timeout
-   * and not yet fired or cleared — tracked per runtime instance (so a fresh
-   * Py2JsRuntime, i.e. a fresh top-level run, never sees a prior run's
-   * timers) so clear_all_timeout can cancel exactly this run's pending
-   * callbacks, mirroring sound_matrix's own timeout_objects bookkeeping.
+   * Timer handles of set_timeout callbacks that have neither fired nor been cleared. Per instance, so
+   * a new run never sees an earlier run's timers; clear_all_timeout cancels exactly this run's.
    */
   private readonly pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();
 
   /**
-   * The native builtin core: the few builtins that cannot go through the
-   * stdlib bridge (see stdlibBridge.ts, which supplies everything else from
-   * the real src/stdlib groups). print is fire-and-forget sync; input needs
-   * the async spine (like an imported module function — see moduleInterop.ts)
-   * to await a real frontend round-trip, so it is dual-bodied (def2) and
-   * marked asyncOnly, exactly like an asyncOnly module closure: the sync body
-   * only exists as a defensive backstop (checkCallable's asyncOnly guard
-   * already rejects a sync call before it would run), the real logic lives in
-   * asyncBody. index.ts's Py2JsSession forces dual-mode compilation for any
-   * REPL chunk that references `input` (Resolver.referencedNames), the same
-   * way it already does for a chunk with an import. arity inspects CSE
-   * closures, which py2js functions are not; set_timeout/clear_all_timeout
-   * (source-academy/py-slang#311) need a live reference to this runtime to
-   * call back into Python later — see the doc comment on set_timeout below
-   * for why py2js, uniquely among the engines, needs no special re-entry
-   * support to do this.
+   * The native builtin core: the few builtins that cannot go through the stdlib bridge
+   * (stdlibBridge.ts supplies the rest). `input` awaits a frontend round-trip, so it is dual-bodied
+   * (def2) and asyncOnly, like an asyncOnly module closure; its sync body is only a backstop, since
+   * checkCallable already rejects a sync call. index.ts forces dual-mode compilation for a REPL chunk
+   * that references `input`, as for a chunk with an import. `arity` cannot be bridged because it
+   * inspects CSE closures, which py2js functions are not. `set_timeout`/`clear_all_timeout` need a
+   * live reference to this runtime.
    */
   readonly builtins: Record<string, PyValue> = {
     print: this.builtin("print", -1, (...args) => {
-      // Same formatting as the stdlib's print: str() of each argument,
-      // space-joined, one trailing newline (pyStr mirrors toPythonString).
+      // As the stdlib's print: str() of each argument, space-joined (pyStr mirrors toPythonString).
       const line = args.map(pyStr).join(" ");
       this.output.push(line + "\n");
       this.onOutput?.(line);
@@ -1267,18 +1160,15 @@ export class Py2JsRuntime {
           );
         },
         async (...args: PyValue[]) => {
-          // Same 0-or-1-argument gate as the stdlib's @Validate(0, 1, "input",
-          // true) (src/stdlib/misc.ts) — reproduced by hand rather than
-          // bridged, since bridgeBuiltin's generic path rejects any builtin
-          // that returns a Promise (stdlibBridge.ts).
+          // The stdlib's @Validate(0, 1, "input", true) (src/stdlib/misc.ts), repeated here because
+          // bridgeBuiltin rejects a builtin that returns a Promise (stdlibBridge.ts).
           if (args.length > 1) {
             throw new Py2JsRuntimeError(
               "TypeError",
               `input() takes at most 1 argument (${args.length} given)`,
             );
           }
-          // Matches CPython: input(prompt) writes the prompt to stdout (no
-          // trailing newline) before blocking on stdin.
+          // As in CPython, the prompt goes to stdout without a trailing newline.
           const prompt = args.length > 0 ? pyStr(args[0]) : undefined;
           if (prompt !== undefined) {
             this.output.push(prompt);
@@ -1313,52 +1203,28 @@ export class Py2JsRuntime {
           `unsupported argument type for arity: '${pyTypeName(f, !this.universalEquality)}'`,
         );
       }
-      // Bridged stdlib builtins report their CSE minArgs (pyMinArgs); user
-      // functions and native builtins report their parameter count, which is
-      // what the CSE machine reports for its closures. The f.length fallback
-      // covers bare JS functions that bypassed annotateHostFunction (e.g.
-      // stuffed into rt.builtins directly).
+      // Bridged stdlib builtins report their CSE minArgs; user functions and native builtins report
+      // their parameter count, as CSE does for its closures. `f.length` covers bare JS functions that
+      // skipped annotateHostFunction (e.g. put into rt.builtins directly).
       return BigInt(f.pyMinArgs ?? Math.max(0, f.pyArity ?? f.length));
     }),
     /**
-     * set_timeout(f, t): calls f() with no arguments after t milliseconds,
-     * without blocking the calling code — moved into the language itself
-     * (misc.ts's stdlib stub documents why) rather than staying gated behind
-     * importing the sound_matrix module, whose own set_timeout(f, t) this
-     * matches exactly (same signature, same units).
+     * set_timeout(f, t): calls f() after t milliseconds without blocking, like sound_matrix's
+     * set_timeout(f, t) (same signature and units). Unlike the CSE machine and PVML it needs no
+     * re-entry machinery: a compiled function is a plain JS closure (see the file header), so a real
+     * `setTimeout` callback can call it on the JS event loop. print() inside f still reaches
+     * `onOutput` after the scheduling chunk has finished.
      *
-     * Unlike the CSE machine or PVML, this needs no cold-re-entry machinery
-     * at all: a compiled Python function already *is* a plain JS closure
-     * (see the file header), so a real `setTimeout` callback can call it
-     * directly, on the real JS event loop, exactly as any other JS code
-     * would — there is no interpreter loop to resume. Any print() inside f
-     * still streams correctly through `onOutput`, even though the chunk
-     * that scheduled it has long since finished running.
+     * f runs via `acall`, not `call`: f may need a frontend round-trip (it has an `asyncBody`, or it
+     * is an imported module closure), which the sync trampoline refuses. When the timer fires nothing
+     * waits for a synchronous return, and `acall` also runs a sync-only f.
      *
-     * Invoked via `acall` (the async trampoline), not the sync `call`: f (or
-     * something f calls) may itself need a frontend round-trip — e.g. f was
-     * defined in a chunk that imports a module, so it carries a dual-mode
-     * `asyncBody`, or f *is* an imported module closure passed straight to
-     * set_timeout. `call`'s sync trampoline would reject either case
-     * outright (`asyncOnly` functions are refused there by design — the same
-     * guard a module's synchronous callback path relies on). By the time a
-     * real timer fires, nothing is waiting on a synchronous return anymore,
-     * so there's no reason not to await the async path unconditionally —
-     * `acall` already degrades to a plain call for an ordinary sync-only
-     * function (see acall's own doc comment), so this is strictly more
-     * capable than `call` here, never less.
+     * An error from f cannot reach the chunk that scheduled it, which has already resolved, so it
+     * goes to `onOutput` instead of being lost, as a browser reports an uncaught async error.
      *
-     * An error f raises can no longer reach the chunk that scheduled it (its
-     * evaluateChunk has already resolved/sent its result) — reported through
-     * onOutput instead of being silently lost, matching how a real browser
-     * reports an uncaught async error to the console rather than nowhere.
-     *
-     * onPendingWorkChange(+1) here and (-1) once f's call settles (or, below,
-     * once clear_all_timeout cancels it first) tells the conductor evaluator
-     * this callback may still run after evaluateChunk() itself has resolved —
-     * see that hook's own doc comment for why, without it, the host can (and
-     * did — this is source-academy/py-slang#329) tear the whole runtime down
-     * out from under a timer that hasn't fired yet.
+     * onPendingWorkChange(+1) here and (-1) when f settles or clear_all_timeout cancels it tell the
+     * conductor evaluator that the callback may run after evaluateChunk() resolves; without it the
+     * host could tear down the runtime under a pending timer.
      */
     set_timeout: this.builtin("set_timeout", 2, (f, delay) => {
       const sayPair = !this.universalEquality;
@@ -1393,11 +1259,8 @@ export class Py2JsRuntime {
       this.onPendingWorkChange?.(1);
       return null;
     }),
-    /** Cancels every set_timeout callback scheduled so far (on this runtime)
-     * that hasn't fired yet — mirrors sound_matrix's clear_all_timeout(). Each
-     * cancelled timer matches the +1 its own set_timeout call reported, same
-     * as if it had fired — it never will now, so the pending count must still
-     * settle back to what's actually still outstanding (nothing, typically). */
+    /** Cancels every pending set_timeout callback of this runtime, like sound_matrix's
+     * clear_all_timeout(). Each cancelled timer reports -1 to match the +1 of its set_timeout. */
     clear_all_timeout: this.builtin("clear_all_timeout", 0, () => {
       for (const id of this.pendingTimeouts) {
         clearTimeout(id);
