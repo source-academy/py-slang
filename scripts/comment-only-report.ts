@@ -179,6 +179,25 @@ function withoutOrdinaryComments(source: string, comments: CommentRecord[]): str
   return result + source.slice(cursor);
 }
 
+// Deleting a comment can leave a blank line that Prettier removes: at the start or end of a block, at the start of a
+// file, or as a second one in a row. Those carry no meaning, so they are not a change outside comments. Template
+// literals are covered by the code comparison, which prints their text as it is.
+export function withoutRedundantBlankLines(source: string): string {
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const kept: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === "") {
+      const previous = kept.length > 0 ? kept[kept.length - 1] : undefined;
+      const next = lines.slice(index + 1).find(each => each.trim() !== "");
+      if (previous === undefined || previous.trim() === "") continue;
+      if (/[{([]\s*$/.test(previous)) continue;
+      if (next !== undefined && /^\s*[})\]]/.test(next)) continue;
+    }
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
 const isElixir = (fileName: string) => /\.exs?$/i.test(fileName);
 
 function compareElixir(before: string, after: string): string[] {
@@ -270,8 +289,8 @@ export function analyzeChanges(repo: string, base: string): ChangeReport {
         reasons.push(`${fileName} has no comment changes`);
       }
       if (
-        withoutOrdinaryComments(before, beforeComments) !==
-        withoutOrdinaryComments(after, afterComments)
+        withoutRedundantBlankLines(withoutOrdinaryComments(before, beforeComments)) !==
+        withoutRedundantBlankLines(withoutOrdinaryComments(after, afterComments))
       ) {
         reasons.push(`${fileName} changes text outside ordinary comments`);
       }
