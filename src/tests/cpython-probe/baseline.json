@@ -801,7 +801,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "function repr": {
@@ -1034,6 +1034,13 @@
     "py2js": "same",
     "wasm": "same",
     "estepper": "same"
+  },
+  "function repr in list": {
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
   },
   "bool ops values": {
     "cse": "rejected",

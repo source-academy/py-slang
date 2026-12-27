@@ -281,6 +281,10 @@ export class WasmSession {
       const state = Object.fromEntries(
         SHARED_STATE_GLOBALS.map(name => [name.slice(1), this.global(name)]),
       );
+      this.runtimeState.functionLabels ??= new Map();
+      for (const [tag, label] of compiled.functionLabels) {
+        this.runtimeState.functionLabels.set(tag, label);
+      }
       const instantiated = await WebAssembly.instantiate(compiled.wasm, {
         ...createHostImports(this.memory, this.runtimeState, compiled.dataEnd, index =>
           hostrefDisplay(moduleContext, Number(index)),
