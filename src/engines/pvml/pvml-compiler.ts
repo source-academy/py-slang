@@ -392,6 +392,11 @@ export class PVMLCompiler
     return annotation;
   }
 
+  // The name has characters that no Python identifier has, so it cannot collide with a user's variable.
+  private newTempSlot(kind: string): number {
+    return this.getOrAssignSlot(this.currentEnvironment, `<${kind} ${this.tmpCounter++}>`);
+  }
+
   private getOrAssignSlot(env: Environment, name: string): number {
     let slotMap = this.envSlotMaps.get(env);
     if (!slotMap) {
@@ -598,10 +603,7 @@ export class PVMLCompiler
   visitListExpr(expr: ExprNS.List): ExpressionResult {
     const n = expr.elements.length;
     // Spill to a named slot because PVML has no direct stack-to-array-store
-    const tmpSlot = this.getOrAssignSlot(
-      this.currentEnvironment,
-      `__list_tmp_${this.tmpCounter++}`,
-    );
+    const tmpSlot = this.newTempSlot("list_tmp");
 
     if (this.targetsPynter) {
       // NEWA's operand is a genuine wire-format uint8 for native Pynter
@@ -964,10 +966,7 @@ export class PVMLCompiler
    * compileSpreadCall (this method's only caller) already throws for
    * targetsPynter above. */
   private compileSingleElementArray(expr: ExprNS.Expr): ExpressionResult {
-    const tmpSlot = this.getOrAssignSlot(
-      this.currentEnvironment,
-      `__spread_piece_${this.tmpCounter++}`,
-    );
+    const tmpSlot = this.newTempSlot("spread_piece");
     this.builder.emitUnary(OpCodes.NEWA, 1);
     this.builder.emitUnary(OpCodes.STLG, tmpSlot);
 
@@ -1112,15 +1111,20 @@ export class PVMLCompiler
   // opcodes: -1 for [value]), netting to zero.
   visitAssignStmt(stmt: StmtNS.Assign): ExpressionResult {
     if (stmt.target instanceof ExprNS.Subscript) {
+      // Python evaluates the right-hand side before the object and the index; STAG wants the value last.
+      const tmpSlot = this.newTempSlot("assign_tmp");
+      const valResult = this.compile(stmt.value);
+      this.builder.emitUnary(OpCodes.STLG, tmpSlot);
       const arrResult = this.compile(stmt.target.value);
       const idxResult = this.compile(stmt.target.index);
-      const valResult = this.compile(stmt.value);
+      this.builder.emitUnary(OpCodes.LDLG, tmpSlot);
       this.builder.emitNullary(OpCodes.STAG);
       return {
         maxStackSize: Math.max(
+          valResult.maxStackSize,
           arrResult.maxStackSize,
           1 + idxResult.maxStackSize,
-          2 + valResult.maxStackSize,
+          3,
         ),
       };
     }
