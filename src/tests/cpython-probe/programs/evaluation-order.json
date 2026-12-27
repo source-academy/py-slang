@@ -38,5 +38,9 @@
   {
     "name": "order subscript assign error",
     "code": "def f():\n    print('rhs')\n    return 1\nxs = [0]\nxs[5] = f()"
+  },
+  {
+    "name": "compiler temporaries do not shadow user names",
+    "code": "def f(__assign_tmp_0, __list_tmp_0, __spread_piece_0, xs):\n    xs[0] = 9\n    ys = [1, 2]\n    print(__assign_tmp_0, __list_tmp_0, __spread_piece_0, xs[0], ys)\nf(1, 2, 3, [0])"
   }
 ]

@@ -664,6 +664,13 @@
     "wasm": "same",
     "estepper": "same"
   },
+  "compiler temporaries do not shadow user names": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
   "recursion limit": {
     "cse": "same",
     "pvml": "same",

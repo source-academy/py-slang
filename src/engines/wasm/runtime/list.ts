@@ -206,7 +206,7 @@ export const DEBUG_GET_LIST_ELEMENT_FX = wasm
       ),
   );
 
-/**
+/*
  * `list[index] = value`. With `valueFirst`, the operands were evaluated value, list, index (Python
  * evaluates the right-hand side first), so the shadow stack is popped list first, then value.
  */
