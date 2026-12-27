@@ -1,3 +1,4 @@
+import { fitsInt64 } from "./bigints";
 import {
   f64,
   global,
@@ -433,6 +434,16 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
           .params(i32, i32, i64, i32, i64)
           .results(i32, i64),
         wasm
+          .import("compare", "ext")
+          .func("$_host_compare_ext")
+          .params(i32, i32, i64, i32, i64)
+          .results(i32),
+        wasm
+          .import("bigint", "literal")
+          .func("$_host_bigint_literal")
+          .params(i32, i32)
+          .results(i32, i64),
+        wasm
           .import("builtin", "call")
           .func("$_host_builtin_call")
           .params(i32, i32, i64, i32, i64, i32, i64)
@@ -616,10 +627,17 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   visitBigIntLiteralExpr(expr: ExprNS.BigIntLiteral): WasmNumeric {
     const value = BigInt(expr.value);
-    const min = -9223372036854775808n; // -(2^63)
-    const max = 9223372036854775807n; // (2^63) - 1
-    if (value < min || value > max) {
-      throw new Error(`BigInt literal out of bounds: ${expr.value}`);
+    if (!fitsInt64(value)) {
+      // The digits go to the data segment, like a string literal, and the host makes the int.
+      const digits = value.toString();
+      const call = wasm
+        .call("$_host_bigint_literal")
+        .args(
+          i32.const(this.strings.reduce((acc, s) => acc + BuilderGenerator.utf8ByteLength(s), 0)),
+          i32.const(BuilderGenerator.utf8ByteLength(digits)),
+        );
+      this.strings.push(digits);
+      return call;
     }
 
     return wasm.call(MAKE_INT_FX).args(i64.const(value));

@@ -17,21 +17,21 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "1 // 0.1": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "zero sign": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "true division": {
@@ -45,21 +45,21 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "huge int div overflow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "int pow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "negative pow": {
@@ -87,7 +87,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "float repr": {
@@ -115,7 +115,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "huge int vs inf": {
@@ -129,7 +129,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "big mult float": {
@@ -196,6 +196,265 @@
     "estepper": "same"
   },
   "add list str error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "factorial 22": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "DIFF"
+  },
+  "fibonacci 200": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "DIFF"
+  },
+  "i64 edges add": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "i64 edges mul": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "i64 min neg": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "i64 literal bounds": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big literal arithmetic": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big floor div signs": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big true division": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big pow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big negative pow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big compare": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big vs small compare": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big vs float compare": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big float arithmetic": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big float overflow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big in list": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big in list differs": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big is": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big equality with others": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big type error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big zero division": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big mod zero": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big string": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big loop sum": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big abs": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big min max": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big float conversion": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "big int conversion": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "big in function": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big collatz-ish": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "DIFF"
+  },
+  "big list index": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big list assign index": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big range start": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "rejected",
+    "estepper": "same"
+  },
+  "big vs float exact": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big complex arithmetic": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big complex equality": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",

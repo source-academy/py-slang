@@ -316,6 +316,10 @@ async function readWasmValue(
         true,
       );
     }
+    case TYPE_TAG.BIGINT:
+      throw new Error(
+        "OverflowError: an int beyond 64 bits cannot be passed to an imported module function",
+      );
     default:
       throw new Error(`Cannot pass a value of runtime tag ${tag} to an imported module function`);
   }
