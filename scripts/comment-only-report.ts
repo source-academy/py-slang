@@ -78,6 +78,9 @@ function commentRecords(source: string, fileName: string): CommentRecord[] {
     ranges.set(pos, { pos, end, kind, hasTrailingNewLine });
   };
   const visit = (node: ts.Node): void => {
+    // JSDoc nodes are comments, not code: counting their tokens would shift the position of every later directive.
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode)
+      return;
     ts.forEachLeadingCommentRange(source, node.getFullStart(), collect);
     ts.forEachTrailingCommentRange(source, node.end, collect);
     const children = node.getChildren(file);
