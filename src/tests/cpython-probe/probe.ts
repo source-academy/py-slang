@@ -120,7 +120,16 @@ function hash(text: string): number {
 
 const REJECTION = /Perhaps you meant|is not defined|not defined/;
 const SUBLANGUAGE =
-  /not supported|Unsupported|unsupported|not allowed|only|SyntaxError: |FeatureNotSupported|must be|Expected/;
+  /not supported|Unsupported|unsupported|not allowed|only|SyntaxError: |FeatureNotSupported|must be|Expected|of the correct type|bad operand type|expected a boolean operand/;
+
+const words = (text: string) => text.split(/\s+/).filter(Boolean);
+
+/** An engine that refuses a program only when it reaches the operation has printed what came before. */
+function isPrefix(output: string, of: string): boolean {
+  const got = words(output);
+  const all = words(of);
+  return got.length <= all.length && got.every((word, i) => word === all[i]);
+}
 
 export function classify(
   expected: { output: string; error: string | null },
@@ -128,18 +137,16 @@ export function classify(
   loose: boolean,
 ): Class {
   const sameFailure = (expected.error === null) === (got.error === null);
-  if (
-    loose &&
-    sameFailure &&
-    got.output.split(/\s+/).join(" ").trim() === expected.output.split(/\s+/).join(" ").trim()
-  ) {
+  if (loose && sameFailure && words(got.output).join(" ") === words(expected.output).join(" ")) {
     return "same";
   }
-  if (expected.error === null && got.output === "" && got.error && REJECTION.test(got.error)) {
-    return "rejected";
-  }
   if (got.output === expected.output && sameFailure) return "same";
-  if (expected.error === null && got.output === "" && got.error && SUBLANGUAGE.test(got.error)) {
+  if (
+    expected.error === null &&
+    got.error &&
+    (REJECTION.test(got.error) || SUBLANGUAGE.test(got.error)) &&
+    isPrefix(got.output, expected.output)
+  ) {
     return "rejected";
   }
   return "DIFF";

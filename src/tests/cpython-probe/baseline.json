@@ -168,7 +168,7 @@
     "estepper": "same"
   },
   "bool arithmetic": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
     "wasm": "rejected",
@@ -283,7 +283,7 @@
     "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
+    "wasm": "rejected",
     "estepper": "rejected"
   },
   "min max list": {
@@ -427,7 +427,7 @@
     "estepper": "rejected"
   },
   "closure late binding": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
     "wasm": "rejected",
@@ -609,10 +609,10 @@
     "estepper": "same"
   },
   "list repeat concat": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
+    "wasm": "rejected",
     "estepper": "rejected"
   },
   "list alias": {
@@ -651,21 +651,21 @@
     "estepper": "rejected"
   },
   "list compare": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
+    "wasm": "rejected",
     "estepper": "rejected"
   },
   "list nan": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
     "wasm": "rejected",
     "estepper": "rejected"
   },
   "list nan2": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
     "wasm": "rejected",
@@ -700,7 +700,7 @@
     "estepper": "same"
   },
   "list in": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
     "wasm": "rejected",
@@ -742,7 +742,7 @@
     "estepper": "same"
   },
   "string ops": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
     "wasm": "rejected",
@@ -777,24 +777,24 @@
     "estepper": "same"
   },
   "bool ops values": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "wasm": "rejected",
+    "estepper": "rejected"
   },
   "not": {
-    "cse": "DIFF",
+    "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "wasm": "rejected",
+    "estepper": "rejected"
   },
   "if truthy": {
     "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
+    "wasm": "rejected",
     "estepper": "rejected"
   },
   "while truthy": {
@@ -808,7 +808,7 @@
     "cse": "rejected",
     "pvml": "rejected",
     "py2js": "rejected",
-    "wasm": "DIFF",
+    "wasm": "rejected",
     "estepper": "rejected"
   }
 }
