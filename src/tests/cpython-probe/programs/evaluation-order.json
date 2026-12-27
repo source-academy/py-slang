@@ -30,5 +30,13 @@
   {
     "name": "shadow callee",
     "code": "def f():\n    global print\n    print = 1\n    return 2\nprint(f())"
+  },
+  {
+    "name": "order subscript assign effect",
+    "code": "i = [0]\nxs = [0, 0]\ndef f():\n    i[0] = 1\n    return 9\nxs[i[0]] = f()\nprint(xs)"
+  },
+  {
+    "name": "order subscript assign error",
+    "code": "def f():\n    print('rhs')\n    return 1\nxs = [0]\nxs[5] = f()"
   }
 ]

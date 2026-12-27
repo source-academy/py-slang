@@ -24,6 +24,7 @@ import {
   MAKE_LIST_FX,
   MAKE_TUPLE_FX,
   SET_LIST_ELEMENT_FX,
+  SET_LIST_ELEMENT_VALUE_FIRST_FX,
 } from "./list";
 import { PARSE_FX, TOKENIZE_FX } from "./mce";
 import {
@@ -145,6 +146,7 @@ export const nativeFunctions = [
   GET_LIST_ELEMENT_FX,
   DEBUG_GET_LIST_ELEMENT_FX,
   SET_LIST_ELEMENT_FX,
+  SET_LIST_ELEMENT_VALUE_FIRST_FX,
   LEN_FX,
   IS_LIST_FX,
   GEN_LIST_FX,

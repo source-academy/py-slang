@@ -1112,15 +1112,23 @@ export class PVMLCompiler
   // opcodes: -1 for [value]), netting to zero.
   visitAssignStmt(stmt: StmtNS.Assign): ExpressionResult {
     if (stmt.target instanceof ExprNS.Subscript) {
+      // Python evaluates the right-hand side before the object and the index; STAG wants the value last.
+      const tmpSlot = this.getOrAssignSlot(
+        this.currentEnvironment,
+        `__assign_tmp_${this.tmpCounter++}`,
+      );
+      const valResult = this.compile(stmt.value);
+      this.builder.emitUnary(OpCodes.STLG, tmpSlot);
       const arrResult = this.compile(stmt.target.value);
       const idxResult = this.compile(stmt.target.index);
-      const valResult = this.compile(stmt.value);
+      this.builder.emitUnary(OpCodes.LDLG, tmpSlot);
       this.builder.emitNullary(OpCodes.STAG);
       return {
         maxStackSize: Math.max(
+          valResult.maxStackSize,
           arrResult.maxStackSize,
           1 + idxResult.maxStackSize,
-          2 + valResult.maxStackSize,
+          3,
         ),
       };
     }
