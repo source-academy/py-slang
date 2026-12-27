@@ -251,6 +251,33 @@ describe("comment-only reports", () => {
     });
   });
 
+  test("accepts the blank lines a deleted comment leaves behind", () => {
+    withRepository(
+      {
+        "src/example.ts":
+          "if (ok) {\n  // first\n\n  // second\n  run();\n\n  // third\n}\n\n// fourth\n\nconst value = 1;\n",
+      },
+      (root, base) => {
+        writeFileSync(
+          path.join(root, "src/example.ts"),
+          "if (ok) {\n  run();\n}\n\nconst value = 1;\n",
+        );
+        execFileSync("git", ["-C", root, "add", "."]);
+        execFileSync("git", ["-C", root, "commit", "-qm", "delete comments"]);
+        expect(analyzeChanges(root, base).commentOnly).toBe(true);
+      },
+    );
+  });
+
+  test("still rejects a deleted blank line between statements", () => {
+    withRepository({ "src/example.ts": "run();\n\nrunAgain(); // old\n" }, (root, base) => {
+      writeFileSync(path.join(root, "src/example.ts"), "run();\nrunAgain(); // new\n");
+      execFileSync("git", ["-C", root, "add", "."]);
+      execFileSync("git", ["-C", root, "commit", "-qm", "blank"]);
+      expect(analyzeChanges(root, base).commentOnly).toBe(false);
+    });
+  });
+
   test("rejects formatting mixed with a comment edit", () => {
     withRepository({ "src/example.ts": "const value = 1; // old\n" }, (root, base) => {
       writeFileSync(path.join(root, "src/example.ts"), "const value=1; // new\n");
