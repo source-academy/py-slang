@@ -1,0 +1,814 @@
+{
+  "floordiv signs": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "mod signs": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "float floordiv/mod": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "1 // 0.1": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "zero sign": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "true division": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "huge int true div": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "huge int div overflow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "int pow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "negative pow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "float pow": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "pow zero neg": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "pow big": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "float repr": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "float repr 2": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "inf/nan": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int vs float compare": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "huge int vs inf": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int overflow to float": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "big mult float": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "division by zero": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "floordiv by zero": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "mod by zero": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "float floordiv by zero": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "bool arithmetic": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "mixed compare": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "compare type error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "add type error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "add list str error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int()": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "int() bad": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int() huge digits": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int() base": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "int() unicode digits": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "float()": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "float() inf nan": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "float() bad": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "str()": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "str huge int": {
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
+  },
+  "bool()": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "abs min max": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "min max list": {
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
+  },
+  "min empty": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "len": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "range": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "range huge len": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "range membership": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "order binary": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "order call args": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "order subscript assign": {
+    "cse": "same",
+    "pvml": "DIFF #801",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "order aug subscript": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "order compare chain": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "order and or": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "shadow builtin in arg": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "shadow callee": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "DIFF #801"
+  },
+  "recursion limit": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "deep recursion ok": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
+  },
+  "tail recursion 10000": {
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "unbound local": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "global write": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "nonlocal": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "closure late binding": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "global through middle": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "nonlocal no binding": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "dup params": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "global after use": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "return outside": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "name error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "too many args": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "call non-function": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "for loop var": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "for list mutate": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "for list live": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "break continue": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "while loop": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "lambda": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "print returns None": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "builtin repr": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "DIFF #801",
+    "estepper": "same"
+  },
+  "function repr": {
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
+  },
+  "is operator": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "str of float in concat": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "literal 4301 digits": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "yield outside": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int float equality big": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "float(int) big": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "int(float) big": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "round-ish ops": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list repeat concat": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "list alias": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list nested alias": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list repeat alias": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list +=": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "list *=": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "list compare": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "list nan": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "list nan2": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "list index err": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list neg index": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list neg index err": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list assign err": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "list in": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "cyclic list print": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "cyclic list eq": {
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
+  },
+  "string compare": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "string compare astral": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "string repr in list": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "string ops": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "string index": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "rejected",
+    "estepper": "same"
+  },
+  "string index err": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "print mixed": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "print empty": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "bool ops values": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "not": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "if truthy": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  },
+  "while truthy": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "same",
+    "estepper": "rejected"
+  },
+  "cond expr": {
+    "cse": "rejected",
+    "pvml": "rejected",
+    "py2js": "rejected",
+    "wasm": "rejected",
+    "estepper": "rejected"
+  }
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "bool ops values",
+    "code": "print(0 or 'x', 1 and 2, '' or [], 3 or 4, None and 1)"
+  },
+  {
+    "name": "not",
+    "code": "print(not 0, not 1, not [], not [0], not '')"
+  },
+  {
+    "name": "if truthy",
+    "code": "if []:\n    print('t')\nelse:\n    print('f')\nif 'a':\n    print('t')"
+  },
+  {
+    "name": "while truthy",
+    "code": "n = 3\nwhile n:\n    print(n)\n    n = n - 1"
+  },
+  {
+    "name": "cond expr",
+    "code": "print(1 if 0 else 2, 'a' if [] else 'b')"
+  }
+]

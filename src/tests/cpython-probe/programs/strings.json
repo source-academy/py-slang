@@ -1,0 +1,34 @@
+[
+  {
+    "name": "string compare",
+    "code": "print('a' < 'b', 'ab' < 'a', 'a' < 'ab', 'B' < 'a', '' < 'a')"
+  },
+  {
+    "name": "string compare astral",
+    "code": "print('\ud800\udc00' < '\ue000', '\ue000' < '\ud800\udc00')"
+  },
+  {
+    "name": "string repr in list",
+    "code": "print(['a', \"it's\", 'say \"hi\"', 'a\\nb', 'tab\\t', '\\\\', '\u00e9', '\\x85'])"
+  },
+  {
+    "name": "string ops",
+    "code": "print('ab' * 3, 3 * 'ab', 'a' * 0, 'a' * -1, 'ab' + 'cd', 'x' in 'xyz', 'xy' in 'xyz')"
+  },
+  {
+    "name": "string index",
+    "code": "s = 'hello'\nprint(s[0], s[4], s[-1])"
+  },
+  {
+    "name": "string index err",
+    "code": "print('abc'[3])"
+  },
+  {
+    "name": "print mixed",
+    "code": "print(1, 'a', None, True, 1.5, [1, 'b'], [])"
+  },
+  {
+    "name": "print empty",
+    "code": "print()\nprint('after')"
+  }
+]
