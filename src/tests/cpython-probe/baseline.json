@@ -641,7 +641,7 @@
     "pvml": "same",
     "py2js": "same",
     "wasm": "same",
-    "estepper": "DIFF #801"
+    "estepper": "same"
   },
   "recursion limit": {
     "cse": "same",
