@@ -68,7 +68,7 @@ import {
   RETURN_VOID_SUFFIX,
   SET_CONTIGUOUS_BLOCK_FX,
   SET_LEX_ADDR_FX,
-  SET_LIST_ELEMENT_FX,
+  SET_LIST_ELEMENT_VALUE_FIRST_FX,
   SHADOW_STACK_BOTTOM,
   SHADOW_STACK_PTR,
   SHADOW_STACK_RESERVED_SIZE,
@@ -673,11 +673,12 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
       return wasm.call(SET_LEX_ADDR_FX).args(i32.const(depth), i32.const(index), expression);
     } else if (target instanceof ExprNS.Subscript) {
+      // Python evaluates the right-hand side before the object and the index.
+      const expression = this.visit(stmt.value);
       const value = this.visit(target.value);
       const index = this.visit(target.index);
-      const expression = this.visit(stmt.value);
 
-      return wasm.call(SET_LIST_ELEMENT_FX).args(value, index, expression);
+      return wasm.call(SET_LIST_ELEMENT_VALUE_FIRST_FX).args(expression, value, index);
     }
     throw new Error("Invalid assignment target");
   }

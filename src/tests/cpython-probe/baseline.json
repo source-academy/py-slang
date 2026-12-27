@@ -610,9 +610,9 @@
   },
   "order subscript assign": {
     "cse": "same",
-    "pvml": "DIFF #801",
+    "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "order aug subscript": {
@@ -649,6 +649,27 @@
     "py2js": "same",
     "wasm": "same",
     "estepper": "DIFF #801"
+  },
+  "order subscript assign effect": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "order subscript assign error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "compiler temporaries do not shadow user names": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
   },
   "recursion limit": {
     "cse": "same",
