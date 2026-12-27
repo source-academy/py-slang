@@ -55,6 +55,15 @@ export function codeWithoutComments(source: string, fileName: string): string {
     .printFile(sourceFile);
 }
 
+// A JSDoc comment is prose in TypeScript, except for the tags that change the emitted declarations
+// or editor diagnostics. In JavaScript it carries the types, so every one of them is protected.
+const TS_JSDOC_TOOL_TAG = /@(?:internal|deprecated)\b/;
+
+function isToolReadJsDoc(text: string, fileName: string): boolean {
+  if (!text.startsWith("/**")) return false;
+  return scriptKind(fileName) === ts.ScriptKind.JS || TS_JSDOC_TOOL_TAG.test(text);
+}
+
 function commentRecords(source: string, fileName: string): CommentRecord[] {
   const file = ts.createSourceFile(
     fileName,
@@ -115,7 +124,7 @@ function commentRecords(source: string, fileName: string): CommentRecord[] {
         protected:
           headerDirective ||
           eslintDirective !== undefined ||
-          text.startsWith("/**") ||
+          isToolReadJsDoc(text, fileName) ||
           text.startsWith("/*!") ||
           DIRECTIVE.test(text),
         start: pos,
@@ -197,7 +206,7 @@ function changedPaths(repo: string, base: string): { paths: string[]; reasons: s
   const fields = raw.split("\0").filter(Boolean);
   const paths: string[] = [];
   const reasons: string[] = [];
-  for (let index = 0; index < fields.length; ) {
+  for (let index = 0; index < fields.length;) {
     const status = fields[index++];
     if (status.startsWith("R") || status.startsWith("C")) {
       const oldPath = fields[index++];

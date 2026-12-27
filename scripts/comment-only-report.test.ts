@@ -183,6 +183,21 @@ describe("comment-only reports", () => {
     expect(preservedDirectives(license, "example.ts")).toHaveLength(1);
   });
 
+  test("accepts an edited TypeScript JSDoc comment, but not one in JavaScript or with a tool tag", () => {
+    const edit = (fileName: string, before: string, after: string) =>
+      withRepository({ [fileName]: `${before}\nexport const value = 1;\n` }, (root, base) => {
+        writeFileSync(path.join(root, fileName), `${after}\nexport const value = 1;\n`);
+        execFileSync("git", ["-C", root, "add", "."]);
+        execFileSync("git", ["-C", root, "commit", "-qm", "jsdoc"]);
+        results.push(analyzeChanges(root, base).commentOnly);
+      });
+    const results: (boolean | null)[] = [];
+    edit("src/a.ts", "/** The old text. */", "/** The new text. */");
+    edit("src/b.js", "/** @type {number} */", "/** @type {string} */");
+    edit("src/c.ts", "/** @internal Old. */", "/** New. */");
+    expect(results).toEqual([true, false, false]);
+  });
+
   test("rejects a changed JavaScript shebang", () => {
     withRepository(
       { "scripts/task.js": "#!/usr/bin/env node\nconsole.log('ok');\n" },
