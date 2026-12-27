@@ -28,12 +28,55 @@ import {
   MAKE_STRING_FX,
 } from "./values";
 
+export const ARITHMETIC_OP_TAG = {
+  ADD: 0,
+  SUB: 1,
+  MUL: 2,
+  DIV: 3,
+  FLOORDIV: 4,
+  MOD: 5,
+  POW: 6,
+} as const;
+
+const INT64_MIN = -9223372036854775808n;
+
+/** The host's arithmetic (hostImports.ts's arith.ext) on the operands of the function that calls it. */
+const hostArith = (op: ReturnType<typeof i32.const> | ReturnType<typeof local.get>) =>
+  wasm
+    .call("$_host_arith_ext")
+    .args(op, local.get("$x_tag"), local.get("$x_val"), local.get("$y_tag"), local.get("$y_val"));
+
 // unary operation functions
 export const NEG_FX = wasm
   .func("$_py_neg")
   .params({ $x_tag: i32, $x_val: i64 })
   .results(i32, i64)
   .body(
+    // -(2**63) and a big int have a result that the host makes: 0 - x
+    wasm
+      .if(
+        i32.or(
+          i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.BIGINT)),
+          i32.and(
+            i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.INT)),
+            i64.eq(local.get("$x_val"), i64.const(INT64_MIN)),
+          ),
+        ),
+      )
+      .then(
+        wasm.return(
+          wasm
+            .call("$_host_arith_ext")
+            .args(
+              i32.const(ARITHMETIC_OP_TAG.SUB),
+              i32.const(TYPE_TAG.INT),
+              i64.const(0),
+              local.get("$x_tag"),
+              local.get("$x_val"),
+            ),
+        ),
+      ),
+
     wasm
       .if(i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.INT)))
       .then(
@@ -81,21 +124,12 @@ const raiseZeroDivision = (): WasmInstruction[] => [
   wasm.unreachable(),
 ];
 
-export const ARITHMETIC_OP_TAG = {
-  ADD: 0,
-  SUB: 1,
-  MUL: 2,
-  DIV: 3,
-  FLOORDIV: 4,
-  MOD: 5,
-  POW: 6,
-} as const;
 // binary operation function
 export const ARITHMETIC_OP_FX = wasm
   .func("$_py_arith_op")
   .params({ $x_tag: i32, $x_val: i64, $y_tag: i32, $y_val: i64, $op: i32 })
   .results(i32, i64)
-  .locals({ $a: f64, $b: f64, $c: f64, $d: f64, $denom: f64, $str_ptr: i32 })
+  .locals({ $a: f64, $b: f64, $c: f64, $d: f64, $denom: f64, $str_ptr: i32, $r: i64 })
   .body(
     // if adding, check if both are strings
     wasm
@@ -252,26 +286,20 @@ export const ARITHMETIC_OP_FX = wasm
     wasm
       .if(
         i32.or(
-          i32.eq(local.get("$op"), i32.const(ARITHMETIC_OP_TAG.FLOORDIV)),
           i32.or(
-            i32.eq(local.get("$op"), i32.const(ARITHMETIC_OP_TAG.MOD)),
-            i32.eq(local.get("$op"), i32.const(ARITHMETIC_OP_TAG.POW)),
+            i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.BIGINT)),
+            i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.BIGINT)),
+          ),
+          i32.or(
+            i32.eq(local.get("$op"), i32.const(ARITHMETIC_OP_TAG.FLOORDIV)),
+            i32.or(
+              i32.eq(local.get("$op"), i32.const(ARITHMETIC_OP_TAG.MOD)),
+              i32.eq(local.get("$op"), i32.const(ARITHMETIC_OP_TAG.POW)),
+            ),
           ),
         ),
       )
-      .then(
-        wasm.return(
-          wasm
-            .call("$_host_arith_ext")
-            .args(
-              local.get("$op"),
-              local.get("$x_tag"),
-              local.get("$x_val"),
-              local.get("$y_tag"),
-              local.get("$y_val"),
-            ),
-        ),
-      ),
+      .then(wasm.return(hostArith(local.get("$op")))),
 
     // if both int, use int instr (except for division: use float)
     wasm
@@ -284,17 +312,78 @@ export const ARITHMETIC_OP_FX = wasm
       .then(
         ...wasm.buildBrTableBlocks(
           wasm.br_table(local.get("$op"), "$add", "$sub", "$mul", "$div"),
-          wasm.return(
-            wasm.call(MAKE_INT_FX).args(i64.add(local.get("$x_val"), local.get("$y_val"))),
-          ),
-          wasm.return(
-            wasm.call(MAKE_INT_FX).args(i64.sub(local.get("$x_val"), local.get("$y_val"))),
-          ),
-          wasm.return(
-            wasm.call(MAKE_INT_FX).args(i64.mul(local.get("$x_val"), local.get("$y_val"))),
-          ),
+          // A sum or difference that wraps around (the sign of the result is not what the signs of the
+          // operands allow), a product of ints that are not both below 2**31 in size, and a quotient
+          // of ints that a float cannot hold exactly are left to the host, which does them exactly.
+          [
+            local.set("$r", i64.add(local.get("$x_val"), local.get("$y_val"))),
+            wasm
+              .if(
+                i64.lt_s(
+                  i64.and(
+                    i64.xor(local.get("$x_val"), local.get("$r")),
+                    i64.xor(local.get("$y_val"), local.get("$r")),
+                  ),
+                  i64.const(0),
+                ),
+              )
+              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.ADD)))),
+            wasm.return(wasm.call(MAKE_INT_FX).args(local.get("$r"))),
+          ],
+          [
+            local.set("$r", i64.sub(local.get("$x_val"), local.get("$y_val"))),
+            wasm
+              .if(
+                i64.lt_s(
+                  i64.and(
+                    i64.xor(local.get("$x_val"), local.get("$y_val")),
+                    i64.xor(local.get("$x_val"), local.get("$r")),
+                  ),
+                  i64.const(0),
+                ),
+              )
+              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.SUB)))),
+            wasm.return(wasm.call(MAKE_INT_FX).args(local.get("$r"))),
+          ],
+          [
+            wasm
+              .if(
+                i32.eqz(
+                  i32.and(
+                    i64.lt_u(
+                      i64.add(local.get("$x_val"), i64.const(2147483648n)),
+                      i64.const(1n << 32n),
+                    ),
+                    i64.lt_u(
+                      i64.add(local.get("$y_val"), i64.const(2147483648n)),
+                      i64.const(1n << 32n),
+                    ),
+                  ),
+                ),
+              )
+              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.MUL)))),
+            wasm.return(
+              wasm.call(MAKE_INT_FX).args(i64.mul(local.get("$x_val"), local.get("$y_val"))),
+            ),
+          ],
           [
             wasm.if(i64.eqz(local.get("$y_val"))).then(...raiseZeroDivision()),
+            wasm
+              .if(
+                i32.eqz(
+                  i32.and(
+                    i64.lt_u(
+                      i64.add(local.get("$x_val"), i64.const(1n << 53n)),
+                      i64.const(1n << 54n),
+                    ),
+                    i64.lt_u(
+                      i64.add(local.get("$y_val"), i64.const(1n << 53n)),
+                      i64.const(1n << 54n),
+                    ),
+                  ),
+                ),
+              )
+              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.DIV)))),
             wasm.return(
               wasm
                 .call(MAKE_FLOAT_FX)
@@ -772,6 +861,51 @@ export const COMPARISON_OP_FX = wasm
     wasm
       .if(i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.BOOL)))
       .then(local.set("$y_tag", i32.const(TYPE_TAG.INT))),
+
+    // A big int, and an int beyond 2**53 in size against a float (which cannot tell it from its
+    // neighbours), are compared by the host, exactly.
+    wasm
+      .if(
+        i32.or(
+          i32.or(
+            i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.BIGINT)),
+            i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.BIGINT)),
+          ),
+          i32.or(
+            i32.and(
+              i32.and(
+                i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.INT)),
+                i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.FLOAT)),
+              ),
+              i64.ge_u(i64.add(local.get("$x_val"), i64.const(1n << 53n)), i64.const(1n << 54n)),
+            ),
+            i32.and(
+              i32.and(
+                i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.INT)),
+                i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.FLOAT)),
+              ),
+              i64.ge_u(i64.add(local.get("$y_val"), i64.const(1n << 53n)), i64.const(1n << 54n)),
+            ),
+          ),
+        ),
+      )
+      .then(
+        wasm.return(
+          wasm
+            .call(MAKE_BOOL_FX)
+            .args(
+              wasm
+                .call("$_host_compare_ext")
+                .args(
+                  local.get("$op"),
+                  local.get("$x_tag"),
+                  local.get("$x_val"),
+                  local.get("$y_tag"),
+                  local.get("$y_val"),
+                ),
+            ),
+        ),
+      ),
 
     // if both int, use int comparison
     wasm

@@ -196,6 +196,7 @@ export const importedLogs = [
   // number, not Python float formatting), so e.g. `print(5.0)` rendered
   // "5" instead of "5.0" and large floats never got exponential notation.
   wasm.import("console", "log_int").func("$_log_int").params(i64),
+  wasm.import("console", "log_bigint").func("$_log_bigint").params(i64),
   wasm.import("console", "log_float").func("$_log_float").params(f64),
   wasm.import("console", "log_complex").func("$_log_complex").params(f64, f64),
   wasm.import("console", "log_bool").func("$_log_bool").params(i64),
@@ -216,6 +217,9 @@ export const LOG_FX = wasm
     wasm
       .if(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.INT)))
       .then(wasm.call("$_log_int").args(local.get("$value")), wasm.return()),
+    wasm
+      .if(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.BIGINT)))
+      .then(wasm.call("$_log_bigint").args(local.get("$value")), wasm.return()),
     wasm
       .if(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.FLOAT)))
       .then(wasm.call("$_log_float").args(f64.reinterpret_i64(local.get("$value"))), wasm.return()),
