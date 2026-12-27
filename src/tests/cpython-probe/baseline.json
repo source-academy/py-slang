@@ -461,6 +461,13 @@
     "wasm": "same",
     "estepper": "same"
   },
+  "host complex as a call argument": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
   "int()": {
     "cse": "rejected",
     "pvml": "rejected",
@@ -603,9 +610,9 @@
   },
   "order subscript assign": {
     "cse": "same",
-    "pvml": "DIFF #801",
+    "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "order aug subscript": {
@@ -637,6 +644,27 @@
     "estepper": "same"
   },
   "shadow callee": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "order subscript assign effect": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "order subscript assign error": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "compiler temporaries do not shadow user names": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",

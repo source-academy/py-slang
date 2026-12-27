@@ -11,8 +11,48 @@ on:
     branches:
       - main
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+      - run: corepack enable
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - name: Report comment-only changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags origin "$BASE_SHA" --depth=1
+          yarn tsx scripts/comment-only-report.ts "$BASE_SHA"
+      - run: yarn run format:ci
+      - run: yarn run lint
+
   build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+      - run: corepack enable
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn run build --all
+
+  test:
     runs-on: ubuntu-latest
 
     steps:
@@ -29,16 +69,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes elixir erlang-base
           elixir --version
-      - name: Report comment-only changes
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git fetch --no-tags origin "$BASE_SHA" --depth=1
-          yarn tsx scripts/comment-only-report.ts "$BASE_SHA"
-      - run: yarn run build --all
-      - run: yarn run format:ci
-      - run: yarn run lint
+      # The tests need the generated autocomplete data, and the CPython probe test needs
+      # dist/repl.cjs and skips itself without it. The rest of the build runs in its own job.
+      - run: bash scripts/autocomplete.sh
+      - run: yarn run build:repl
       # The differential tests compare against CPython, whose behaviour differs between versions,
       # so pin it instead of using whatever python3 the runner image ships (ubuntu-latest moved
       # from Ubuntu 24.04 to 26.04, and with it the system Python).
@@ -50,9 +84,22 @@ jobs:
         run: yarn run test-coverage
         env:
           CPYTHON_PATH: python3
-      - name: Run pyodide evaluator tests
-        run: yarn run test:pyodide
       - name: Coveralls
         uses: coverallsapp/github-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+  pyodide:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+      - run: corepack enable
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: bash scripts/autocomplete.sh
+      - run: yarn run test:pyodide
