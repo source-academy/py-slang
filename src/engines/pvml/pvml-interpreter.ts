@@ -10,7 +10,7 @@ import {
 import { compareCodePoints } from "../../stdlib/py-strings";
 import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { toPythonString } from "../../stdlib/utils";
-import { numericCompare, pythonMod } from "../cse/utils";
+import { complexEquals, numericCompare, pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types";
 import {
   CLEAR_ALL_TIMEOUT_PRIMITIVE_INDEX,
@@ -999,7 +999,7 @@ export class PVMLInterpreter {
     right: number | bigint | PyComplexNumber,
   ): boolean {
     if (left instanceof PyComplexNumber || right instanceof PyComplexNumber) {
-      return toComplex(left).equals(toComplex(right));
+      return complexEquals(left, right);
     }
     if (typeof left === "number" && Number.isNaN(left)) return false;
     if (typeof right === "number" && Number.isNaN(right)) return false;
