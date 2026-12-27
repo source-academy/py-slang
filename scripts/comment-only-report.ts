@@ -206,7 +206,7 @@ function changedPaths(repo: string, base: string): { paths: string[]; reasons: s
   const fields = raw.split("\0").filter(Boolean);
   const paths: string[] = [];
   const reasons: string[] = [];
-  for (let index = 0; index < fields.length;) {
+  for (let index = 0; index < fields.length; ) {
     const status = fields[index++];
     if (status.startsWith("R") || status.startsWith("C")) {
       const oldPath = fields[index++];
