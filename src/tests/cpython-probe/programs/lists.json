@@ -1,0 +1,66 @@
+[
+  {
+    "name": "list repeat concat",
+    "code": "print([1] * 3, 3 * [1], [1] * 0, [1] * -1, [1, 2] + [3])"
+  },
+  {
+    "name": "list alias",
+    "code": "a = [1, 2]\nb = a\nb[0] = 9\nprint(a, a == b, a is b)"
+  },
+  {
+    "name": "list nested alias",
+    "code": "a = [0]\nb = [a, a]\na[0] = 5\nprint(b)"
+  },
+  {
+    "name": "list repeat alias",
+    "code": "a = [[0]] * 2\na[0][0] = 1\nprint(a)"
+  },
+  {
+    "name": "list +=",
+    "code": "a = [1]\nb = a\nb += [2]\nprint(a, b, a is b)"
+  },
+  {
+    "name": "list *=",
+    "code": "a = [1]\nb = a\nb *= 3\nprint(a, b)"
+  },
+  {
+    "name": "list compare",
+    "code": "print([1, 2] == [1, 2], [1, 2] < [1, 3], [] < [1], [1, 2] <= [1, 2], [1] != [2], [[1]] == [[1]])"
+  },
+  {
+    "name": "list nan",
+    "code": "n = 1e308 * 10 - 1e308 * 10\nprint([n] == [n], [n] != [n], [n] <= [n], n in [n])"
+  },
+  {
+    "name": "list nan2",
+    "code": "n = 1e308 * 10 - 1e308 * 10\nm = 1e308 * 10 - 1e308 * 10\nprint([n] == [m], n in [m])"
+  },
+  {
+    "name": "list index err",
+    "code": "a = [1]\nprint(a[1])"
+  },
+  {
+    "name": "list neg index",
+    "code": "a = [1, 2, 3]\nprint(a[-1], a[-3])"
+  },
+  {
+    "name": "list neg index err",
+    "code": "a = [1, 2, 3]\nprint(a[-4])"
+  },
+  {
+    "name": "list assign err",
+    "code": "a = [1]\na[1] = 2"
+  },
+  {
+    "name": "list in",
+    "code": "print(2 in [1, 2], 5 in [1, 2], 2.0 in [1, 2], 'a' in ['a'])"
+  },
+  {
+    "name": "cyclic list print",
+    "code": "a = [1]\na[0] = a\nprint(a)"
+  },
+  {
+    "name": "cyclic list eq",
+    "code": "a = [None]\na[0] = a\nb = [None]\nb[0] = b\nprint(a == b)"
+  }
+]
