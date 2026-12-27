@@ -13,7 +13,14 @@ export const IS_INT_FX = wasm
       .if(wasm.call(IS_TAG_GCABLE).args(local.get("$tag")))
       .then(wasm.call(POP_SHADOW_STACK_FX), wasm.raw`(local.set $val) (local.set $tag)`),
 
-    wasm.call(MAKE_BOOL_FX).args(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.INT))),
+    wasm
+      .call(MAKE_BOOL_FX)
+      .args(
+        i32.or(
+          i32.eq(local.get("$tag"), i32.const(TYPE_TAG.INT)),
+          i32.eq(local.get("$tag"), i32.const(TYPE_TAG.BIGINT)),
+        ),
+      ),
   );
 
 export const IS_FLOAT_FX = wasm

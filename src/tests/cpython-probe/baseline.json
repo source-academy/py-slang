@@ -440,6 +440,27 @@
     "wasm": "rejected",
     "estepper": "same"
   },
+  "big vs float exact": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big complex arithmetic": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
+  "big complex equality": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
   "int()": {
     "cse": "rejected",
     "pvml": "rejected",

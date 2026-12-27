@@ -406,8 +406,29 @@ export function createHostImports(
         const y = decodeArithOperand(memory, bigints, yTag, yVal);
 
         if (x instanceof PyComplexNumber || y instanceof PyComplexNumber) {
-          if (op !== ARITHMETIC_OP_TAG.POW) throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
-          const result = toComplex(x).pow(toComplex(y));
+          const cx = toComplex(x);
+          const cy = toComplex(y);
+          let result: PyComplexNumber;
+          switch (op) {
+            case ARITHMETIC_OP_TAG.ADD:
+              result = cx.add(cy);
+              break;
+            case ARITHMETIC_OP_TAG.SUB:
+              result = cx.sub(cy);
+              break;
+            case ARITHMETIC_OP_TAG.MUL:
+              result = cx.mul(cy);
+              break;
+            case ARITHMETIC_OP_TAG.DIV:
+              if (cy.real === 0 && cy.imag === 0) throw new Error(ERROR_MAP.ZERO_DIVISION);
+              result = cx.divBy(cy);
+              break;
+            case ARITHMETIC_OP_TAG.POW:
+              result = cx.pow(cy);
+              break;
+            default:
+              throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
+          }
           return makeComplex(result.real, result.imag);
         }
 
@@ -470,7 +491,10 @@ export function createHostImports(
        * as CSE's numericCompare is (`2**53 + 1 > 2.0**53` is `True`).
        */
       ext: (op: number, xTag: number, xVal: bigint, yTag: number, yVal: bigint): number => {
-        const number = (tag: number, val: bigint): bigint | number | undefined => {
+        const number = (
+          tag: number,
+          val: bigint,
+        ): bigint | number | PyComplexNumber | undefined => {
           switch (tag) {
             case TYPE_TAG.INT:
               return val;
@@ -483,12 +507,38 @@ export function createHostImports(
               buf.setBigInt64(0, val, true);
               return buf.getFloat64(0, true);
             }
+            case TYPE_TAG.COMPLEX: {
+              const dv = new DataView(memory.buffer, Number(val), 16);
+              return new PyComplexNumber(dv.getFloat64(0, true), dv.getFloat64(8, true));
+            }
             default:
               return undefined;
           }
         };
-        const x = number(xTag, xVal);
-        const y = number(yTag, yVal);
+        let x = number(xTag, xVal);
+        let y = number(yTag, yVal);
+        if (x instanceof PyComplexNumber || y instanceof PyComplexNumber) {
+          if (x === undefined || y === undefined) {
+            if (op === COMPARISON_OP_TAG.EQ) return 0;
+            if (op === COMPARISON_OP_TAG.NEQ) return 1;
+            throw new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE);
+          }
+          if (op !== COMPARISON_OP_TAG.EQ && op !== COMPARISON_OP_TAG.NEQ) {
+            throw new Error(ERROR_MAP.COMPLEX_COMPARISON);
+          }
+          const cx = toComplex(x);
+          const cy = toComplex(y);
+          let equal: boolean;
+          if (cx.imag !== 0 || cy.imag !== 0) {
+            equal = cx.real === cy.real && cx.imag === cy.imag;
+          } else {
+            // Real parts only: exact, so a big int equals only the float of the same value.
+            x = x instanceof PyComplexNumber ? x.real : x;
+            y = y instanceof PyComplexNumber ? y.real : y;
+            equal = !Number.isNaN(x) && !Number.isNaN(y) && numericCompare(x, y) === 0;
+          }
+          return (op === COMPARISON_OP_TAG.EQ) === equal ? 1 : 0;
+        }
         if (x === undefined || y === undefined) {
           if (op === COMPARISON_OP_TAG.EQ) return 0;
           if (op === COMPARISON_OP_TAG.NEQ) return 1;
