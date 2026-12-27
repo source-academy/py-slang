@@ -51,32 +51,25 @@ import {
   PVMLType,
 } from "./types";
 
-/** Whether a value is excluded from §1/§2's `==`/`!=` entirely: bool (avoiding
- * CPython's bool-as-int equality, e.g. `True == 1`, as a directly written
- * §1/§2 comparison) and function values — both closures and primitives
- * (equality without `is` is left undefined until §3/§4 introduces it). See
- * docs/specs/python_typing_middle_12.tex: `==,!= bool,function x any -> error`,
- * `==,!= any x bool,function -> error`. Mirrors the CSE machine's
- * `excludedFromChapter12Equality` in src/engines/cse/operators.ts. */
+/** Whether a value is excluded from §1/§2's `==`/`!=` entirely: bool (no `True == 1`) and function
+ * values, closures and primitives alike (equality without `is` is undefined until §3/§4). See
+ * docs/specs/python_typing_middle_12.tex. Mirrors `excludedFromChapter12Equality` in
+ * src/engines/cse/operators.ts. */
 function isExcludedFromChapter12Equality(value: PVMLBoxType): boolean {
   if (typeof value === "boolean") return true;
   return isPVMLObject(value) && (value.type === "closure" || value.type === "primitive");
 }
 
-/** A Python `int` (bigint) or `float` (number) — the two *orderable* numeric
- * runtime types (matching the CSE machine's `isNumeric`), and the only two
- * eligible for `//`/`%` (Python has no complex floor division or modulo:
- * `1j // 2`/`1j % 2` are TypeErrors). See `isArithmeticValue` below for the
- * wider set (also complex) used by `+`/`-`/`*`/`/`/`**`/equality. */
+/** An `int` (bigint) or `float` (number): the orderable numeric types, as the CSE machine's
+ * `isNumeric`, and the only ones `//` and `%` accept (complex has neither). `isArithmeticValue` is
+ * the wider set. */
 function isNumericValue(value: PVMLBoxType): value is number | bigint {
   return typeof value === "number" || typeof value === "bigint";
 }
 
-/** A Python `int`, `float` or `complex` — every type `+`/`-`/`*`/`/`/`**` and
- * `==`/`!=` operate on (see docs/specs/python_typing_3.tex's `**` table and
- * CSE's `isCoercedComplex`). Ordering (`<` etc.) and `//`/`%` use the
- * narrower `isNumericValue` instead — complex numbers support neither in
- * Python. */
+/** An `int`, `float` or `complex`: every type `+`/`-`/`*`/`/`/`**` and `==`/`!=` operate on (see
+ * docs/specs/python_typing_3.tex's `**` table and CSE's `isCoercedComplex`). Ordering and `//`/`%`
+ * use the narrower `isNumericValue`. */
 function isArithmeticValue(value: PVMLBoxType): value is number | bigint | PyComplexNumber {
   return typeof value === "number" || typeof value === "bigint" || value instanceof PyComplexNumber;
 }
@@ -91,13 +84,10 @@ function toComplex(value: number | bigint | PyComplexNumber): PyComplexNumber {
 }
 
 /**
- * Complex division, following CPython's scaled algorithm to avoid overflow
- * (see PyComplexNumber.div's doc comment in src/types/value-types.ts, which
- * uses the same algorithm) — reimplemented here rather than calling
- * PyComplexNumber.prototype.div directly because that method reports
- * division-by-zero via the CSE machine's own Context/handleRuntimeError,
- * which PVML has no equivalent of; PVML's own ZeroDivisionError is used here
- * instead, matching every other arithmetic opcode in this file.
+ * Complex division by CPython's scaled algorithm, which avoids overflow (as PyComplexNumber.div in
+ * src/types/value-types.ts). Reimplemented because that method reports division by zero through the
+ * CSE machine's Context, which PVML does not have; this raises PVML's own ZeroDivisionError, as every
+ * other arithmetic opcode here does.
  */
 function complexDiv(a: PyComplexNumber, b: PyComplexNumber): PyComplexNumber {
   const denominator = b.real * b.real + b.imag * b.imag;
@@ -150,46 +140,32 @@ interface CallFrame {
 export class PVMLInterpreter {
   private program: PVMLProgram;
   private currentFrame: CallFrame | null;
-  /** Backing store for LDGG/STGG (see opcodes.ts) — a dynamically-growable,
-   * name-indexed global environment, entirely separate from the fixed-slot
-   * PVMLEnvironment array chain used for locals/nonlocals. Only ever
-   * populated when the compiler that produced `program` was run in
-   * `useGlobalMap` mode; otherwise LDGG/STGG simply never appear in the
-   * bytecode. Optionally supplied externally (see constructor) so a caller
-   * can share/persist it across multiple PVMLInterpreter instances — e.g. a
-   * REPL evaluating one chunk per instance, where a later chunk needs to see
-   * an earlier chunk's globals. */
+  /** Backing store for LDGG/STGG (see opcodes.ts): a growable, name-indexed global environment,
+   * separate from the fixed-slot PVMLEnvironment chain of locals. Populated only when the program was
+   * compiled in `useGlobalMap` mode. A caller can supply it (see constructor) to share it across
+   * instances, so a later REPL chunk sees an earlier chunk's globals. */
   private globalEnv: Map<string, PVMLBoxType>;
   private halted: boolean;
   private readonly onOutput: (msg: string) => void;
 
-  // Execution limits for safety
   private maxStackSize: number = 10000;
   private maxCallDepth: number = 1000;
   private callDepth: number = 0;
 
   private instructionCount: number = 0;
-  /** No default cap — PVML runs in a webworker, so runaway code is stopped
-   * by terminating the worker from the frontend rather than by an internal
-   * step limit (unlike the transpiler/py2js path, which has no worker
-   * boundary to rely on). Callers that still want a cap can pass
-   * `maxInstructions` explicitly (e.g. tests). */
+  /** No default cap: PVML runs in a web worker, which the frontend terminates to stop runaway code
+   * (the transpiler/py2js path has no worker boundary). A caller can pass `maxInstructions`. */
   private maxInstructionLimit: number = Infinity;
 
-  /** The SICPy chapter (1-4) `program` was compiled for — see Context.variant's
-   * doc comment (src/engines/cse/context.ts) for why error construction needs
-   * it (a "pair" and a length-2 "list" are the exact same runtime value here).
-   * Defaults to 4 (unrestricted), matching the CSE machine's own default. */
+  /** The SICPy chapter (1-4) `program` was compiled for. Error construction needs it because a "pair"
+   * and a length-2 "list" are the same runtime value (see Context.variant in
+   * src/engines/cse/context.ts). Defaults to 4, as in the CSE machine. */
   private variant: number = 4;
 
-  /** A dispatched-but-not-yet-run extern (imported-module function) call —
-   * `dispatchCall` parks it here instead of running it, because the extern's
-   * `fn` is async and `step()` is not; `executeAsync`'s driver loop consumes
-   * it (awaits `fn`, pushes the result) immediately after the step that set
-   * it. Never survives across steps — it's either consumed by the driver
-   * loop or is an error (`invokeValue`'s synchronous nested loop can't await,
-   * so an extern call reaching it throws; and plain `execute()` refuses
-   * extern calls up front via `allowExtern`). */
+  /** An imported-module function call that `dispatchCall` parked instead of running, because the
+   * extern's `fn` is async and `step()` is not. `executeAsync`'s driver loop awaits it right after
+   * the step that set it. If it is still set where nothing can await (`invokeValue`'s nested loop),
+   * that is an error; `execute()` refuses extern calls up front via `allowExtern`. */
   private pendingExtern?: { extern: PVMLExtern; args: PVMLBoxType[] };
   private readonly requestInput?: (prompt?: string) => Promise<string>;
   private readonly hostCall: PVMLHostCall = Object.assign(
@@ -223,16 +199,10 @@ export class PVMLInterpreter {
       /** Pre-existing global environment to use (and mutate in place) instead
        * of starting with an empty one — see `globalEnv` above. */
       globalEnv?: Map<string, PVMLBoxType>;
-      /** This chunk's own source text, exposed to running Python code as the
-       * `__program__` global — mirrors the CSE machine's own
-       * `pyDefineVariable(context, "__program__", ...)` (interpreter.ts).
-       * Set (overwriting any prior value in a shared `globalEnv`) so each
-       * chunk in a REPL sequence sees its own text, not an earlier chunk's —
-       * matching CSE's identical "latest chunk wins" behavior, since it
-       * re-defines the same global on every runCode() call too. Only
-       * meaningful when `program` was compiled in useGlobalMap mode (see
-       * PVMLCompiler's `useGlobalMap` field doc) — see getTokenAnnotation's
-       * `__program__` special case. */
+      /** This chunk's source text, exposed to Python code as the `__program__` global, as in the CSE
+       * machine's `pyDefineVariable(context, "__program__", ...)` (interpreter.ts). It overwrites any
+       * earlier value in a shared `globalEnv`: the latest chunk wins, as in CSE. Meaningful only for
+       * `useGlobalMap` programs; see getTokenAnnotation's `__program__` case. */
       programText?: string;
       /** The chapter `program` was compiled for — see `variant` above. */
       variant?: number;
@@ -245,22 +215,13 @@ export class PVMLInterpreter {
       /** Runs `set_timeout` callbacks. Without it, `set_timeout` does nothing. */
       timers?: PVMLTimers;
       /**
-       * Set only when `program` was compiled with `targetsPynter: true` (see
-       * PVMLCompiler's `targetsPynter` field doc) — e.g. via the assembler's
-       * disassemble(assemble(...)) round trip (pvml-assembler.test.ts), the
-       * only place this TS interpreter ever actually executes that dialect.
-       * That compilation mode collapses Python's int/float distinction (both
-       * become a plain JS `number` — see visitBigIntLiteralExpr's targetsPynter
-       * branch) to match native Pynter's own NaN-boxed numeric model, so the
-       * spec-compliant index-type/bounds checks list access/assignment
-       * normally enforce (see loadArrayElement/storeArrayElement) can't be
-       * applied — there's no way to tell a genuine int index apart from a
-       * float one once both are the same JS `number`. Falls back to the
-       * pre-#294/#299 behavior instead: an out-of-bounds read yields
-       * `undefined`, and an out-of-bounds write grows the array, exactly
-       * matching native Pynter's own siarray_get/siarray_put — appropriate
-       * here since that's the real semantics this bytecode dialect was
-       * compiled to match in the first place.
+       * Set only when `program` was compiled with `targetsPynter: true` (see PVMLCompiler), e.g. via the
+       * assembler's disassemble(assemble(...)) round trip (pvml-assembler.test.ts), the only place this
+       * interpreter runs that dialect. That mode makes int and float the same JS `number`, as native
+       * Pynter's NaN-boxed numbers are, so the spec's index-type and bounds checks (see
+       * loadArrayElement/storeArrayElement) cannot tell an int index from a float one. Instead an
+       * out-of-bounds read yields `undefined` and an out-of-bounds write grows the array, as native
+       * Pynter's siarray_get/siarray_put do.
        */
       legacyArraySemantics?: boolean;
     },
@@ -287,9 +248,8 @@ export class PVMLInterpreter {
     }
   }
 
-  /** The current global environment (see `globalEnv` above) — retrieve after
-   * `execute()` to thread into a later PVMLInterpreter instance for a REPL's
-   * next chunk, so it sees this chunk's global variable/function definitions. */
+  /** The current global environment: pass it to the next PVMLInterpreter of a REPL so that chunk sees
+   * this chunk's definitions. */
   getGlobalEnv(): Map<string, PVMLBoxType> {
     return this.globalEnv;
   }
@@ -344,15 +304,11 @@ export class PVMLInterpreter {
   }
 
   /**
-   * Like execute(), but able to run programs that call imported-module
-   * functions (PVMLExtern values — see modules.ts): per-instruction dispatch
-   * stays the same synchronous step() as run()'s, and only an actual extern
-   * call suspends — dispatchCall parks it in `pendingExtern`, this loop
-   * awaits the module's async fn, pushes its result (exactly where CALLP
-   * would have pushed a primitive's — a tail-call extern works too, since
-   * the compiler always emits RETG after CALLT, same as the primitive path),
-   * and resumes stepping. Programs without imports pay one field check per
-   * instruction over execute(), nothing more.
+   * Like execute(), but runs programs that call imported-module functions (PVMLExtern values; see
+   * modules.ts). Dispatch stays the synchronous step(); only an extern call suspends: dispatchCall
+   * parks it in `pendingExtern`, this loop awaits its async fn, pushes the result where CALLP would
+   * have pushed a primitive's (a tail-call extern works too: the compiler emits RETG after CALLT),
+   * and resumes. A program without imports pays one field check per instruction.
    */
   async executeAsync(): Promise<PVMLBoxType> {
     this.prepareEntry();
@@ -398,21 +354,16 @@ export class PVMLInterpreter {
   }
 
   /**
-   * Executes exactly one instruction — one iteration of run()'s dispatch
-   * loop, extracted so invokeValue() (a primitive calling back into user
-   * code, e.g. apply_in_underlying_python) can synchronously drive a nested
-   * call to completion by repeatedly stepping until control returns to the
-   * calling frame, without needing anything like a resumable step machine
-   * (unlike the CSE machine's control/stash architecture, this interpreter's
-   * `run()` is already just a flat loop over single-instruction steps driven
-   * by `currentFrame`/`callerFrame` links, so this recurses naturally).
+   * Executes exactly one instruction, one iteration of run()'s dispatch loop. invokeValue() uses it
+   * to drive a nested call (a primitive calling back into user code) to completion by stepping until
+   * control returns to the calling frame. run() is a flat loop over single steps linked by
+   * `currentFrame`/`callerFrame`, so this needs no resumable step machine, unlike the CSE machine.
    */
   private step(): void {
     if (!this.currentFrame) {
       throw new Error("No current frame");
     }
 
-    // Safety check
     if (this.instructionCount >= this.maxInstructionLimit) {
       throw new Error(`Exceeded maximum instruction limit (${this.maxInstructionLimit})`);
     }
@@ -474,27 +425,21 @@ export class PVMLInterpreter {
         this.push(ir.strings[a1]);
         break;
 
-      // Arbitrary-precision int literal from the bigint constant pool (see
-      // PVMLIR's `bigints` field doc) — a1 is a bigint-table index, same
-      // encoding pattern as LGCS's string-table index.
+      // Arbitrary-precision int literal: a1 indexes the bigint pool (PVMLIR's `bigints`), as LGCS
+      // indexes the string table.
       case OpCodes.LGCBI:
         this.push(ir.bigints[a1]);
         break;
 
-      // Complex literal from the complex constant pool (see PVMLIR's
-      // `complexes` field doc) — a1 is a complexes-table index, same
-      // encoding pattern as LGCS/LGCBI.
+      // Complex literal: a1 indexes the complex pool (PVMLIR's `complexes`).
       case OpCodes.LGCC:
         this.push(ir.complexes[a1]);
         break;
 
-      // Name-indexed global variable access (see `globalEnv` field doc) —
-      // a1 is a string-table index, same encoding as LGCS.
+      // Name-indexed global (see `globalEnv`): a1 is a string-table index, as in LGCS.
       case OpCodes.LDGG: {
         const globalName = ir.strings[a1];
-        // .get() alone can't tell "assigned None" (a real `null` entry) apart
-        // from "never assigned" (no entry at all, `.get` also returns
-        // `undefined`) — see NameError's doc comment.
+        // `.get()` cannot tell an assigned None (a `null` entry) from a missing entry (`undefined`).
         if (!this.globalEnv.has(globalName)) {
           // Python's LEGB rule: a name that is not (yet) a global is looked up among the builtins.
           // So `print(1)` before a module-level `print = 0` still calls the builtin.
@@ -1034,27 +979,20 @@ export class PVMLInterpreter {
     this.push(left >= right);
   }
 
-  /** Booleans participate in `==`/`!=`/ordering as the ints they are at §3/§4
-   * (True == 1 is true), as in CPython where bool is an int subtype. Every
-   * other value passes through unchanged. Used only by the §3/§4 comparison
-   * opcodes (EQG/NEQG/LTG/GTG/LEG/GEG) — deliberately not by their §1/§2
-   * counterparts (EQG12/etc.), which reject bool operands instead. Coerces to
-   * bigint (matching every other Python int's runtime representation here),
-   * not `number` — see PVMLType.BIGINT's doc comment. */
+  /** Booleans take part in `==`/`!=` and ordering as the ints they are at §3/§4 (`True == 1`), as in
+   * CPython. Other values pass through. Used only by the §3/§4 comparison opcodes, not their §1/§2
+   * counterparts (EQG12 etc.), which reject bool. Coerces to bigint, as every Python int is here (see
+   * PVMLType.BIGINT). */
   private static asNumberIfBool(value: PVMLBoxType): PVMLBoxType {
     return typeof value === "boolean" ? (value ? 1n : 0n) : value;
   }
 
   /**
-   * `==`/`!=` between two numeric (int/float/complex) values: same-type
-   * values compare exactly (bigint vs bigint, or number vs number); a mixed
-   * bigint/float pair goes through `numericCompare` (see ../cse/utils,
-   * shared with the CSE machine) for magnitude-correct cross-type
-   * comparison. If either side is complex, both are coerced to complex and
-   * compared via PyComplexNumber.equals (int/float coerce to a
-   * zero-imaginary-part complex, matching CPython: `1 == (1+0j)` is True).
-   * As in CPython, NaN is unordered and unequal to everything, including
-   * itself.
+   * `==`/`!=` between two numeric (int/float/complex) values. Same-type values compare exactly; a
+   * mixed bigint/float pair goes through `numericCompare` (../cse/utils, shared with CSE) to get the
+   * magnitude right. If either side is complex, both become complex and compare by
+   * PyComplexNumber.equals (`1 == (1+0j)` is True, as in CPython). NaN is unequal to everything,
+   * itself included.
    */
   private static numericEquals(
     left: number | bigint | PyComplexNumber,
@@ -1070,10 +1008,8 @@ export class PVMLInterpreter {
     return numericCompare(left, right) === 0;
   }
 
-  /** `<`/`>`/`<=`/`>=` between two numeric (int/float) values — see
-   * `numericEquals` above for the same same-type-exact / mixed-type-via-
-   * `numericCompare` split, and the same NaN handling (every ordering
-   * comparison with a NaN operand is False). */
+  /** `<`/`>`/`<=`/`>=` between two int/float values: the same exact/mixed split as `numericEquals`,
+   * and every comparison with a NaN is False. */
   private static numericOrder(
     op: "<" | ">" | "<=" | ">=",
     left: number | bigint,
@@ -1095,13 +1031,10 @@ export class PVMLInterpreter {
   }
 
   /**
-   * `+`/`-`/`*`/`/`/`//`/`%` between two numeric (int/float) values, mirroring
-   * the CSE machine's exact promotion rules (src/engines/cse/operators.ts):
-   * if either operand is a float, both are coerced to float (with potential
-   * precision loss for huge bigints — this is Python's own float-coercion
-   * behavior, not a shortcut); if both are int (bigint), the result stays a
-   * bigint at full precision, except `/` which always produces a float even
-   * for int/int (Python 3's true division, PEP 238).
+   * `+`/`-`/`*`/`/`/`//`/`%` between two int/float values, with the CSE machine's promotion rules
+   * (src/engines/cse/operators.ts): if either operand is a float, both become floats (a huge bigint
+   * may lose precision, as in Python); two ints stay bigint at full precision, except `/`, which
+   * always gives a float (PEP 238).
    */
   private static numericArith(
     op: "+" | "-" | "*" | "/" | "//" | "%",
@@ -1109,10 +1042,8 @@ export class PVMLInterpreter {
     right: number | bigint | PyComplexNumber,
   ): number | bigint | PyComplexNumber {
     if (left instanceof PyComplexNumber || right instanceof PyComplexNumber) {
-      // Callers only ever reach here with a complex operand for +/-/*//
-      // (ADDG/SUBG/MULG/DIVG) — FLOORDIVG/MODG gate on the narrower
-      // isNumericValue (no complex) before calling this at all, since Python
-      // has no complex floor division or modulo.
+      // Only +, -, * and / reach here with a complex operand: FLOORDIVG and MODG check
+      // isNumericValue first, since Python has no complex floor division or modulo.
       const l = toComplex(left);
       const r = toComplex(right);
       switch (op) {
@@ -1173,11 +1104,10 @@ export class PVMLInterpreter {
   }
 
   /**
-   * `**`, matching docs/specs/python_typing_3.tex's exponentiation table:
-   * int**int with a non-negative exponent stays int (arbitrary precision);
-   * a negative int exponent (or any float/complex operand) promotes to
-   * float/complex. `0 ** negative` is a ZeroDivisionError in Python, checked
-   * before JS's own `**` would otherwise happily return Infinity.
+   * `**` per docs/specs/python_typing_3.tex's table: int**int with a non-negative exponent stays an
+   * arbitrary-precision int; a negative int exponent, or any float or complex operand, gives a
+   * float or complex. `0 ** negative` is a ZeroDivisionError, checked before JS's `**` returns
+   * Infinity.
    */
   private static powArith(
     left: number | bigint | PyComplexNumber,
@@ -1222,21 +1152,18 @@ export class PVMLInterpreter {
   }
 
   /**
-   * Structural equality between two PVML values, matching Python/CPython semantics (mirrors the
-   * CSE machine's own structuralEquals/handleExpandedEquality split in cse/operators.ts, which
-   * is the authoritative reference this is checked against — see
-   * operator-conformance-pvml.test.ts): numeric values compare across int/float/complex via
-   * numericEquals; lists compare element-wise; every other value compares by reference (`===`),
-   * which already gives correct by-value semantics for JS primitives boxed here (strings,
-   * None/null) and correct reference semantics for the rest (closures, primitives, iterators).
+   * Structural equality of two PVML values, with Python semantics. Mirrors the CSE machine's
+   * structuralEquals/handleExpandedEquality split (cse/operators.ts), the reference this is checked
+   * against in operator-conformance-pvml.test.ts. Numbers compare across int/float/complex via
+   * numericEquals; lists element-wise; every other value by `===`, which is by value for the boxed
+   * JS primitives (strings, None) and by reference for the rest (closures, primitives, iterators).
    *
-   * A top-level NaN operand is unequal to everything, even the very same object (CPython:
-   * `nan == nan` is False even for one shared `nan`). The elements of a list instead compare by
-   * `x is y or x == y` (via `identical`), which is what makes `[math_nan] == [math_nan]` true.
+   * A top-level NaN is unequal to everything, even itself (`nan == nan` is False in CPython). List
+   * elements compare by `x is y or x == y` (via `identical`), so `[math_nan] == [math_nan]` is true.
    *
-   * `restrictChapter12`, when set, re-applies `isExcludedFromChapter12Equality` at every
-   * level, so a bool/function nested inside a list is still an error at §1/§2 (e.g.
-   * `pair(1, 2) == pair(True, 3)`). `op` is only used to build that error's message.
+   * With `restrictChapter12`, `isExcludedFromChapter12Equality` applies at every level, so a
+   * bool/function nested in a list is still an error at §1/§2 (`pair(1, 2) == pair(True, 3)`). `op`
+   * only builds that error's message.
    */
   private static valuesEqual(
     left: PVMLBoxType,
@@ -1319,38 +1246,23 @@ export class PVMLInterpreter {
   }
 
   /**
-   * `is`: Python pointer/identity equality, as distinct from `==`'s structural
-   * equality (see docs/specs/python_typing_tail_34.tex; mirrors the CSE
-   * machine's own pyIdentical in cse/operators.ts, checked against directly
-   * by operator-conformance-pvml.test.ts). Arrays and closures are boxed JS
-   * objects here, so `===` already compares them by reference — two
-   * separately-built lists with equal elements are `is`-unequal even though
-   * `==`-equal. Scalars (number/string/boolean/None) have no separate
-   * identity in this representation, so `===` on them doubles as identity;
-   * this still satisfies the spec's only hard guarantee (`None`/`True`/`False`
-   * are each a single instance system-wide), since JS gives that for free.
-   * Complex numbers are a boxed JS object (PyComplexNumber) like arrays, but
-   * — unlike arrays — are conceptually just another immutable scalar with no
-   * separate identity (matching pyIdentical's own explicit complex case), so
-   * `===` alone is wrong for them: two separately-constructed but
-   * value-equal complex numbers must still be `is`-identical, which needs an
-   * explicit `.equals()` check, not JS reference comparison.
-   * Deliberately no bool-as-int coercion (unlike EQG/NEQG above) — `1 is True`
-   * must be false, since `is` never treats values of different types as equal.
+   * `is`: identity, as distinct from `==`'s structural equality (docs/specs/python_typing_tail_34.tex;
+   * mirrors pyIdentical in cse/operators.ts, checked by operator-conformance-pvml.test.ts). Arrays and
+   * closures are boxed JS objects, so `===` compares them by reference: two separately built lists
+   * with equal elements are `==` but not `is`. Scalars (number, string, boolean, None) have no
+   * identity of their own, so `===` serves; the spec's one hard guarantee, that `None`/`True`/`False`
+   * are single instances, holds for free.
    *
-   * NaN floats need one more special case on top of the `===` shortcut
-   * above: `math_nan` (the *only* source of a NaN float in this dialect —
-   * there's no general string-parsing `float()` here to build an
-   * independent one) is a single shared JS `number` primitive value, and
-   * every reference to it — or to a variable bound to it — pushes that same
-   * `NaN` primitive onto the stack. But unlike CSE's boxed Value objects,
-   * where two reads of the same binding are the same JS *object* (so `===`
-   * already succeeds), a JS `number` primitive has no identity of its own:
-   * `NaN === NaN` is false even for what is conceptually "the same" NaN.
-   * Without this, `math_nan is math_nan`/`x = math_nan; x is x` would
-   * wrongly report false. Since this dialect has no way to construct a NaN
-   * float that should be considered a *different* one, treating any two
-   * NaN numbers as identical is exactly right here, not just a workaround.
+   * Complex numbers are boxed (PyComplexNumber) but are immutable scalars with no identity, as in
+   * pyIdentical, so two value-equal complex numbers must be `is`-identical: that needs `.equals()`,
+   * not `===`.
+   *
+   * No bool-as-int coercion, unlike EQG/NEQG: `1 is True` must be false.
+   *
+   * NaN needs its own case: `math_nan` is the only source of a NaN float in this dialect (there is
+   * no string-parsing `float()`), and it is a JS `number` primitive with no identity, so
+   * `NaN === NaN` is false even for the same NaN. Without the case, `x = math_nan; x is x` would be
+   * False. No different NaN can be constructed, so treating any two NaNs as identical is exact.
    */
   private static identical(left: PVMLBoxType, right: PVMLBoxType): boolean {
     if (left === right) return true;
@@ -1358,7 +1270,7 @@ export class PVMLInterpreter {
       return Number.isNaN(left) && Number.isNaN(right);
     }
     if (left instanceof PyComplexNumber && right instanceof PyComplexNumber) {
-      // The same value, a nan part too (numbers are compared by value, py-slang#579).
+      // The same value, a nan part too (numbers are compared by value).
       return (
         left.equals(right) || (Object.is(left.real, right.real) && Object.is(left.imag, right.imag))
       );
@@ -1436,9 +1348,8 @@ export class PVMLInterpreter {
       throw new Error("No current frame");
     }
     const value = this.currentFrame.env.get(slot);
-    // `undefined` is PVMLEnvironment's initial fill value, never a real
-    // stored value (None is the distinct `null` — see UnassignedLocalError's
-    // doc comment) — so this slot has never been assigned yet.
+    // `undefined` is PVMLEnvironment's initial fill value, never a stored value (None is `null`; see
+    // UnassignedLocalError), so this slot was never assigned.
     if (value === undefined) {
       throw new UnassignedLocalError(
         "UnassignedLocalError: local variable referenced before assignment",
@@ -1528,15 +1439,11 @@ export class PVMLInterpreter {
       throw new Error("No current frame");
     }
 
-    // Resolve against the *currently executing function's own* sibling
-    // table (PVMLIR's `siblings`), not `this.program` (this interpreter
-    // instance's own, possibly unrelated, program — see PVMLIR's `siblings`
-    // doc comment, and invokeValue's identical reasoning for dispatching
-    // calls through `closure.ir` directly). A self- or sibling-reference
-    // inside a prelude function compiled and run in an earlier
-    // PVMLInterpreter instance must still resolve against *that*
-    // compilation's function table when the resulting closure is later
-    // invoked from a different instance (e.g. a later REPL chunk).
+    // Resolve against the running function's own `siblings` table (PVMLIR), not `this.program`, which
+    // may be unrelated: a prelude function compiled and run in an earlier PVMLInterpreter must still
+    // resolve its self- and sibling references in that compilation's table when a later instance (a
+    // later REPL chunk) invokes the closure. invokeValue dispatches through `closure.ir` for the same
+    // reason.
     const ir = this.currentFrame.ir.siblings[functionIndex];
     if (!ir) {
       throw new Error(`Function at index ${functionIndex} not found`);
@@ -1607,24 +1514,17 @@ export class PVMLInterpreter {
   }
 
   /**
-   * Given a callee value and its already-collected arguments, dispatch to
-   * either `executePrimitive` (a `PVMLPrimitive` value) or a new/replaced
-   * call frame (a `PVMLClosure` value). Shared by `call()` (args popped from
-   * the stack, one per `CALL`/`CALLT` operand), `callWithArray()` (args from
-   * a popped `PVMLArray` — see `CALLA`/`CALLTA`, for call-site spread
-   * arguments), and `invokeValue()` (a primitive calling back into user
-   * code, e.g. `apply_in_underlying_python`) — none of these differ in how
-   * the callee is actually invoked once `args` is in hand, only in how
-   * `args` got collected.
+   * Dispatches a callee with its collected arguments to `executePrimitive` (a `PVMLPrimitive`) or to a
+   * new or replaced call frame (a `PVMLClosure`). Shared by `call()`, `callWithArray()` (call-site
+   * spread, CALLA/CALLTA) and `invokeValue()` (a primitive calling back into user code); they differ
+   * only in how `args` was collected.
    */
   private dispatchCall(func: PVMLBoxType, args: PVMLBoxType[], isTailCall: boolean): void {
-    // A tail call mutates the existing frame in place, so it genuinely needs one to already
-    // exist. A non-tail call doesn't - the closure branch below always builds a brand new frame
-    // (callerFrame: this.currentFrame, which may itself be null), and the extern branch never
-    // touches currentFrame at all. This lets invokeValueAsync re-enter with no current frame at
-    // all (a scheduled callback firing after executeAsync() has already returned and unwound) -
-    // see its own doc comment. The primitive branch still implicitly requires a frame (via
-    // push()), which throws its own clear error if that's ever not the case.
+    // A tail call mutates the existing frame, so one must exist. A non-tail call always builds a new
+    // frame (callerFrame may be null) and the extern branch never touches currentFrame, so
+    // invokeValueAsync can re-enter with no current frame, as a timer callback does after
+    // executeAsync() has returned. The primitive branch still needs a frame (via push()), which
+    // throws its own clear error without one.
     if (!this.currentFrame && isTailCall) {
       throw new Error("No current frame");
     }
@@ -1635,12 +1535,9 @@ export class PVMLInterpreter {
 
     const numArgs = args.length;
 
-    // An imported-module function (see PVMLExtern's doc comment): its
-    // implementation is async host code, which this synchronous method can't
-    // run — park the call for executeAsync's driver loop to await. The
-    // result lands on the stack exactly where the primitive case below would
-    // have pushed it (tail calls included — the compiler's trailing RETG
-    // returns it, same as for a tail-called primitive).
+    // An imported-module function (see PVMLExtern): its implementation is async host code, which this
+    // synchronous method cannot run, so park the call for executeAsync's driver loop. The result lands
+    // where a primitive's would, tail calls included (the trailing RETG returns it).
     if (isPVMLObject(func) && func.type === "extern") {
       if (this.currentCallLocation) {
         this.onCallLocation?.(this.currentCallLocation.start, this.currentCallLocation.end);
@@ -1688,20 +1585,17 @@ export class PVMLInterpreter {
     }
 
     if (!isPVMLObject(func) || func.type !== "closure") {
-      // A proper PVMLInterpreterError (matching real Python's `TypeError: 'int' object is
-      // not callable`), not a plain JS Error — so this surfaces as a normal Python-level
-      // exception, consistent with every other type check in this file (e.g. arity()'s
-      // "must be a function" check in builtins.ts), rather than an uncaught JS error.
+      // A PVMLInterpreterError, as in real Python (`TypeError: 'int' object is not callable`), so it
+      // surfaces as a Python-level exception like every other type check here (e.g. arity()'s in
+      // builtins.ts), not as an uncaught JS error.
       throw new PVMLInterpreterError(`TypeError: '${getPVMLType(func)}' object is not callable`);
     }
 
     const closure = func;
 
-    // Dispatch through the closure's own captured code reference, not an
-    // index into `this.program.functions` — the closure may have been
-    // created by a *different*, earlier compilation (see PVMLClosure's `ir`
-    // field doc), so `this.program` (this interpreter instance's own,
-    // possibly unrelated, program) may not even have an entry at that index.
+    // Dispatch through the closure's own code reference, not an index into `this.program.functions`:
+    // the closure may come from an earlier, different compilation (see PVMLClosure's `ir`), whose
+    // program this instance does not have.
     const funcDef = closure.ir;
 
     // A rest param (`def f(a, *rest)`, always the last parameter — see
@@ -1738,9 +1632,8 @@ export class PVMLInterpreter {
       );
 
     if (isTailCall) {
-      // Reachable only when currentFrame is non-null - the guard at the top of this method
-      // already throws otherwise - but written out again here so TS can narrow it (that guard's
-      // null check is conditional on isTailCall, so it doesn't narrow this far on its own).
+      // Non-null here (the guard at the top throws otherwise), but that guard depends on isTailCall,
+      // so TS cannot narrow it.
       if (!this.currentFrame) {
         throw new Error("No current frame");
       }
@@ -1764,34 +1657,17 @@ export class PVMLInterpreter {
   }
 
   /**
-   * Synchronously invokes an arbitrary callee value with a given argument
-   * list, from *outside* the normal bytecode dispatch loop — used by
-   * primitives that need to call back into user code (e.g.
-   * `apply_in_underlying_python`, see builtins.ts), which are themselves
-   * dispatched synchronously from `step()` and so cannot await anything.
-   * For a `PVMLPrimitive` callee, `dispatchCall` resolves this immediately,
-   * no frame involved at all. For a `PVMLClosure` callee, `dispatchCall`
-   * (called with `isTailCall: false`, so it always pushes a *new* frame
-   * rather than reusing the current one) sets `this.currentFrame` to that
-   * new frame, whose `callerFrame` is the frame that was executing when
-   * `invokeValue` was called (`origFrame`) — `return()` already unwinds
-   * `currentFrame` back to `callerFrame` when the nested call's RETG/etc.
-   * executes, so driving `step()` in a loop until `currentFrame` is back to
-   * `origFrame` runs the nested call to completion synchronously. This
-   * works because `run()`/`step()` are already just a flat loop over
-   * single-instruction steps driven by `currentFrame`/`callerFrame` links
-   * (unlike the CSE machine's control/stash architecture), so recursing
-   * into it from a primitive needs no special resumable-step-machine
-   * support.
+   * Synchronously invokes a callee with an argument list from outside the bytecode loop, for
+   * primitives that call back into user code (e.g. `apply_in_underlying_python`, builtins.ts) and
+   * cannot await. A `PVMLPrimitive` resolves at once. For a `PVMLClosure`, `dispatchCall` (with
+   * `isTailCall: false`) pushes a new frame whose `callerFrame` is `origFrame`, the frame running
+   * when this was called; `return()` unwinds back to it, so stepping until `currentFrame` is
+   * `origFrame` again runs the call to completion.
    *
-   * If `func`'s own execution needs to call an imported module function
-   * (an extern) — including if `func` itself turns out to be one, e.g. a
-   * closure created by one module and later invoked by another (sound's
-   * sine_sound producing a wave that play() later samples) — this throws a
-   * clear error rather than deadlocking, since a primitive's synchronous
-   * caller has no way to await the pending call. See `invokeValueAsync` for
-   * the counterpart used by callers that *can* await (every module-callback
-   * re-entry point - PVMLHostCall's doc comment).
+   * If the call needs an imported-module function (an extern), including when `func` is one itself,
+   * e.g. a wave closure from sound's sine_sound that play() later samples, this throws a clear error
+   * instead of deadlocking, since the synchronous caller cannot await. `invokeValueAsync` is the
+   * counterpart for callers that can await (every module-callback re-entry; see PVMLHostCall).
    */
   private invokeValue(func: PVMLBoxType, args: PVMLBoxType[]): PVMLBoxType {
     const origFrame = this.currentFrame;
@@ -1801,20 +1677,16 @@ export class PVMLInterpreter {
 
     this.dispatchCall(func, args, false);
 
-    // dispatchCall's extern branch (see its own doc comment) never touches currentFrame at all -
-    // it just parks pendingExtern and returns, whether func itself is the extern (this call sets
-    // pendingExtern with currentFrame still === origFrame, so the loop below would never run even
-    // once) or func's own body makes a nested extern call partway through stepping (pendingExtern
-    // appears while currentFrame !== origFrame, mid-loop). The condition checks pendingExtern
-    // first specifically to catch the former case - previously only the latter was handled, so a
-    // func that was itself an extern silently fell through to `this.pop()` on a stack nothing had
-    // been pushed to ("Stack underflow"), instead of the clear error below.
+    // dispatchCall's extern branch never touches currentFrame; it parks pendingExtern and returns,
+    // whether `func` is itself the extern (currentFrame is still `origFrame`, so the loop would not
+    // run) or its body makes a nested extern call mid-loop. The condition tests pendingExtern first
+    // so that the first case reaches the clear error below, not `this.pop()` on an empty stack
+    // ("Stack underflow").
     while (this.pendingExtern || (this.currentFrame && this.currentFrame !== origFrame)) {
       if (this.pendingExtern) {
-        // This loop is synchronous - it cannot await the parked async extern call the way
-        // executeAsync's driver loop (or invokeValueAsync, below) does, so there is no way to
-        // honour this nested call from here. Surface a clear error rather than deadlocking on a
-        // result that will never arrive.
+        // This loop is synchronous and cannot await the parked extern call as executeAsync's driver
+        // loop and invokeValueAsync do. Fail clearly instead of deadlocking on a result that never
+        // arrives.
         const { extern } = this.pendingExtern;
         const name = extern.name;
         this.pendingExtern = undefined;
@@ -1834,34 +1706,6 @@ export class PVMLInterpreter {
     return this.pop();
   }
 
-  /**
-   * The async counterpart to `invokeValue`, for the one class of caller that
-   * genuinely can await a pending nested extern call instead of having to
-   * reject it: every module-callback re-entry point (PVMLHostCall, passed to
-   * a PVMLExtern's `fn`) is already an async function, all the way through
-   * modules.ts's conversion helpers - there is no synchronous context here
-   * that needs protecting the way `invokeValue`'s primitive-dispatch callers
-   * do. Otherwise identical to `invokeValue`: same frame-based nested-call
-   * mechanism, just awaiting `extern.fn` (mirroring `executeAsync`'s own
-   * driver loop) instead of throwing when `pendingExtern` appears.
-   *
-   * Unlike `invokeValue`, `origFrame` here may legitimately be `null`: a
-   * scheduled callback (e.g. sound_matrix's `set_timeout`) fires from a real
-   * JS timer that can run well after the top-level chunk's own
-   * `executeAsync()` has already returned and unwound `currentFrame` back to
-   * null (and reset `allowExtern` to false in its `finally`). That isn't a
-   * broken state to reject - it just means this call is now the top-level
-   * driver instead of a nested one. `dispatchCall` builds a fresh frame with
-   * `callerFrame: null` in that case (see its own doc comment), and the loop
-   * below already terminates correctly either way: "until currentFrame is
-   * back to origFrame" reads as "until currentFrame is null again" when
-   * `origFrame` is null, exactly matching a self-contained sub-run. Without
-   * this, any module call made from inside a `set_timeout` callback that
-   * fires after the chunk finished (i.e. the second scheduled call onward)
-   * threw "No current frame" inside the callback's async generator, silently
-   * discarded by sound_matrix's fire-and-forget `void drainGenerator(...)` -
-   * the recursion just stopped with no visible error.
-   */
   // The synchronous counterpart of invokeValueAsync for a call that cannot reach a module
   // function (see runsWithoutModuleCalls). A call with no frame running, such as a timer
   // callback after its chunk has finished, has nowhere to run and takes the asynchronous path.
@@ -1875,6 +1719,18 @@ export class PVMLInterpreter {
     return { value: this.invokeValue(func, args) };
   }
 
+  /**
+   * The async counterpart of `invokeValue`, for callers that can await a nested extern call: every
+   * module-callback re-entry (PVMLHostCall, passed to a PVMLExtern's `fn`) is async. The same
+   * frame-based nested-call mechanism, but it awaits `extern.fn` (as executeAsync's driver loop
+   * does) instead of throwing when `pendingExtern` appears.
+   *
+   * `origFrame` may be `null`: a scheduled callback (e.g. sound_matrix's `set_timeout`) fires from a
+   * real timer that can run after the chunk's `executeAsync()` has returned and unwound
+   * `currentFrame` to null. This call is then the top-level driver, `dispatchCall` builds a frame
+   * with `callerFrame: null`, and "until currentFrame is back to origFrame" reads "until it is null
+   * again".
+   */
   private async invokeValueAsync(func: PVMLBoxType, args: PVMLBoxType[]): Promise<PVMLBoxType> {
     const origFrame = this.currentFrame;
     const wasAllowExtern = this.allowExtern;
@@ -2062,12 +1918,10 @@ export class PVMLInterpreter {
   // ========================================================================
 
   private createArray(size: number): void {
-    // Both targetsPynter and browser-pathway compilation now pre-size NEWA
-    // to the list literal's final element count (see visitListExpr) — this
-    // exactly matches native Pynter's own op_new_a/siarray_new, which does
-    // the same pre-sizing (see pynter/vm/src/vm.c). storeArrayElement no
-    // longer auto-grows (issue #294), and the resulting slots are always
-    // overwritten by the STAG loop that immediately follows, in range.
+    // NEWA pre-sizes the array to the list literal's final element count, for both targetsPynter and
+    // browser compilation (see visitListExpr), as native Pynter's op_new_a/siarray_new does
+    // (pynter/vm/src/vm.c). storeArrayElement does not auto-grow; the STAG loop that follows
+    // overwrites every slot, in range.
     const arr: PVMLArray = {
       type: "array",
       elements: new Array<PVMLBoxType>(size).fill(undefined),
@@ -2101,11 +1955,9 @@ export class PVMLInterpreter {
     const idx = Number(indexValue);
 
     if (typeof arr === "string") {
-      // Python's str is a sequence of Unicode code points, not UTF-16 code
-      // units — the spread operator splits on code points (surrogate pairs
-      // included), matching len()'s identical use of it (see builtins.ts's
-      // case 2) so e.g. '👨‍👩‍👧‍👦'[1] is the lone ZWJ code point between the
-      // first two family-emoji members, not half a surrogate pair.
+      // str is a sequence of code points, not UTF-16 units: spreading splits on code points (surrogate
+      // pairs included), as len() does (see builtins.ts, case 2), so a family emoji indexes by its
+      // code points, not by half a surrogate pair.
       const codePoints = [...arr];
       const length = codePoints.length;
       // Mirrors the CSE machine's LIST_ACCESS, which likewise has no
@@ -2123,9 +1975,8 @@ export class PVMLInterpreter {
 
     const length = arr.elements.length;
     // Valid range is -length..length-1, with negative indices wrapping
-    // (docs/specs/python_typing_middle_34.tex) -- no longer "an out-of-bounds
-    // read isn't a fault, it yields undefined" as native Pynter's siarray_get
-    // does; that diverged from the Python §3/§4 spec.
+    // (docs/specs/python_typing_middle_34.tex). Unlike native Pynter's siarray_get, an
+    // out-of-bounds read is an error.
     if (idx < -length || idx >= length) {
       throw new IndexError();
     }
@@ -2159,9 +2010,8 @@ export class PVMLInterpreter {
     const idx = Number(indexValue);
     const length = arr.elements.length;
 
-    // No auto-grow (issue #294): unlike native Pynter's siarray_put, writing
-    // past the end always raises rather than growing the array, matching the
-    // CSE machine and docs/specs/python_typing_middle_34.tex.
+    // No auto-grow, unlike native Pynter's siarray_put: writing past the end raises, as in the CSE
+    // machine and docs/specs/python_typing_middle_34.tex.
     if (idx < -length || idx >= length) {
       throw new IndexError(true);
     }
@@ -2200,12 +2050,9 @@ export class PVMLInterpreter {
       typeof value === "string"
     )
       return value;
-    // Complex numbers are stringified here rather than passed through as the
-    // raw PyComplexNumber object (unlike bigint above, which structured-clones
-    // natively) — a plain class instance isn't guaranteed to survive a
-    // conductor/postMessage boundary the way a bigint primitive does, and
-    // `.toString()` already matches this value's str()/repr() rendering
-    // (see cse-interop.ts) exactly.
+    // Stringified, unlike bigint, which structured-clones natively: a class instance is not
+    // guaranteed to survive a conductor/postMessage boundary. `.toString()` matches str()/repr()
+    // (see cse-interop.ts).
     if (value instanceof PyComplexNumber) return value.toString();
     if (isPVMLObject(value)) {
       if (value.type === "closure") return `<closure:${value.functionIndex}>`;
