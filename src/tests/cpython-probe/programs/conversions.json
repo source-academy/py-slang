@@ -1,0 +1,74 @@
+[
+  {
+    "name": "int()",
+    "code": "print(int('12'), int(3.9), int(-3.9), int(True), int(-0.5), int(1e20), int(' 7 '), int('+5'), int('1_000'))"
+  },
+  {
+    "name": "int() bad",
+    "code": "print(int('1.5'))"
+  },
+  {
+    "name": "int() huge digits",
+    "code": "print(int('1' * 4301))"
+  },
+  {
+    "name": "int() base",
+    "code": "print(int('ff', 16), int('10', 2))"
+  },
+  {
+    "name": "int() unicode digits",
+    "code": "print(int('\u0661\u0662'))"
+  },
+  {
+    "name": "float()",
+    "code": "print(float('1e3'), float(3), float('  2.5 '), float('1_0.5'), float(True))"
+  },
+  {
+    "name": "float() inf nan",
+    "code": "print(float('inf'), float('-inf'), float('nan'), float('infinity'))"
+  },
+  {
+    "name": "float() bad",
+    "code": "print(float('abc'))"
+  },
+  {
+    "name": "str()",
+    "code": "print(str(1.0), str(None), str(True), str(10), str([1, 'a']), str(1e16))"
+  },
+  {
+    "name": "str huge int",
+    "code": "print(len(str(10**4000)))\nprint(10**5000)"
+  },
+  {
+    "name": "bool()",
+    "code": "print(bool(0), bool(0.0), bool(''), bool([]), bool(None), bool('x'), bool([0]))"
+  },
+  {
+    "name": "abs min max",
+    "code": "print(abs(-5), abs(-5.5), abs(-0.0), min(1, 2.5), max(3, 3.0), min(2, 1, 3), max(1, True))"
+  },
+  {
+    "name": "min max list",
+    "code": "print(min([3, 1, 2]), max([3, 1, 2]), min('abc'), max('abc'))"
+  },
+  {
+    "name": "min empty",
+    "code": "print(min([]))"
+  },
+  {
+    "name": "len",
+    "code": "print(len([1,2,3]), len('abc'), len(range(10)), len(''), len('\ud800\udc00'))"
+  },
+  {
+    "name": "range",
+    "code": "print(list(range(3)), list(range(1, 10, 3)), list(range(5, 0, -2)), list(range(0)), len(range(1, 10, 3)))"
+  },
+  {
+    "name": "range huge len",
+    "code": "print(len(range(10**100)))"
+  },
+  {
+    "name": "range membership",
+    "code": "print(3 in range(5), 5 in range(5), 2.0 in range(5), 0.5 in range(5))"
+  }
+]
