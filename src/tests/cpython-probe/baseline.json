@@ -66,14 +66,14 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "float pow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "same"
   },
   "pow zero neg": {
