@@ -45,7 +45,7 @@ const hostArithCall = (op: ReturnType<typeof i32.const> | ReturnType<typeof loca
     .call("$_host_arith_ext")
     .args(op, local.get("$x_tag"), local.get("$x_val"), local.get("$y_tag"), local.get("$y_val"));
 
-/**
+/*
  * Returns the host's arithmetic (hostImports.ts's arith.ext) on the operands of the function that
  * calls it. A complex operand is on the shadow stack, as for the arithmetic done in this module, so
  * it is popped first; the host's own result is pushed by the host's makeComplex.
