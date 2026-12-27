@@ -112,7 +112,7 @@ export interface PyFunction {
    * True for a function compiled from a stdlib group's own SICPy prelude
    * source (e.g. linked-list.prelude.ts's map/filter/reduce), set by `def`
    * while `compilingPrelude` is on — see that field and
-   * `enclosingPreludeFunction` (py-slang#397). Unset for both native/bridged
+   * `enclosingPreludeFunction`. Unset for both native/bridged
    * builtins and the user's own compiled functions.
    */
   pyPrelude?: boolean;
@@ -120,9 +120,9 @@ export interface PyFunction {
    * True for a native/bridged builtin (set by `builtin()` and
    * `bridgeBuiltin`) — a leaf operation that is never itself "user code" or
    * "library code" and so, unlike pyPrelude/plain user functions, must not
-   * become its own boundary when computing `enclosingPreludeFunction`
-   * (py-slang#397): it transparently passes its caller's origin through
-   * rather than resetting or claiming it.
+   * become its own boundary when computing `enclosingPreludeFunction`: it
+   * transparently passes its caller's origin through rather than resetting or
+   * claiming it.
    */
   pyNative?: boolean;
   /**
@@ -221,8 +221,8 @@ export function pyTypeName(v: PyValue, sayPair = false): string {
 
 /**
  * Prefixes `detail` with "in predefined function 'X': " when `enclosing` is set — the
- * predefined (prelude) function whose own code is what tripped over a bad argument
- * (py-slang#397), e.g. llist_ref(xs, False) fails because llist_ref's own `n == 0`
+ * predefined (prelude) function whose own code is what tripped over a bad argument,
+ * e.g. llist_ref(xs, False) fails because llist_ref's own `n == 0`
  * comparison rejects a bool, not because of anything in a callback the student wrote.
  * A free function, not a Py2JsRuntime method, since operator-error call sites like
  * pyEquals/pyOrder/complexBinop below have no `this` to call enclosingPreludeFunction
@@ -261,7 +261,7 @@ function unsupported(
  * in) ListValue, keyed by identity and populated *before* recursing into the
  * list's elements — a chapter-3 `a[0] = a` self-reference is a real cyclic
  * JS array, and without this a naive `v.map(toDisplayValue)` recurses
- * forever (issue #341). Populating the memo before descending means a
+ * forever. Populating the memo before descending means a
  * PyList reachable from itself converts to a ListValue reachable from
  * itself — the same cyclic-graph shape stringify.ts's own ancestor
  * tracking already knows how to render (as CPython does) without
@@ -384,16 +384,8 @@ function isNaNValue(v: PyValue): boolean {
 }
 
 /**
- * Chapter 1 `==`/`!=`: structural equality over any operand pair except bool
- * and function, which are excluded entirely (docs/specs/
- * python_typing_middle_12.tex; excludedFromChapter12Equality in the CSE
- * operators). NaN is unequal to everything; numbers compare across
- * int/float/complex; None == None; strings by value; remaining different
- * types are simply unequal.
- */
-/**
  * The same number twice: a float or a complex with the same bit patterns (PyPy's identity of a
- * number), so that a nan is equal to itself inside a container (py-slang#579).
+ * number), so that a nan is equal to itself inside a container.
  */
 function sameNumber(a: PyValue, b: PyValue): boolean {
   if (typeof a === "number") return Object.is(a, b);
@@ -585,7 +577,7 @@ export class Py2JsRuntime {
   /**
    * True while `setupRuntime` (index.ts) is executing a stdlib group's
    * compiled prelude script — `def`/`def2` tag every function created during
-   * that window `pyPrelude: true` (py-slang#397). Never true for anything
+   * that window `pyPrelude: true`. Never true for anything
    * else: native/bridged builtins are `def`'d directly from TS, and the
    * user's own script always compiles and runs in a separate call, outside
    * this window.
@@ -596,7 +588,7 @@ export class Py2JsRuntime {
    * Parallel to the call stack, one entry per currently-executing frame: the name of
    * the outermost predefined (prelude) function that frame is logically running
    * inside of, or undefined if it isn't (and isn't nested within one). Lets
-   * `enclosingPreludeFunction` (py-slang#397) find which predefined function, if any,
+   * `enclosingPreludeFunction` find which predefined function, if any,
    * a bridged builtin's error occurred inside of — e.g. `tail()` failing partway
    * through `map()`'s own `_map` helper should name `map`, the function the user
    * actually called, not `_map`, an implementation detail they never wrote.
@@ -680,7 +672,7 @@ export class Py2JsRuntime {
   readonly globals: Record<string, PyValue> = Object.create(null) as Record<string, PyValue>;
 
   /** Guarded read of a module-level binding — falling back to the true
-   * builtin of the same name, if any, before raising NameError (py-slang#415):
+   * builtin of the same name, if any, before raising NameError:
    * CPython resolves a module-level name dynamically, at the point of the
    * read, checking globals() first and *then* builtins — never statically,
    * ahead of time. `compileProgram`'s builtin preamble (compiler.ts) skips a
@@ -1047,7 +1039,7 @@ export class Py2JsRuntime {
   }
 
   /**
-   * The enclosing-function naming below (py-slang#397) is called before the attempted
+   * The enclosing-function naming below is called before the attempted
    * call's own frame is pushed, so the current top of preludeOrigin is already the
    * caller's — e.g. reduce(1, 2, xs) fails because reduce itself tries to call its
    * non-callable first argument; the student never called anything literally named
@@ -1242,7 +1234,7 @@ export class Py2JsRuntime {
    * REPL chunk that references `input` (Resolver.referencedNames), the same
    * way it already does for a chunk with an import. arity inspects CSE
    * closures, which py2js functions are not; set_timeout/clear_all_timeout
-   * (source-academy/py-slang#311) need a live reference to this runtime to
+   * need a live reference to this runtime to
    * call back into Python later — see the doc comment on set_timeout below
    * for why py2js, uniquely among the engines, needs no special re-entry
    * support to do this.
@@ -1357,7 +1349,7 @@ export class Py2JsRuntime {
      * once clear_all_timeout cancels it first) tells the conductor evaluator
      * this callback may still run after evaluateChunk() itself has resolved —
      * see that hook's own doc comment for why, without it, the host can (and
-     * did — this is source-academy/py-slang#329) tear the whole runtime down
+     * did) tear the whole runtime down
      * out from under a timer that hasn't fired yet.
      */
     set_timeout: this.builtin("set_timeout", 2, (f, delay) => {
