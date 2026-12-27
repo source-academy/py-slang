@@ -32,8 +32,8 @@ argument and the output is compared by words.
 
 `baseline.json` holds the class of every program on every engine, so that the test fails only for a *new*
 difference. When a difference is fixed, or a program is added, run `yarn probe --update` and commit the
-change. A class may be followed by the issue that explains it (`"DIFF #580"`): `--update` keeps it for as long
-as the difference remains.
+change. A class may be followed by the issue that explains it (`"DIFF #801"`): `--update` keeps it for as long
+as the difference remains. The differences found so far are listed by cause in #801.
 
 ## Not yet
 

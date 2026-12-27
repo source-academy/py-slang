@@ -17,21 +17,21 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "1 // 0.1": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "zero sign": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "true division": {
@@ -45,35 +45,35 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "huge int div overflow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "int pow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "negative pow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "float pow": {
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "pow zero neg": {
@@ -87,7 +87,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "float repr": {
@@ -115,7 +115,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "huge int vs inf": {
@@ -129,7 +129,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "big mult float": {
@@ -266,11 +266,11 @@
     "estepper": "same"
   },
   "str huge int": {
-    "cse": "DIFF",
-    "pvml": "DIFF",
-    "py2js": "DIFF",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
   },
   "bool()": {
     "cse": "rejected",
@@ -287,11 +287,11 @@
     "estepper": "rejected"
   },
   "min max list": {
-    "cse": "DIFF",
-    "pvml": "DIFF",
-    "py2js": "DIFF",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
   },
   "min empty": {
     "cse": "same",
@@ -344,9 +344,9 @@
   },
   "order subscript assign": {
     "cse": "same",
-    "pvml": "DIFF",
+    "pvml": "DIFF #801",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "order aug subscript": {
@@ -382,7 +382,7 @@
     "pvml": "same",
     "py2js": "same",
     "wasm": "same",
-    "estepper": "DIFF"
+    "estepper": "DIFF #801"
   },
   "recursion limit": {
     "cse": "same",
@@ -395,13 +395,13 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
   },
   "tail recursion 10000": {
-    "cse": "DIFF",
-    "pvml": "DIFF",
-    "py2js": "DIFF",
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
     "wasm": "same",
     "estepper": "same"
   },
@@ -542,15 +542,15 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF",
+    "wasm": "DIFF #801",
     "estepper": "same"
   },
   "function repr": {
-    "cse": "DIFF",
-    "pvml": "DIFF",
-    "py2js": "DIFF",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
   },
   "is operator": {
     "cse": "same",
@@ -714,11 +714,11 @@
     "estepper": "same"
   },
   "cyclic list eq": {
-    "cse": "DIFF",
-    "pvml": "DIFF",
-    "py2js": "DIFF",
-    "wasm": "DIFF",
-    "estepper": "DIFF"
+    "cse": "DIFF #801",
+    "pvml": "DIFF #801",
+    "py2js": "DIFF #801",
+    "wasm": "DIFF #801",
+    "estepper": "DIFF #801"
   },
   "string compare": {
     "cse": "same",
