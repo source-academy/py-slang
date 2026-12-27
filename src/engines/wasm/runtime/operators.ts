@@ -40,11 +40,25 @@ export const ARITHMETIC_OP_TAG = {
 
 const INT64_MIN = -9223372036854775808n;
 
-/** The host's arithmetic (hostImports.ts's arith.ext) on the operands of the function that calls it. */
-const hostArith = (op: ReturnType<typeof i32.const> | ReturnType<typeof local.get>) =>
+const hostArithCall = (op: ReturnType<typeof i32.const> | ReturnType<typeof local.get>) =>
   wasm
     .call("$_host_arith_ext")
     .args(op, local.get("$x_tag"), local.get("$x_val"), local.get("$y_tag"), local.get("$y_val"));
+
+/*
+ * Returns the host's arithmetic (hostImports.ts's arith.ext) on the operands of the function that
+ * calls it. A complex operand is on the shadow stack, as for the arithmetic done in this module, so
+ * it is popped first; the host's own result is pushed by the host's makeComplex.
+ */
+const hostArithReturn = (op: ReturnType<typeof i32.const> | ReturnType<typeof local.get>) => [
+  wasm
+    .if(i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.COMPLEX)))
+    .then(wasm.call(POP_SHADOW_STACK_FX), wasm.raw`(local.set $y_val) (local.set $y_tag)`),
+  wasm
+    .if(i32.eq(local.get("$x_tag"), i32.const(TYPE_TAG.COMPLEX)))
+    .then(wasm.call(POP_SHADOW_STACK_FX), wasm.raw`(local.set $x_val) (local.set $x_tag)`),
+  wasm.return(hostArithCall(op)),
+];
 
 // unary operation functions
 export const NEG_FX = wasm
@@ -299,7 +313,7 @@ export const ARITHMETIC_OP_FX = wasm
           ),
         ),
       )
-      .then(wasm.return(hostArith(local.get("$op")))),
+      .then(...hostArithReturn(local.get("$op"))),
 
     // if both int, use int instr (except for division: use float)
     wasm
@@ -327,7 +341,7 @@ export const ARITHMETIC_OP_FX = wasm
                   i64.const(0),
                 ),
               )
-              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.ADD)))),
+              .then(...hostArithReturn(i32.const(ARITHMETIC_OP_TAG.ADD))),
             wasm.return(wasm.call(MAKE_INT_FX).args(local.get("$r"))),
           ],
           [
@@ -342,7 +356,7 @@ export const ARITHMETIC_OP_FX = wasm
                   i64.const(0),
                 ),
               )
-              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.SUB)))),
+              .then(...hostArithReturn(i32.const(ARITHMETIC_OP_TAG.SUB))),
             wasm.return(wasm.call(MAKE_INT_FX).args(local.get("$r"))),
           ],
           [
@@ -361,7 +375,7 @@ export const ARITHMETIC_OP_FX = wasm
                   ),
                 ),
               )
-              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.MUL)))),
+              .then(...hostArithReturn(i32.const(ARITHMETIC_OP_TAG.MUL))),
             wasm.return(
               wasm.call(MAKE_INT_FX).args(i64.mul(local.get("$x_val"), local.get("$y_val"))),
             ),
@@ -383,7 +397,7 @@ export const ARITHMETIC_OP_FX = wasm
                   ),
                 ),
               )
-              .then(wasm.return(hostArith(i32.const(ARITHMETIC_OP_TAG.DIV)))),
+              .then(...hostArithReturn(i32.const(ARITHMETIC_OP_TAG.DIV))),
             wasm.return(
               wasm
                 .call(MAKE_FLOAT_FX)
