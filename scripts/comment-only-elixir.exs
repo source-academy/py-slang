@@ -48,6 +48,9 @@ defmodule CommentOnly do
         line == "" and Enum.any?(comments, &(&1.line == index))
       end)
       |> Enum.map(&elem(&1, 0))
+      # Blank lines carry no meaning outside strings and heredocs, which the syntax tree comparison covers; deleting
+      # a comment can leave some that `mix format` removes.
+      |> Enum.reject(&(String.trim(&1) == ""))
 
     {syntax, directives, code, Enum.map(comments, & &1.text)}
   end

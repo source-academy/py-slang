@@ -488,6 +488,16 @@ describe("comment-only reports", () => {
     });
   });
 
+  test("accepts the blank lines that deleting Elixir comments leaves behind", () => {
+    const before =
+      "defmodule A do\n  # first\n\n  # second\n  def run, do: :ok\n\n  # third\nend\n";
+    withRepository({ "lib/a.ex": before }, (root, base) => {
+      writeFileSync(path.join(root, "lib/a.ex"), "defmodule A do\n  def run, do: :ok\nend\n");
+      execFileSync("git", ["-C", root, "commit", "-qam", "delete comments"]);
+      expect(analyzeChanges(root, base).commentOnly).toBe(true);
+    });
+  });
+
   test("writes a successful CLI report to stdout and the job summary", () => {
     withRepository({ "src/example.ts": "const value = 1;\n" }, (root, base) => {
       const summaryFile = path.join(root, "summary.md");
