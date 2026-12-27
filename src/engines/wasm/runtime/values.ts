@@ -16,6 +16,13 @@ export const CHECK_INT_FX = wasm
   .results(i32, i64)
   .body(
     wasm
+      .if(i32.eq(local.get("$tag"), i32.const(TYPE_TAG.BIGINT)))
+      .then(
+        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.RANGE_ARG_TOO_BIG))),
+        wasm.unreachable(),
+      ),
+
+    wasm
       .if(i32.ne(local.get("$tag"), i32.const(TYPE_TAG.INT)))
       .then(
         wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.RANGE_ARG_NOT_INT))),

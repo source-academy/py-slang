@@ -127,6 +127,14 @@ export const GET_LIST_ELEMENT_FX = wasm
         wasm.unreachable(),
       ),
 
+    // An int beyond an i64 is an int, and out of range
+    wasm
+      .if(i32.eq(local.get("$index_tag"), i32.const(TYPE_TAG.BIGINT)))
+      .then(
+        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.LIST_OUT_OF_RANGE))),
+        wasm.unreachable(),
+      ),
+
     wasm
       .if(i32.ne(local.get("$index_tag"), i32.const(TYPE_TAG.INT)))
       .then(
@@ -221,6 +229,13 @@ export const SET_LIST_ELEMENT_FX = wasm
       .if(i32.ne(local.get("$list_tag"), i32.const(TYPE_TAG.LIST)))
       .then(
         wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_ELEMENT_NOT_LIST))),
+        wasm.unreachable(),
+      ),
+
+    wasm
+      .if(i32.eq(local.get("$index_tag"), i32.const(TYPE_TAG.BIGINT)))
+      .then(
+        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_OUT_OF_RANGE))),
         wasm.unreachable(),
       ),
 

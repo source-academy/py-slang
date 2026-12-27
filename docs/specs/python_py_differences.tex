@@ -79,8 +79,9 @@ print(1 + 2)  	# Outputs: 3
   \item The implementations that run on the Pynter virtual machine (PVML, native Pynter)
     and the WebAssembly implementation evaluate the list, the index and then the value
     of \texttt{list[index] = value}; native Python evaluates the value first.
-  \item The WebAssembly implementation has 64-bit integers, a lower limit for the
-    depth of recursion, and does not support \texttt{global} declarations (a program with one is
-    rejected).
+  \item The WebAssembly implementation has a lower limit for the depth of recursion, does not
+    support \texttt{global} declarations (a program with one is rejected), and does not accept an
+    integer that is larger than 64 bits as an argument of \texttt{range} or of a function of an
+    imported module. Its integers are otherwise of arbitrary precision.
   \end{itemize}
 \end{description}
