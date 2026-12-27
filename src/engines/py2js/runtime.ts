@@ -1127,36 +1127,23 @@ export class Py2JsRuntime {
   }
 
   /**
-   * Real (non-DOM, non-Node-specific) timer handles scheduled by set_timeout
-   * and not yet fired or cleared — tracked per runtime instance (so a fresh
-   * Py2JsRuntime, i.e. a fresh top-level run, never sees a prior run's
-   * timers) so clear_all_timeout can cancel exactly this run's pending
-   * callbacks, mirroring sound_matrix's own timeout_objects bookkeeping.
+   * Timer handles of set_timeout callbacks that have neither fired nor been cleared. Per instance, so
+   * a new run never sees an earlier run's timers; clear_all_timeout cancels exactly this run's.
    */
   private readonly pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();
 
   /**
-   * The native builtin core: the few builtins that cannot go through the
-   * stdlib bridge (see stdlibBridge.ts, which supplies everything else from
-   * the real src/stdlib groups). print is fire-and-forget sync; input needs
-   * the async spine (like an imported module function — see moduleInterop.ts)
-   * to await a real frontend round-trip, so it is dual-bodied (def2) and
-   * marked asyncOnly, exactly like an asyncOnly module closure: the sync body
-   * only exists as a defensive backstop (checkCallable's asyncOnly guard
-   * already rejects a sync call before it would run), the real logic lives in
-   * asyncBody. index.ts's Py2JsSession forces dual-mode compilation for any
-   * REPL chunk that references `input` (Resolver.referencedNames), the same
-   * way it already does for a chunk with an import. arity inspects CSE
-   * closures, which py2js functions are not; set_timeout/clear_all_timeout
-   * need a live reference to this runtime to
-   * call back into Python later — see the doc comment on set_timeout below
-   * for why py2js, uniquely among the engines, needs no special re-entry
-   * support to do this.
+   * The native builtin core: the few builtins that cannot go through the stdlib bridge
+   * (stdlibBridge.ts supplies the rest). `input` awaits a frontend round-trip, so it is dual-bodied
+   * (def2) and asyncOnly, like an asyncOnly module closure; its sync body is only a backstop, since
+   * checkCallable already rejects a sync call. index.ts forces dual-mode compilation for a REPL chunk
+   * that references `input`, as for a chunk with an import. `arity` cannot be bridged because it
+   * inspects CSE closures, which py2js functions are not. `set_timeout`/`clear_all_timeout` need a
+   * live reference to this runtime.
    */
   readonly builtins: Record<string, PyValue> = {
     print: this.builtin("print", -1, (...args) => {
-      // Same formatting as the stdlib's print: str() of each argument,
-      // space-joined, one trailing newline (pyStr mirrors toPythonString).
+      // As the stdlib's print: str() of each argument, space-joined (pyStr mirrors toPythonString).
       const line = args.map(pyStr).join(" ");
       this.output.push(line + "\n");
       this.onOutput?.(line);
@@ -1173,18 +1160,15 @@ export class Py2JsRuntime {
           );
         },
         async (...args: PyValue[]) => {
-          // Same 0-or-1-argument gate as the stdlib's @Validate(0, 1, "input",
-          // true) (src/stdlib/misc.ts) — reproduced by hand rather than
-          // bridged, since bridgeBuiltin's generic path rejects any builtin
-          // that returns a Promise (stdlibBridge.ts).
+          // The stdlib's @Validate(0, 1, "input", true) (src/stdlib/misc.ts), repeated here because
+          // bridgeBuiltin rejects a builtin that returns a Promise (stdlibBridge.ts).
           if (args.length > 1) {
             throw new Py2JsRuntimeError(
               "TypeError",
               `input() takes at most 1 argument (${args.length} given)`,
             );
           }
-          // Matches CPython: input(prompt) writes the prompt to stdout (no
-          // trailing newline) before blocking on stdin.
+          // As in CPython, the prompt goes to stdout without a trailing newline.
           const prompt = args.length > 0 ? pyStr(args[0]) : undefined;
           if (prompt !== undefined) {
             this.output.push(prompt);
@@ -1219,52 +1203,28 @@ export class Py2JsRuntime {
           `unsupported argument type for arity: '${pyTypeName(f, !this.universalEquality)}'`,
         );
       }
-      // Bridged stdlib builtins report their CSE minArgs (pyMinArgs); user
-      // functions and native builtins report their parameter count, which is
-      // what the CSE machine reports for its closures. The f.length fallback
-      // covers bare JS functions that bypassed annotateHostFunction (e.g.
-      // stuffed into rt.builtins directly).
+      // Bridged stdlib builtins report their CSE minArgs; user functions and native builtins report
+      // their parameter count, as CSE does for its closures. `f.length` covers bare JS functions that
+      // skipped annotateHostFunction (e.g. put into rt.builtins directly).
       return BigInt(f.pyMinArgs ?? Math.max(0, f.pyArity ?? f.length));
     }),
     /**
-     * set_timeout(f, t): calls f() with no arguments after t milliseconds,
-     * without blocking the calling code — moved into the language itself
-     * (misc.ts's stdlib stub documents why) rather than staying gated behind
-     * importing the sound_matrix module, whose own set_timeout(f, t) this
-     * matches exactly (same signature, same units).
+     * set_timeout(f, t): calls f() after t milliseconds without blocking, like sound_matrix's
+     * set_timeout(f, t) (same signature and units). Unlike the CSE machine and PVML it needs no
+     * re-entry machinery: a compiled function is a plain JS closure (see the file header), so a real
+     * `setTimeout` callback can call it on the JS event loop. print() inside f still reaches
+     * `onOutput` after the scheduling chunk has finished.
      *
-     * Unlike the CSE machine or PVML, this needs no cold-re-entry machinery
-     * at all: a compiled Python function already *is* a plain JS closure
-     * (see the file header), so a real `setTimeout` callback can call it
-     * directly, on the real JS event loop, exactly as any other JS code
-     * would — there is no interpreter loop to resume. Any print() inside f
-     * still streams correctly through `onOutput`, even though the chunk
-     * that scheduled it has long since finished running.
+     * f runs via `acall`, not `call`: f may need a frontend round-trip (it has an `asyncBody`, or it
+     * is an imported module closure), which the sync trampoline refuses. When the timer fires nothing
+     * waits for a synchronous return, and `acall` also runs a sync-only f.
      *
-     * Invoked via `acall` (the async trampoline), not the sync `call`: f (or
-     * something f calls) may itself need a frontend round-trip — e.g. f was
-     * defined in a chunk that imports a module, so it carries a dual-mode
-     * `asyncBody`, or f *is* an imported module closure passed straight to
-     * set_timeout. `call`'s sync trampoline would reject either case
-     * outright (`asyncOnly` functions are refused there by design — the same
-     * guard a module's synchronous callback path relies on). By the time a
-     * real timer fires, nothing is waiting on a synchronous return anymore,
-     * so there's no reason not to await the async path unconditionally —
-     * `acall` already degrades to a plain call for an ordinary sync-only
-     * function (see acall's own doc comment), so this is strictly more
-     * capable than `call` here, never less.
+     * An error from f cannot reach the chunk that scheduled it, which has already resolved, so it
+     * goes to `onOutput` instead of being lost, as a browser reports an uncaught async error.
      *
-     * An error f raises can no longer reach the chunk that scheduled it (its
-     * evaluateChunk has already resolved/sent its result) — reported through
-     * onOutput instead of being silently lost, matching how a real browser
-     * reports an uncaught async error to the console rather than nowhere.
-     *
-     * onPendingWorkChange(+1) here and (-1) once f's call settles (or, below,
-     * once clear_all_timeout cancels it first) tells the conductor evaluator
-     * this callback may still run after evaluateChunk() itself has resolved —
-     * see that hook's own doc comment for why, without it, the host can (and
-     * did) tear the whole runtime down
-     * out from under a timer that hasn't fired yet.
+     * onPendingWorkChange(+1) here and (-1) when f settles or clear_all_timeout cancels it tell the
+     * conductor evaluator that the callback may run after evaluateChunk() resolves; without it the
+     * host could tear down the runtime under a pending timer.
      */
     set_timeout: this.builtin("set_timeout", 2, (f, delay) => {
       const sayPair = !this.universalEquality;
@@ -1299,11 +1259,8 @@ export class Py2JsRuntime {
       this.onPendingWorkChange?.(1);
       return null;
     }),
-    /** Cancels every set_timeout callback scheduled so far (on this runtime)
-     * that hasn't fired yet — mirrors sound_matrix's clear_all_timeout(). Each
-     * cancelled timer matches the +1 its own set_timeout call reported, same
-     * as if it had fired — it never will now, so the pending count must still
-     * settle back to what's actually still outstanding (nothing, typically). */
+    /** Cancels every pending set_timeout callback of this runtime, like sound_matrix's
+     * clear_all_timeout(). Each cancelled timer reports -1 to match the +1 of its set_timeout. */
     clear_all_timeout: this.builtin("clear_all_timeout", 0, () => {
       for (const id of this.pendingTimeouts) {
         clearTimeout(id);
