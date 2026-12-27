@@ -124,6 +124,16 @@ describe("comment-only reports", () => {
     );
   });
 
+  test("a directive keeps its position when an earlier JSDoc is deleted", () => {
+    const before =
+      "/**\n * Doc.\n *\n * @param a an argument\n */\nconst f = (a: number) => a;\n// @ts-expect-error -- intentional\nconst value: string = 1;\n";
+    const after =
+      "const f = (a: number) => a;\n// @ts-expect-error -- intentional\nconst value: string = 1;\n";
+    expect(preservedDirectives(before, "example.ts")).toEqual(
+      preservedDirectives(after, "example.ts"),
+    );
+  });
+
   test("preserves bundler magic comments", () => {
     const before = 'import(/* webpackChunkName: "lesson" */ "./lesson");\n';
     const after = 'import(/* webpackChunkName: "chapter" */ "./lesson");\n';
