@@ -61,7 +61,7 @@ const TS_JSDOC_TOOL_TAG = /@(?:internal|deprecated)\b/;
 
 function isToolReadJsDoc(text: string, fileName: string): boolean {
   if (!text.startsWith("/**")) return false;
-  return scriptKind(fileName) === ts.ScriptKind.JS || TS_JSDOC_TOOL_TAG.test(text);
+  return /\.[cm]?jsx?$/i.test(fileName) || TS_JSDOC_TOOL_TAG.test(text);
 }
 
 function commentRecords(source: string, fileName: string): CommentRecord[] {

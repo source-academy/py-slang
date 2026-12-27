@@ -195,7 +195,9 @@ describe("comment-only reports", () => {
     edit("src/a.ts", "/** The old text. */", "/** The new text. */");
     edit("src/b.js", "/** @type {number} */", "/** @type {string} */");
     edit("src/c.ts", "/** @internal Old. */", "/** New. */");
-    expect(results).toEqual([true, false, false]);
+    edit("src/d.jsx", "/** @type {number} */", "/** @type {string} */");
+    edit("src/e.tsx", "/** The old text. */", "/** The new text. */");
+    expect(results).toEqual([true, false, false, false, true]);
   });
 
   test("rejects a changed JavaScript shebang", () => {
