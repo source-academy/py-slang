@@ -69,6 +69,7 @@ import { isProperChain, LlistOps, llistText } from "../../stdlib/llist-text";
 import { compareCodePoints } from "../../stdlib/py-strings";
 import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { complexEquals, numericCompare, pythonMod } from "../cse/utils";
+import { charAtCodePoint, codePointLength } from "../../utils/codePoints";
 
 export type PyValue =
   | bigint
@@ -868,16 +869,13 @@ export class Py2JsRuntime {
     }
     const idx = Number(index);
     if (typeof list === "string") {
-      // Spread rather than raw .length/[idx]: matches CSE's code-point-based
-      // indexing (correct for astral characters), not UTF-16 code units.
-      const chars = [...list];
-      const length = chars.length;
+      const length = codePointLength(list);
       // Mirrors the CSE machine's LIST_ACCESS, which likewise has no
       // separate "string index out of range" wording.
       if (idx < -length || idx >= length) {
         throw new Py2JsRuntimeError("IndexError", "list index out of range");
       }
-      return chars[idx < 0 ? idx + length : idx];
+      return charAtCodePoint(list, idx < 0 ? idx + length : idx);
     }
     const length = list.length;
     if (idx < -length || idx >= length) {

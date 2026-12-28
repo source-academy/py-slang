@@ -13,6 +13,8 @@ export class FeatureNotSupportedError extends Error {
   readonly diagnostic: RawSourceDiagnostic;
   node: ASTNode;
   feature: string;
+  line: number;
+  col: number;
 
   constructor(feature: string, node: ASTNode) {
     const tok = node.startToken;
@@ -27,6 +29,8 @@ export class FeatureNotSupportedError extends Error {
       end: node.endToken.indexInSource + node.endToken.lexeme.length,
     };
     this.node = node;
+    this.line = tok.line;
+    this.col = tok.col;
   }
 }
 

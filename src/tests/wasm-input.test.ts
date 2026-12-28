@@ -96,8 +96,8 @@ jspi("a REPL session answers input() in every chunk", async () => {
     setSource: () => undefined,
     ...host,
   });
-  const first = await session.runChunk("a = input('1> ')\n", true, undefined);
-  const second = await session.runChunk("print(a + input('2> '))\n", true, undefined);
+  const first = await session.runChunk("a = input('1> ')\n");
+  const second = await session.runChunk("print(a + input('2> '))\n");
   expect(first.errors).toEqual([]);
   expect(second.errors).toEqual([]);
   expect(second.prints).toEqual(["onetwo"]);

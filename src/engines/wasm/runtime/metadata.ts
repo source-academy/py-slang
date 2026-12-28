@@ -101,7 +101,8 @@ export const CURR_ENV = "$_current_env";
 export const ENV_HEAD_SIZE = 8;
 export const GC_OBJECT_HEADER_SIZE = 8;
 export const SHADOW_STACK_SLOT_SIZE = 12;
-export const SHADOW_STACK_RESERVED_SIZE = 1024 * 8; // 8KB reserved for shadow stack
+// Room for CPython's depth of recursion (900 frames and more), with a few pending values in each.
+export const SHADOW_STACK_RESERVED_SIZE = 1024 * 32;
 export const ENV_FORWARDING_BIT = 0x40000000;
 
 /** The mutable globals that make up the runtime's live state: a REPL session shares them

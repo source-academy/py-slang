@@ -5,12 +5,7 @@ import type { Group } from "../../stdlib/utils";
 import type { PyValue } from "../py2js/runtime";
 import { compileScriptToWasmBinary } from "./compiler";
 import { createHostImports, type HostRuntimeState } from "./hostImports";
-import {
-  importedNames,
-  omitDefinitions,
-  splitLeadingImports,
-  type WasmRuntimeError,
-} from "./index";
+import { importedNames, omitDefinitions, splitLeadingImports } from "./index";
 import {
   createModuleCall,
   createModuleGet,
@@ -37,11 +32,11 @@ import { WasmTimers, type WasmTimerHooks } from "./timers";
 import { wasmMiscPrelude } from "./wasmPrelude";
 import {
   PARSE_TREE_STRINGS,
-  SESSION_PAGE_COUNT,
+  DEFAULT_PAGE_COUNT,
   SESSION_STRING_REGION_SIZE,
   createCompileFailureResult,
+  toRunError,
   type WasmExports,
-  type WasmInteractiveRunResult,
   type WasmRunResult,
   type WasmSessionBuildState,
 } from "./types";
@@ -62,7 +57,7 @@ const PAGE_SIZE = 64 * 1024;
  *   (see applyFuncFactory).
  */
 export class WasmSession {
-  private readonly memory = new WebAssembly.Memory({ initial: SESSION_PAGE_COUNT });
+  private readonly memory = new WebAssembly.Memory({ initial: DEFAULT_PAGE_COUNT });
   private readonly stateGlobals = new Map<string, WebAssembly.Global>();
   private readonly applyTable = new WebAssembly.Table({
     element: "anyfunc",
@@ -73,7 +68,7 @@ export class WasmSession {
     rawOutputs: [],
     wasmExports: null,
   };
-  private readonly memoryEnd = SESSION_PAGE_COUNT * PAGE_SIZE;
+  private readonly memoryEnd = DEFAULT_PAGE_COUNT * PAGE_SIZE;
   private build: WasmSessionBuildState = {
     first: true,
     tagBase: 0,
@@ -197,26 +192,20 @@ export class WasmSession {
     return { script: imports + "\n" + prelude + "\n" + rest + "\n", prelude };
   }
 
-  /** Compiles `code` as the next chunk and runs it. Like compileToWasmAndRun: compile failures
-   * come back as `errors`; in interactive mode a runtime error is thrown, carrying what was
-   * printed before it. */
-  runChunk(
-    code: string,
-    interactive: boolean,
-    prepared?: PreparedModuleBindings,
-  ): Promise<WasmRunResult | WasmInteractiveRunResult> {
-    let result: Promise<WasmRunResult | WasmInteractiveRunResult> | undefined;
+  /** Compiles `code` as the next chunk and runs it. Compile failures and runtime errors come back
+   * as `errors`, with what was printed before them. */
+  runChunk(code: string, prepared?: PreparedModuleBindings): Promise<WasmRunResult> {
+    let result: Promise<WasmRunResult> | undefined;
     return this.exclusive(async () => {
-      result = this.runChunkNow(code, interactive, prepared);
+      result = this.runChunkNow(code, prepared);
       await result;
     }).then(() => result!);
   }
 
   private async runChunkNow(
     code: string,
-    interactive: boolean,
     prepared?: PreparedModuleBindings,
-  ): Promise<WasmRunResult | WasmInteractiveRunResult> {
+  ): Promise<WasmRunResult> {
     const groups = [...this.groups, misc, math];
     const { script, prelude } = this.buildScript(code);
     // Any chunk can end up running an imported function (one bound by an earlier chunk, or passed
@@ -245,15 +234,16 @@ export class WasmSession {
     try {
       const compiled = await compileScriptToWasmBinary(
         script,
-        interactive,
+        false,
         {
           chapter: this.chapter,
           groups: this.groups,
           moduleBindings: prepared,
-          pageCount: SESSION_PAGE_COUNT,
+          pageCount: DEFAULT_PAGE_COUNT,
           session: this.build,
         },
         groups,
+        { code, prelude },
       );
       if (!compiled.ok) return createCompileFailureResult(compiled.errors);
       nextBuild = compiled.nextSession!;
@@ -314,37 +304,20 @@ export class WasmSession {
       : wasmExports.main;
 
     try {
-      const rawResult = await runMain();
-      if (!interactive) {
-        return {
-          prints: this.runtimeState.output,
-          rawOutputs: this.runtimeState.rawOutputs,
-          errors: [],
-          rawResult: null,
-          renderedResult: null,
-          debugFunctions: wasmExports,
-        };
-      }
-      wasmExports.log(rawResult[0], rawResult[1]);
-      const renderedResult = this.runtimeState.output.pop();
-      if (renderedResult == null) throw new Error("Main function did not produce any output");
+      await runMain();
       return {
         prints: this.runtimeState.output,
         rawOutputs: this.runtimeState.rawOutputs,
         errors: [],
-        rawResult,
-        renderedResult,
+        rawResult: null,
+        renderedResult: null,
         debugFunctions: wasmExports,
       };
     } catch (error) {
-      if (interactive) {
-        if (error instanceof Error) (error as WasmRuntimeError).prints = this.runtimeState.output;
-        throw error;
-      }
       return {
         prints: this.runtimeState.output,
         rawOutputs: this.runtimeState.rawOutputs,
-        errors: [error instanceof Error ? error : new Error(String(error))],
+        errors: [toRunError(error)],
         rawResult: null,
         renderedResult: null,
         debugFunctions: wasmExports,

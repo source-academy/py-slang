@@ -1,4 +1,5 @@
 import { GC_OBJECT_HEADER_SIZE, SHADOW_STACK_SLOT_SIZE, TYPE_TAG } from "./runtime";
+import { toRunError } from "./types";
 import type { WasmExports } from "./types";
 
 const TABLE_CAPACITY = 256;
@@ -102,9 +103,7 @@ export class WasmTimers {
       this.queued.set(slot, ticket);
       void this.session
         .exclusive(() => this.fire(slot, ticket))
-        .catch(error =>
-          this.hooks.onError(error instanceof Error ? error : new Error(String(error))),
-        )
+        .catch(error => this.hooks.onError(toRunError(error)))
         .finally(() => this.hooks.onPendingWorkChange?.(-1));
     }, delayMs);
     this.pending.set(slot, id);

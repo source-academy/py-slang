@@ -1,6 +1,7 @@
 import type { WasmInstruction } from "@sourceacademy/wasm-util";
 import { Group } from "../../stdlib/utils";
 import type { PreparedModuleBindings } from "./moduleInterop";
+import { ERROR_MAP } from "./runtime/metadata";
 
 export type WasmExports = {
   main: () => [number, bigint];
@@ -42,7 +43,7 @@ export type WasmExports = {
 
 /** Memory layout of a REPL session (see session.ts): fixed regions so that earlier chunks'
  * pointers stay valid when later chunks are compiled as separate modules. */
-export const SESSION_PAGE_COUNT = 16;
+export const DEFAULT_PAGE_COUNT = 16;
 export const SESSION_STRING_REGION_SIZE = 32 * 1024;
 export const SESSION_GLOBAL_SLOTS = 1024;
 
@@ -146,9 +147,20 @@ export type WasmInteractiveRunResult = BaseWasmRunResult & {
   renderedResult: string;
 };
 
-export function createCompileFailureResult(
-  errors: Error[],
-): WasmRunResult | WasmInteractiveRunResult {
+/** The error a run of compiled code ended with, as the program's author should see it. */
+export function toRunError(error: unknown): Error {
+  // A host with a small native stack overflows before the shadow stack does. V8 and
+  // JavaScriptCore throw a RangeError, SpiderMonkey an InternalError.
+  const message = (error as Partial<Error> | null | undefined)?.message;
+  if (/maximum call stack|too much recursion/i.test(message ?? "")) {
+    return new Error(ERROR_MAP.STACK_OVERFLOW);
+  }
+  // Passed on as it is: a module's error need not be an Error of this realm, and stringifying
+  // it would lose its message.
+  return error as Error;
+}
+
+export function createCompileFailureResult(errors: Error[]): WasmRunResult {
   return {
     prints: [],
     rawOutputs: [],
