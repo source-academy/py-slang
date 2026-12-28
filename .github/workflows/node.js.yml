@@ -54,6 +54,8 @@ jobs:
           cache: yarn
       - run: yarn install --frozen-lockfile
       - run: yarn run build --all
+      - name: Run browser worker smoke tests
+        run: yarn test:browser-smoke
 
   test:
     runs-on: ubuntu-latest

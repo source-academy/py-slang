@@ -10,7 +10,9 @@ import {
   TypedValue,
 } from "@sourceacademy/conductor/types";
 import { isSameType } from "@sourceacademy/conductor/util";
-import { ExprNS } from "../ast-types";
+import type { ExprNS } from "../ast-types";
+import type { Locatable } from "../errors";
+import { Token, TokenType } from "../tokenizer";
 import {
   InvalidArityError,
   InvalidArrayCreationError,
@@ -55,7 +57,7 @@ export class GenericDataHandler implements ModuleDataHandler {
   private opaqueMap = new Map<OpaqueIdentifier, { value: unknown; immutable: boolean }>();
   private uniqueId = 0;
 
-  private currentCall: ExprNS.Call | undefined = undefined;
+  private currentCall: Locatable | undefined = undefined;
   private currentSource: string | undefined = undefined;
 
   private getTypeName<T extends DataType>(type: T, value?: TypedValue<T>): string {
@@ -111,21 +113,32 @@ export class GenericDataHandler implements ModuleDataHandler {
   /** Records a compiled call's source span without requiring an AST node. */
   setCurrentCallLocation(start: number, end: number): void {
     const source = this.currentSource;
-    if (!source || start < 0 || end < start || end > source.length) {
+    if (
+      !source ||
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start ||
+      end > source.length
+    ) {
       this.currentCall = undefined;
       return;
     }
-    const lineStart = source.lastIndexOf("\n", start - 1) + 1;
-    const line = source.slice(0, lineStart).split("\n").length;
-    this.currentCall = {
-      startToken: { indexInSource: start, line, column: start - lineStart, lexeme: source[start] },
-      endToken: {
-        indexInSource: Math.max(start, end - 1),
+    const tokenAt = (index: number): Token => {
+      const lineStart = index === 0 ? 0 : source.lastIndexOf("\n", index - 1) + 1;
+      const line = source.slice(0, lineStart).split("\n").length;
+      return new Token(
+        TokenType.NAME,
+        source.slice(index, index + 1),
         line,
-        column: Math.max(0, end - 1 - lineStart),
-        lexeme: source.slice(Math.max(start, end - 1), end),
-      },
-    } as unknown as ExprNS.Call;
+        index - lineStart,
+        index,
+      );
+    };
+    this.currentCall = {
+      startToken: tokenAt(start),
+      endToken: tokenAt(Math.max(start, end - 1)),
+    };
   }
 
   setCurrentSource(source: string | undefined): void {

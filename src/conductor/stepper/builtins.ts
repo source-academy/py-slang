@@ -128,7 +128,7 @@ export function pyStr(node: StepNode, repr: boolean): string {
   if (node.type === "ArrayExpression") {
     // A pair / linked list renders in box-and-pointer notation. Elements use repr (like
     // `llist_to_string`), so a string element shows quoted: pair("a", None) ⇒ ['a', None].
-    return `[${(node.elements as StepNode[]).map(e => pyStr(e, true)).join(", ")}]`;
+    return `[${node.elements.map(e => pyStr(e, true)).join(", ")}]`;
   }
   if (node.type === "ArrowFunctionExpression" || node.type === "FunctionDeclaration") {
     const name = (node.name ?? (node.id as StepNode | undefined)?.name) as string | undefined;
@@ -400,7 +400,7 @@ Object.assign(BUILTIN_FUNCTIONS, {
     checkArity("len", args, 1, 1);
     const x = args[0];
     if (isStrNode(x)) return intLiteral(BigInt([...(x.value as string)].length));
-    if (x.type === "ArrayExpression") return intLiteral(BigInt((x.elements as StepNode[]).length));
+    if (x.type === "ArrayExpression") return intLiteral(BigInt(x.elements.length));
     return typeError(`object of type '${pyTypeName(x)}' has no len()`);
   },
   round: (args: StepNode[]): StepNode => {
@@ -419,7 +419,7 @@ Object.assign(BUILTIN_FUNCTIONS, {
     checkArity("arity", args, 1, 1);
     const f = args[0];
     if (f.type === "ArrowFunctionExpression" || f.type === "FunctionDeclaration") {
-      return intLiteral(BigInt((f.params as StepNode[]).length));
+      return intLiteral(BigInt(f.params.length));
     }
     if (f.type === "Identifier" && isBuiltinFunctionName(String(f.name))) {
       return intLiteral(BigInt(BUILTIN_MIN_ARGS[String(f.name)] ?? 1));

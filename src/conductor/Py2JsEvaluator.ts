@@ -1,3 +1,4 @@
+import type { SourceDiagnostic } from "../errors/sourceDiagnostics";
 import { DATA_VISUALIZER_DIRECTORY_ID } from "@sourceacademy/common-data-visualizer";
 import { BasicEvaluator, IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
@@ -100,22 +101,9 @@ export abstract class Py2JsEvaluatorBase extends BasicEvaluator {
     });
   }
 
-  /**
-   * The host's own entrypoint file name (e.g. "/main.py" in a folder-mode
-   * program) — BasicEvaluator's default evaluateFile discards it, but a
-   * local import needs to know what directory "." means, so this override
-   * captures it on the session before delegating exactly as the default
-   * implementation would.
-   *
-   * (`__program__` needs no help from here: Py2JsSession.runChunkInternal
-   * sets it itself, automatically, from whatever text it's actually about
-   * to compile — see that method's own comment. This evaluator used to
-   * never supply it at all, which crashed every reference to `__program__`
-   * with a raw ReferenceError rather than a Python-level NameError; fixed
-   * at the source rather than by adding another external call here.)
-   */
+  /** Keeps the entrypoint and editor text for relative imports and diagnostic projection. */
   async evaluateFile(fileName: string, fileContent: string): Promise<void> {
-    this.session.setEntrypointFilePath(fileName);
+    this.session.setEntrypointFilePath(fileName, fileContent);
     return this.evaluateChunk(fileContent);
   }
 
@@ -129,9 +117,12 @@ export abstract class Py2JsEvaluatorBase extends BasicEvaluator {
     }
   }
 
-  /** Sends what went wrong to the host: one error, or more if a subclass has more to say. */
+  protected sourceDiagnostic(error: unknown, owner: unknown = error): SourceDiagnostic | undefined {
+    return this.session.sourceDiagnostic(error, owner);
+  }
+
   protected reportError(e: unknown): void {
-    this.conductor.sendError(new EvaluatorError(e));
+    this.conductor.sendError(new EvaluatorError(e, this.sourceDiagnostic(e)).toData());
   }
 }
 

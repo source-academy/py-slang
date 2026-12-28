@@ -75,7 +75,7 @@ function isComplete(prog: StepNode): boolean {
   const body = prog.body as StepNode[];
   if (body.length === 0) return true;
   if (body.length === 1 && body[0].type === "ExpressionStatement") {
-    return isStepperValue(body[0].expression as StepNode);
+    return isStepperValue(body[0].expression);
   }
   return false;
 }
@@ -430,7 +430,7 @@ export async function evaluatePython(
       const body = current.body as StepNode[];
       const last = body.length > 0 ? body[body.length - 1] : undefined;
       if (last?.type === "ExpressionStatement") {
-        const expr = last.expression as StepNode;
+        const expr = last.expression;
         resultRepr = expr.type === "Literal" ? String(expr.raw ?? expr.value) : unparse(expr);
       }
       const result = await reduceProgram(current, runContext);

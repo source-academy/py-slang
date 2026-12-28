@@ -20,6 +20,7 @@ After changing the AST definitions in `generate-ast.ts`, run `yarn regen`; after
 ## Documentation
 
 - [Working on py-slang](docs/development.md): the evaluators, the command line, the test suites and how a program is evaluated.
+- [Architecture and boundary index](docs/architecture.md): runtime ownership, shared contracts, and known integration limits.
 - [The Python languages](https://docs.sourceacademy.org/python/).
 - [`sourceacademy-sicp`](python/README.md): the standard library for plain CPython, in [`python/`](python/).
 

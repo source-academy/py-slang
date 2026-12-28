@@ -53,6 +53,8 @@
  */
 import { StmtNS } from "../ast-types";
 import { parse } from "../parser";
+import { MappedSource } from "./mappedSource";
+import { rememberDiagnosticSource } from "../errors/sourceDiagnostics";
 
 /** Resolves an absolute path to its source, or `undefined` if no such file
  * exists — the same shape as js-slang's own `FileGetter`. */
@@ -99,18 +101,14 @@ function linesInsideMultilineStrings(text: string): Set<number> {
  * a multi-line triple-quoted string's own value (see
  * `linesInsideMultilineStrings`), which are left untouched so the string's
  * content survives bundling unchanged. */
-function indentBlock(text: string, indent: string = INDENT): string {
-  const protectedLines = linesInsideMultilineStrings(text);
-  return text
-    .split("\n")
-    .map((line, i) => (line.length > 0 && !protectedLines.has(i) ? indent + line : line))
-    .join("\n");
+function indentBlock(text: MappedSource, indent: string = INDENT): MappedSource {
+  return text.indent(indent, linesInsideMultilineStrings(text.text));
 }
 
 /** A statement's own original source text, unchanged — reusing the same
  * span convention as errors.ts's snippet rendering. */
-function spanText(source: string, stmt: StmtNS.Stmt): string {
-  return source.substring(
+function spanText(source: MappedSource, stmt: StmtNS.Stmt): MappedSource {
+  return source.slice(
     stmt.startToken.indexInSource,
     stmt.endToken.indexInSource + stmt.endToken.lexeme.length,
   );
@@ -259,8 +257,9 @@ function buildReturnExpr(names: Set<string>): string {
  * can detect two files binding the same name from different modules (see
  * `BundleState.hoistedBindings`). */
 interface Level0Import {
-  text: string;
+  text: MappedSource;
   module: string;
+  node: StmtNS.FromImport;
   boundNames: string[];
 }
 
@@ -268,42 +267,47 @@ interface SplitStatements {
   /** Every non-import statement's own verbatim source text, plus an
    * assignment line per name for each local (level > 0) import — in
    * original statement order, not yet indented. */
-  bodyText: string;
+  bodyText: MappedSource;
   /** Every level-0 FromImport in this file, hoisted separately — see this
    * module's doc comment. */
   level0Imports: Level0Import[];
   /** Every level>0 import this file's statements need, resolved to an
    * absolute path — walked (recursively) before this file's own def is
    * emitted, so each target's `__exports_*__` already exists by then. */
-  localImportTargets: string[];
+  localImportTargets: { path: string; node: StmtNS.FromImport }[];
   boundNames: Set<string>;
 }
 
 function splitStatements(
-  source: string,
+  source: MappedSource,
   statements: StmtNS.Stmt[],
   currentPath: string,
 ): SplitStatements {
-  const pieces: string[] = [];
+  const pieces: MappedSource[] = [];
   const level0Imports: Level0Import[] = [];
-  const localImportTargets: string[] = [];
+  const localImportTargets: { path: string; node: StmtNS.FromImport }[] = [];
   for (const stmt of statements) {
     if (isFromImport(stmt)) {
       if (stmt.level === 0) {
         level0Imports.push({
           text: spanText(source, stmt),
           module: stmt.module.lexeme,
+          node: stmt,
           boundNames: stmt.names.map(spec => (spec.alias ?? spec.name).lexeme),
         });
         continue;
       }
       const targetPath = resolveLocalModulePath(currentPath, stmt.level, stmt.module.lexeme);
-      localImportTargets.push(targetPath);
+      localImportTargets.push({ path: targetPath, node: stmt });
       const exportsVar = exportsVarName(targetPath);
       for (const spec of stmt.names) {
         const bound = (spec.alias ?? spec.name).lexeme;
         pieces.push(
-          `${bound} = ${ACCESS_HELPER_NAME}(${exportsVar}, ${JSON.stringify(spec.name.lexeme)})`,
+          source.anchor(
+            `${bound} = ${ACCESS_HELPER_NAME}(${exportsVar}, ${JSON.stringify(spec.name.lexeme)})`,
+            spec.name.indexInSource,
+            spec.name.indexInSource + spec.name.lexeme.length,
+          ),
         );
       }
       continue;
@@ -311,7 +315,7 @@ function splitStatements(
     pieces.push(spanText(source, stmt));
   }
   return {
-    bodyText: pieces.join("\n"),
+    bodyText: MappedSource.join(pieces, "\n"),
     level0Imports,
     localImportTargets,
     boundNames: topLevelBoundNames(statements),
@@ -330,9 +334,9 @@ interface BundleState {
   inProgress: Set<string>;
   /** Each newly-bundled file's `def ... / __exports_x__ = ...` text, in
    * dependency order (a dependency's block always precedes its importer's). */
-  moduleDefs: string[];
+  moduleDefs: MappedSource[];
   /** Every hoisted level-0 FromImport's own verbatim text, file-visit order. */
-  hoistedImports: string[];
+  hoistedImports: MappedSource[];
   /** Bound name -> the level-0 module it was hoisted from, for every
    * hoisted import so far in this pass. Every bundled file shares one flat
    * global scope once flattened, so two files importing the same name from
@@ -342,19 +346,52 @@ interface BundleState {
   needsAccessHelper: boolean;
 }
 
+function localImportFailure(
+  message: string,
+  source: MappedSource,
+  node: StmtNS.FromImport,
+): LocalImportError {
+  const error = new LocalImportError(message);
+  rememberDiagnosticSource(
+    error,
+    { map: source, bundled: true },
+    {
+      start: node.module.indexInSource,
+      end: node.module.indexInSource + node.module.lexeme.length,
+    },
+  );
+  return error;
+}
+
 async function bundleFile(
   state: BundleState,
   source: string,
   path: string,
 ): Promise<SplitStatements> {
   const script = source.endsWith("\n") ? source : source + "\n";
-  const ast = parse(script);
-  const split = splitStatements(script, ast.statements, path);
+  let ast;
+  try {
+    ast = parse(script);
+  } catch (error) {
+    rememberDiagnosticSource(error, {
+      map: MappedSource.file(path, source),
+      bundled: true,
+      originalFileName: path,
+    });
+    throw error;
+  }
+  const mapped = MappedSource.join([
+    MappedSource.file(path, source),
+    MappedSource.generated(source.endsWith("\n") ? "" : "\n"),
+  ]);
+  const split = splitStatements(mapped, ast.statements, path);
 
   if (split.localImportTargets.length > 0 && state.variant < 2) {
-    throw new LocalImportError(
+    throw localImportFailure(
       "local file imports ('from .module import name') require SICPy §2 or higher — they use " +
         "pair/list (linked lists) to pass a file's exports to whatever imports from it.",
+      mapped,
+      split.localImportTargets[0].node,
     );
   }
 
@@ -362,37 +399,47 @@ async function bundleFile(
     for (const bound of imp.boundNames) {
       const previous = state.hoistedBindings.get(bound);
       if (previous !== undefined && previous !== imp.module) {
-        throw new LocalImportError(
+        throw localImportFailure(
           `conflicting imports of '${bound}': one file imports it from module '${previous}', ` +
             `another from module '${imp.module}'. Bundled files share one global scope, so use ` +
             "an alias (`as ...`) to disambiguate.",
+          mapped,
+          imp.node,
         );
       }
       state.hoistedBindings.set(bound, imp.module);
     }
-    if (!state.hoistedImports.includes(imp.text)) state.hoistedImports.push(imp.text);
+    if (!state.hoistedImports.some(item => item.text === imp.text.text))
+      state.hoistedImports.push(imp.text);
   }
   if (split.localImportTargets.length > 0) state.needsAccessHelper = true;
 
   state.inProgress.add(path);
   try {
-    for (const targetPath of split.localImportTargets) {
+    for (const { path: targetPath, node } of split.localImportTargets) {
       if (state.available.has(exportsVarName(targetPath))) continue;
       if (state.inProgress.has(targetPath)) {
-        throw new LocalImportError(
+        throw localImportFailure(
           `cannot import '${targetPath}': circular import (it is already being imported)`,
+          mapped,
+          node,
         );
       }
       const targetSource = await state.fileGetter(targetPath);
       if (targetSource === undefined) {
-        throw new LocalImportError(`Module "${targetPath}" not found.`);
+        throw localImportFailure(`Module "${targetPath}" not found.`, mapped, node);
       }
       const targetSplit = await bundleFile(state, targetSource, targetPath);
       const fnName = moduleFnName(targetPath);
       const exportsVar = exportsVarName(targetPath);
       state.moduleDefs.push(
-        `def ${fnName}():\n${indentBlock(targetSplit.bodyText)}\n${INDENT}return ${buildReturnExpr(targetSplit.boundNames)}\n\n` +
-          `${exportsVar} = ${fnName}()\n`,
+        MappedSource.join([
+          MappedSource.generated(`def ${fnName}():\n`),
+          indentBlock(targetSplit.bodyText),
+          MappedSource.generated(
+            `\n${INDENT}return ${buildReturnExpr(targetSplit.boundNames)}\n\n${exportsVar} = ${fnName}()\n`,
+          ),
+        ]),
       );
       state.available.add(exportsVar);
     }
@@ -422,10 +469,29 @@ export async function bundleLocalImports(
   variant: number,
   priorGlobalNames: Set<string> = new Set(),
 ): Promise<string> {
+  return (
+    await bundleLocalImportsWithSourceMap(
+      entrypointSource,
+      entrypointPath,
+      fileGetter,
+      variant,
+      priorGlobalNames,
+    )
+  ).text;
+}
+
+/** Bundles local imports with original-file positions. Generated support code has no original position. */
+export async function bundleLocalImportsWithSourceMap(
+  entrypointSource: string,
+  entrypointPath: string,
+  fileGetter: LocalFileGetter,
+  variant: number,
+  priorGlobalNames: Set<string> = new Set(),
+): Promise<MappedSource> {
   const script = entrypointSource.endsWith("\n") ? entrypointSource : entrypointSource + "\n";
   const ast = parse(script);
   if (!ast.statements.some(s => isFromImport(s) && s.level > 0)) {
-    return entrypointSource;
+    return MappedSource.file(entrypointPath, entrypointSource);
   }
 
   const state: BundleState = {
@@ -440,13 +506,13 @@ export async function bundleLocalImports(
   };
   const entrypointSplit = await bundleFile(state, entrypointSource, entrypointPath);
 
-  const parts: string[] = [];
+  const parts: MappedSource[] = [];
   parts.push(...state.hoistedImports);
   if (state.needsAccessHelper && !priorGlobalNames.has(ACCESS_HELPER_NAME)) {
-    parts.push(ALIASES_SRC);
-    parts.push(ACCESS_HELPER_SRC);
+    parts.push(MappedSource.generated(ALIASES_SRC));
+    parts.push(MappedSource.generated(ACCESS_HELPER_SRC));
   }
   parts.push(...state.moduleDefs);
   parts.push(entrypointSplit.bodyText);
-  return parts.join("\n") + "\n";
+  return MappedSource.join([MappedSource.join(parts, "\n"), MappedSource.generated("\n")]);
 }

@@ -26,7 +26,7 @@
 
 import {
   type StepNode,
-  clone,
+  cloneStepNode,
   emptyList,
   identifier,
   isEmptyList,
@@ -496,7 +496,7 @@ function applyLibrary(name: string, fn: StepNode, args: StepNode[]): StepNode {
   if (params.length !== args.length) {
     typeError(`${name}() takes ${params.length} argument(s) but ${args.length} were given`);
   }
-  let body = clone(fn.body as StepNode);
+  let body = cloneStepNode(fn.body as StepNode);
   params.forEach((param, index) => {
     body = substitute(body, param, args[index]);
   });

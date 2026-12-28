@@ -211,9 +211,7 @@ export async function stepNodeToModule(
       // real second element. isProperLlist (true only for a chain that actually terminates in
       // None) tells that case apart from a raw 2-element list like [1, 2], which falls through
       // unchanged below.
-      const flatElements = isProperLlist(node)
-        ? flattenProperLlist(node)
-        : (node.elements as StepNode[]);
+      const flatElements = isProperLlist(node) ? flattenProperLlist(node) : node.elements;
       const elements = await Promise.all(
         flatElements.map(el => stepNodeToModule(evaluator, el, applyPythonCallable)),
       );
@@ -330,7 +328,7 @@ function collectGeneratedFunctions(node: StepNode, out: StepNode[]): void {
   if (node.type === "ModuleFunction") {
     out.push(node);
   } else if (node.type === "ArrayExpression") {
-    for (const el of node.elements as StepNode[]) collectGeneratedFunctions(el, out);
+    for (const el of node.elements) collectGeneratedFunctions(el, out);
   }
 }
 
@@ -435,6 +433,7 @@ export async function resolveImports(
   evaluator: IDataHandler | undefined,
   program: StepNode,
 ): Promise<StepNode> {
+  if (program.type !== "Program") throw new TypeError("Expected a stepper Program node");
   const imports = fileInput.statements.filter(
     (s): s is StmtNS.FromImport => s.kind === "FromImport",
   );
@@ -473,7 +472,7 @@ export async function resolveImports(
   // longer depends on this, though: once attached, each ImportStatement's bindings are substituted in
   // by reduce.ts strictly in the order statements actually step, which is program order by
   // construction.
-  const body = (program.body as StepNode[]).slice();
+  const body = program.body.slice();
   for (let i = 0; i < fileInput.statements.length; i++) {
     if (fileInput.statements[i].kind !== "FromImport") continue;
     const stmt = fileInput.statements[i] as StmtNS.FromImport;

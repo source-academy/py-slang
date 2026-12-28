@@ -15,15 +15,63 @@
 import { toPythonFloat } from "../../stdlib/utils";
 import { PyComplexNumber } from "../../types/value-types";
 
-/** A single estree-shaped stepper node. Plain JSON: a `type` discriminator plus child fields. */
-export interface StepNode {
-  type: string;
-  /** Set by `translate.ts` when the source statement was flagged by `markBreakpoints` (a gutter
-   * click resolved to its closest enclosing statement — see `../../breakpoints.ts`). Checked by
-   * `reduce.ts` alongside its existing `breakpoint()`-call detection. */
+interface StepMetadata {
   hasBreakpoint?: boolean;
   [key: string]: unknown;
 }
+
+/** Plain stepper nodes with typed child fields; metadata remains available to the host renderer. */
+export type StepNode = StepMetadata &
+  (
+    | { type: "Literal"; value: unknown; raw: string; pyFloat?: boolean }
+    | { type: "Identifier"; name: string }
+    | { type: "Builtin"; name: string; hoverText: string }
+    | { type: "Program" | "BlockStatement"; body: StepNode[] }
+    | { type: "ExpressionStatement"; expression: StepNode }
+    | { type: "ArrayExpression"; elements: StepNode[] }
+    | {
+        type: "BinaryExpression" | "LogicalExpression";
+        operator: string;
+        left: StepNode;
+        right: StepNode;
+      }
+    | { type: "UnaryExpression"; operator: string; argument: StepNode }
+    | { type: "ConditionalExpression"; test: StepNode; consequent: StepNode; alternate: StepNode }
+    | { type: "ArrowFunctionExpression"; params: StepNode[]; body: StepNode }
+    | { type: "FunctionDeclaration"; id: StepNode; params: StepNode[]; body: StepNode }
+    | {
+        type: "CallExpression";
+        callee: StepNode;
+        arguments: StepNode[];
+        sourceStart?: number;
+        sourceEnd?: number;
+      }
+    | { type: "ReturnStatement"; argument: StepNode | null }
+    | { type: "IfStatement"; test: StepNode; consequent: StepNode; alternate: StepNode | null }
+    | { type: "VariableDeclaration"; kind: string; declarations: StepNode[] }
+    | { type: "VariableDeclarator"; id: StepNode; init: StepNode }
+    | { type: "PassStatement" }
+    | {
+        type: "ImportStatement";
+        raw: string;
+        names: string[];
+        bindings?: { name: string; value: StepNode }[];
+      }
+    | { type: "Opaque"; label: string; handle: unknown; dataUrl?: string }
+    | {
+        type: "ModuleFunction";
+        name: string;
+        closure: unknown;
+        minArgs: number;
+        isVararg: boolean;
+        hoverText: string;
+      }
+  );
+
+type FunctionStepNode = Extract<
+  StepNode,
+  { type: "ArrowFunctionExpression" | "FunctionDeclaration" }
+>;
 
 /* -------------------------------------------------------------------------- */
 /*                               Constructors                                 */
@@ -150,9 +198,8 @@ export function numberLiteral(n: number, pyFloat: boolean): StepNode {
 /**
  * A Python `complex` value: a plain `{real, imag}` pair, deliberately *not* a class instance (unlike
  * py-slang's own `PyComplexNumber`, which the real evaluator uses) — every {@link StepNode} must stay a
- * plain, structured-clone-able object with no methods (see the module doc comment), and {@link clone}
- * would silently strip a class instance's prototype (and so its methods) on the very first
- * substitution. Arithmetic on this shape lives in `reduce.ts` (mirroring how `intBinary`/`floatBinary`
+ * plain object with no methods (see the module doc comment). {@link cloneStepNode} rejects class
+ * instances during substitution. Arithmetic on this shape lives in `reduce.ts` (mirroring how `intBinary`/`floatBinary`
  * sit there rather than in this module), next to the other binary-operator contractions.
  */
 export interface ComplexValue {
@@ -241,14 +288,14 @@ export function isValue(node: StepNode): boolean {
     case "ModuleFunction":
       return true;
     case "ArrayExpression":
-      return (node.elements as StepNode[]).every(isValue);
+      return node.elements.every(isValue);
     default:
       return false;
   }
 }
 
 /** A callable function value produced by a `lambda` or a single-`return` `def`. */
-export function isFunctionValue(node: StepNode): boolean {
+export function isFunctionValue(node: StepNode): node is FunctionStepNode {
   return node.type === "ArrowFunctionExpression" || node.type === "FunctionDeclaration";
 }
 
@@ -267,7 +314,7 @@ export function isResultValue(node: StepNode): boolean {
     case "ModuleFunction":
       return true;
     case "ArrayExpression":
-      return (node.elements as StepNode[]).every(isResultValue);
+      return node.elements.every(isResultValue);
     default:
       return false;
   }
@@ -275,7 +322,7 @@ export function isResultValue(node: StepNode): boolean {
 
 /** Whether `node` is a pair (a two-element `ArrayExpression`). See {@link pairNode}. */
 export function isPairNode(node: StepNode): boolean {
-  return node.type === "ArrayExpression" && (node.elements as StepNode[]).length === 2;
+  return node.type === "ArrayExpression" && node.elements.length === 2;
 }
 
 /** Whether `node` is the empty linked list `None`. See {@link emptyList}. */
@@ -287,30 +334,36 @@ export function isEmptyList(node: StepNode): boolean {
 /*                               Cloning                                       */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Deep-clones a stepper node, producing fresh object identities throughout. Used when substituting a
- * value into several occurrences so that each occurrence is a distinct object (markers and node-id
- * assignment rely on the per-step AST being a proper tree).
- */
-export function clone<T>(value: T, seen: Map<object, unknown> = new Map()): T {
-  if (value !== null && typeof value === "object") {
-    // Cyclic values (see {@link tieKnot}) clone to cyclic copies instead of recursing forever.
-    const prior = seen.get(value);
-    if (prior !== undefined) return prior as T;
-    if (Array.isArray(value)) {
-      const arr: unknown[] = [];
-      seen.set(value, arr);
-      for (const v of value) arr.push(clone(v, seen));
-      return arr as unknown as T;
-    }
-    const out: Record<string, unknown> = {};
-    seen.set(value, out);
-    for (const key of Object.keys(value)) {
-      out[key] = clone((value as Record<string, unknown>)[key], seen);
-    }
-    return out as T;
+/** Copies enumerable string properties of a stepper node. Keeps cycles, shared references, and function identity; rejects non-plain objects. */
+export function cloneStepNode(value: StepNode): StepNode {
+  return cloneStepData(value, new Map()) as StepNode;
+}
+
+function cloneStepData(value: unknown, seen: Map<object, unknown>): unknown {
+  if (value === null || typeof value !== "object") return value;
+  const prior = seen.get(value);
+  if (prior !== undefined) return prior;
+  if (Array.isArray(value)) {
+    const array: unknown[] = [];
+    seen.set(value, array);
+    for (const item of value) array.push(cloneStepData(item, seen));
+    return array;
   }
-  return value;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError("Stepper data must contain only plain objects and arrays");
+  }
+  const result: Record<string, unknown> = {};
+  seen.set(value, result);
+  for (const key of Object.keys(value)) {
+    Object.defineProperty(result, key, {
+      value: cloneStepData(Reflect.get(value, key), seen),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return result;
 }
 
 const KNOT = "\u0000knot";
@@ -477,15 +530,15 @@ function freeNamesOf(node: StepNode): Set<string> {
     case "Identifier":
       return new Set([String(node.name)]);
     case "ArrowFunctionExpression": {
-      const names = freeNames(node.body as StepNode);
+      const names = freeNames(node.body);
       paramNames(node).forEach(p => names.delete(p));
       return names;
     }
     case "FunctionDeclaration": {
-      const names = freeNames(node.body as StepNode);
-      names.delete(String((node.id as StepNode).name));
+      const names = freeNames(node.body);
+      names.delete(String(node.id.name));
       paramNames(node).forEach(p => names.delete(p));
-      assignedNamesOf(node.body as StepNode).forEach(n => names.delete(n));
+      assignedNamesOf(node.body).forEach(n => names.delete(n));
       return names;
     }
     default: {
@@ -562,15 +615,14 @@ function freshName(base: string, used: ReadonlySet<string>): string {
  * happens to share the name, left untouched) — the same shadow rule {@link substituteOrTag} itself
  * already applies. Used by {@link avoidCapture}.
  */
-function renameOwnBinding(node: StepNode, before: string, after: string): StepNode {
-  const params = ((node.params as StepNode[]) ?? []).map(p =>
-    p.name === before ? { ...p, name: after } : p,
-  );
-  const id =
-    node.type === "FunctionDeclaration" && (node.id as StepNode).name === before
-      ? { ...(node.id as StepNode), name: after }
-      : node.id;
-  return { ...node, params, id, body: renameShadowAware(node.body as StepNode, before, after) };
+function renameOwnBinding(node: FunctionStepNode, before: string, after: string): FunctionStepNode {
+  const params = node.params.map(p => (p.name === before ? { ...p, name: after } : p));
+  const body = renameShadowAware(node.body, before, after);
+  if (node.type === "FunctionDeclaration") {
+    const id = node.id.name === before ? { ...node.id, name: after } : node.id;
+    return { ...node, params, id, body };
+  }
+  return { ...node, params, body };
 }
 
 /** The scope-respecting recursive half of {@link renameOwnBinding}. Unlike {@link substituteOrTag},
@@ -596,9 +648,9 @@ function renameShadowAwareOf(node: StepNode, before: string, after: string): Ste
       return mapChildren(node, child => renameShadowAware(child, before, after));
     case "FunctionDeclaration":
       if (
-        (node.id as StepNode).name === before ||
+        node.id.name === before ||
         paramNames(node).includes(before) ||
-        assignedNamesOf(node.body as StepNode).has(before)
+        assignedNamesOf(node.body).has(before)
       ) {
         return node;
       }
@@ -627,10 +679,10 @@ function renameShadowAwareOf(node: StepNode, before: string, after: string): Ste
  *              # because `g`'s own parameter `y` silently captured it once `f` was substituted in.
  * ```
  */
-function avoidCapture(node: StepNode, value: StepNode): StepNode {
+function avoidCapture(node: FunctionStepNode, value: StepNode): FunctionStepNode {
   const bound =
     node.type === "FunctionDeclaration"
-      ? new Set([...paramNames(node), ...assignedNamesOf(node.body as StepNode)])
+      ? new Set([...paramNames(node), ...assignedNamesOf(node.body)])
       : new Set(paramNames(node));
   const captured = Array.from(freeNames(value)).filter(n => bound.has(n));
   if (captured.length === 0) return node;
@@ -667,30 +719,30 @@ function substituteOrTagOf(
   switch (node.type) {
     case "Identifier":
       if (node.name !== name) return node;
-      return tagOnly ? { ...node, unboundLocal: true } : clone(value);
+      return tagOnly ? { ...node, unboundLocal: true } : cloneStepNode(value);
     case "ArrowFunctionExpression": {
       if (paramNames(node).includes(name)) return node;
       const avoided = avoidCapture(node, value);
-      return { ...avoided, body: substituteOrTag(avoided.body as StepNode, name, value, tagOnly) };
+      return { ...avoided, body: substituteOrTag(avoided.body, name, value, tagOnly) };
     }
     case "FunctionDeclaration": {
-      if ((node.id as StepNode).name === name || paramNames(node).includes(name)) return node;
-      if (!tagOnly && assignedNamesOf(node.body as StepNode).has(name)) {
+      if (node.id.name === name || paramNames(node).includes(name)) return node;
+      if (!tagOnly && assignedNamesOf(node.body).has(name)) {
         // `name` is reassigned somewhere later in this very body: it's local to the *whole* function
         // (Python's own rule), so the outer `value` must not be substituted in here at all — but reads
         // of it before that later assignment are real, so tag them `unboundLocal` instead of leaving
         // them indistinguishable from a name that's never bound anywhere.
-        return { ...node, body: markUnassignedLocal(node.body as StepNode, name) };
+        return { ...node, body: markUnassignedLocal(node.body, name) };
       }
       const avoided = avoidCapture(node, value);
-      return { ...avoided, body: substituteOrTag(avoided.body as StepNode, name, value, tagOnly) };
+      return { ...avoided, body: substituteOrTag(avoided.body, name, value, tagOnly) };
     }
     case "VariableDeclarator":
-      return { ...node, init: substituteOrTag(node.init as StepNode, name, value, tagOnly) };
+      return { ...node, init: substituteOrTag(node.init, name, value, tagOnly) };
     case "Program":
     case "BlockStatement": {
       let shadowed = false;
-      const newBody = (node.body as StepNode[]).map(stmt => {
+      const newBody = node.body.map(stmt => {
         if (shadowed) return stmt;
         const substituted = substituteOrTag(stmt, name, value, tagOnly);
         if (declaredNamesOf(stmt).includes(name)) shadowed = true;
@@ -725,12 +777,6 @@ export function substituteRest(rest: StepNode[], name: string, value: StepNode):
 export interface MarkedBuiltins {
   ast: StepNode;
   correspondence: Map<StepNode, StepNode>;
-}
-
-/** Whether `node` is a named-value-able function shape — the two cases `functionValues`
- * (`syntaxProfile.ts`) already knows how to collapse to a mu-term with a hover popover. */
-function isFunctionValueShape(node: StepNode): boolean {
-  return node.type === "ArrowFunctionExpression" || node.type === "FunctionDeclaration";
 }
 
 /**
@@ -850,13 +896,13 @@ export function markBuiltins(
         if (bound.has(name) || libraryPath.has(name)) return record(node);
         const resolved = resolveDisplayValue(name);
         if (resolved === undefined) return record(node);
-        if (!isFunctionValueShape(resolved)) return record(resolved);
+        if (!isFunctionValue(resolved)) return record(resolved);
         // See the doc comment above: a library template's own body starts a fresh lexical scope (just
         // its own params/name, not the caller's `bound`), inheriting only the library recursion guard.
         const inner = innerBound(resolved, name, new Set());
         const innerLibraryPath = new Set(libraryPath);
         innerLibraryPath.add(name);
-        const body = walk(resolved.body as StepNode, inner, innerLibraryPath);
+        const body = walk(resolved.body, inner, innerLibraryPath);
         return record({ ...resolved, name, body });
       }
       case "ArrowFunctionExpression": {
@@ -865,19 +911,19 @@ export function markBuiltins(
           typeof node.name === "string" ? node.name : undefined,
           bound,
         );
-        const body = walk(node.body as StepNode, inner, libraryPath);
+        const body = walk(node.body, inner, libraryPath);
         return record(body === node.body ? node : { ...node, body });
       }
       case "FunctionDeclaration": {
-        const inner = innerBound(node, String((node.id as StepNode).name), bound);
-        const body = walk(node.body as StepNode, inner, libraryPath);
+        const inner = innerBound(node, String(node.id.name), bound);
+        const body = walk(node.body, inner, libraryPath);
         return record(body === node.body ? node : { ...node, body });
       }
       case "VariableDeclaration": {
         // Mirrors `substitute`'s own "VariableDeclarator" case: only `init` is a reference position —
         // `id` is the declaration's own target, never something to relabel (matching how a
         // `FunctionDeclaration`'s `id` is likewise never walked, just above).
-        const decl = (node.declarations as StepNode[])[0];
+        const decl = node.declarations[0];
         const init = walk(decl.init as StepNode, bound, libraryPath);
         if (init === decl.init) return record(node);
         return record({ ...node, declarations: [{ ...decl, init }] });
@@ -886,7 +932,7 @@ export function markBuiltins(
       case "BlockStatement": {
         const scoped = new Set(bound);
         let changed = false;
-        const newBody = (node.body as StepNode[]).map(stmt => {
+        const newBody = node.body.map(stmt => {
           const walked = walk(stmt, scoped, libraryPath);
           if (walked !== stmt) changed = true;
           for (const declared of declaredNamesOf(stmt)) scoped.add(declared);
@@ -914,14 +960,14 @@ export function markBuiltins(
  * builtin's own hover popover while the import statement is still present in the body (py-slang#415,
  * py-slang#417). Empty for anything else (an expression statement, `if`, `pass`, `return`, ...). */
 function declaredNamesOf(stmt: StepNode): string[] {
-  if (stmt.type === "FunctionDeclaration") return [String((stmt.id as StepNode).name)];
+  if (stmt.type === "FunctionDeclaration") return [String(stmt.id.name)];
   if (stmt.type === "VariableDeclaration") {
-    const id = (stmt.declarations as StepNode[])[0].id as StepNode;
+    const id = stmt.declarations[0].id as StepNode;
     if (id.type === "Identifier") return [String(id.name)];
     return [];
   }
   if (stmt.type === "ImportStatement") {
-    return (stmt.names as string[] | undefined) ?? [];
+    return stmt.names ?? [];
   }
   return [];
 }
@@ -941,10 +987,10 @@ export function assignedNamesOf(node: StepNode): Set<string> {
   const walk = (stmt: StepNode): void => {
     for (const declared of declaredNamesOf(stmt)) names.add(declared);
     if (stmt.type === "BlockStatement") {
-      (stmt.body as StepNode[]).forEach(walk);
+      stmt.body.forEach(walk);
     } else if (stmt.type === "IfStatement") {
-      walk(stmt.consequent as StepNode);
-      if (stmt.alternate) walk(stmt.alternate as StepNode);
+      walk(stmt.consequent);
+      if (stmt.alternate) walk(stmt.alternate);
     }
   };
   walk(node);
@@ -984,21 +1030,21 @@ function unparseNode(node: StepNode): string {
       return String(node.name);
     case "BinaryExpression":
     case "LogicalExpression":
-      return `${unparse(node.left as StepNode)} ${node.operator} ${unparse(node.right as StepNode)}`;
+      return `${unparse(node.left)} ${node.operator} ${unparse(node.right)}`;
     case "UnaryExpression":
-      return `${node.operator}${unparse(node.argument as StepNode)}`;
+      return `${node.operator}${unparse(node.argument)}`;
     case "ConditionalExpression":
-      return `${unparse(node.consequent as StepNode)} if ${unparse(node.test as StepNode)} else ${unparse(node.alternate as StepNode)}`;
+      return `${unparse(node.consequent)} if ${unparse(node.test)} else ${unparse(node.alternate)}`;
     case "CallExpression":
-      return `${unparse(node.callee as StepNode)}(${(node.arguments as StepNode[]).map(unparse).join(", ")})`;
+      return `${unparse(node.callee)}(${node.arguments.map(unparse).join(", ")})`;
     case "ArrowFunctionExpression":
       return node.name
         ? String(node.name)
-        : `lambda ${(node.params as StepNode[]).map(unparse).join(", ")}: ${unparse(node.body as StepNode)}`;
+        : `lambda ${node.params.map(unparse).join(", ")}: ${unparse(node.body)}`;
     case "FunctionDeclaration":
-      return String((node.id as StepNode).name);
+      return String(node.id.name);
     case "ArrayExpression":
-      return `[${(node.elements as StepNode[]).map(unparse).join(", ")}]`;
+      return `[${node.elements.map(unparse).join(", ")}]`;
     case "Opaque":
       return `<${node.label}>`;
     case "ModuleFunction":

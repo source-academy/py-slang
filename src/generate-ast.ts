@@ -228,7 +228,7 @@ export class AstWriter {
     this.writeSingleLine("this.startToken = startToken;");
     this.writeSingleLine("this.endToken = endToken;");
     this.writeSingleLine("}");
-    this.writeSingleLine("abstract accept(visitor: Visitor<any>): any;");
+    this.writeSingleLine("abstract accept<T>(visitor: Visitor<T>): T;");
     this.writeSingleLine("}");
 
     // Classes
@@ -276,7 +276,7 @@ export class AstWriter {
     }
     this.writeSingleLine("}");
     // Visitor pattern
-    this.writeSingleLine("override accept(visitor: Visitor<any>): any {");
+    this.writeSingleLine("override accept<T>(visitor: Visitor<T>): T {");
     this.writeSingleLine(`return visitor.visit${name}${baseClass}(this)`);
     this.writeSingleLine("}");
     this.writeSingleLine("}");

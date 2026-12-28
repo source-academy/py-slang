@@ -260,10 +260,13 @@ export async function loadChunkImports(
   if (imports.length === 0) return {};
 
   if (!ModuleLoaderRunnerPlugin.instance) {
-    throw new Py2JsRuntimeError(
-      "SystemError",
-      "py2js: ModuleLoaderRunnerPlugin is not initialized (no module loader registered)",
-    );
+    const message =
+      "py2js: ModuleLoaderRunnerPlugin is not initialized (no module loader registered)";
+    throw new Py2JsRuntimeError("SystemError", message, {
+      message,
+      start: imports[0].module.indexInSource,
+      end: imports[0].module.indexInSource + imports[0].module.lexeme.length,
+    });
   }
   const loader = ModuleLoaderRunnerPlugin.instance;
 
@@ -274,7 +277,13 @@ export async function loadChunkImports(
         try {
           return [moduleName, await loader.requestModule(moduleName)] as const;
         } catch {
-          throw new Py2JsRuntimeError("ModuleNotFoundError", `Module "${moduleName}" not found.`);
+          const node = imports.find(item => item.module.lexeme === moduleName)!;
+          const message = `Module "${moduleName}" not found.`;
+          throw new Py2JsRuntimeError("ModuleNotFoundError", message, {
+            message,
+            start: node.module.indexInSource,
+            end: node.module.indexInSource + node.module.lexeme.length,
+          });
         }
       }),
     ),
@@ -287,10 +296,12 @@ export async function loadChunkImports(
     for (const spec of node.names) {
       const exportValue = exports.get(spec.name.lexeme);
       if (exportValue === undefined) {
-        throw new Py2JsRuntimeError(
-          "ImportError",
-          `cannot import name '${spec.name.lexeme}' from '${moduleName}'`,
-        );
+        const message = `cannot import name '${spec.name.lexeme}' from '${moduleName}'`;
+        throw new Py2JsRuntimeError("ImportError", message, {
+          message,
+          start: spec.name.indexInSource,
+          end: spec.name.indexInSource + spec.name.lexeme.length,
+        });
       }
       const bound = (spec.alias ?? spec.name).lexeme;
       bindings[bound] = await moduleToPython(rt, dh, exportValue, spec.name.lexeme);

@@ -1,3 +1,4 @@
+import type { RawSourceDiagnostic } from "../errors/sourceDiagnostics";
 import { getFullLine } from "../errors";
 
 /**
@@ -12,11 +13,23 @@ function underline(
   start: number,
   current: number,
   message: string,
-): { lineIndex: number; fullLine: string; indent: number; hint: string } {
+): {
+  lineIndex: number;
+  fullLine: string;
+  indent: number;
+  hint: string;
+  diagnostic: RawSourceDiagnostic;
+} {
   const { lineIndex, fullLine, lineStart } = getFullLine(source, start);
   const indent = start - lineStart;
   const hint = " ".repeat(indent) + "^".repeat(current - start) + ` ${message}`;
-  return { lineIndex, fullLine, indent: indent + (current - start), hint };
+  return {
+    lineIndex,
+    fullLine,
+    indent: indent + (current - start),
+    hint,
+    diagnostic: { start, end: current, message },
+  };
 }
 
 export namespace ResolverErrors {
@@ -24,7 +37,13 @@ export namespace ResolverErrors {
     line: number;
     col: number;
 
-    constructor(name: string, message: string, line: number, col: number) {
+    constructor(
+      name: string,
+      message: string,
+      line: number,
+      col: number,
+      readonly diagnostic?: RawSourceDiagnostic,
+    ) {
       super(`${name} at line ${line}
                    ${message}`);
       this.line = line;
@@ -54,22 +73,28 @@ export namespace ResolverErrors {
         hint +=
           "\n" + " ".repeat(underlined.indent) + ` Perhaps you meant to type '${suggestion}'?`;
       }
+      const diagnostic = {
+        ...underlined.diagnostic,
+        message:
+          underlined.diagnostic.message +
+          (suggestion === null ? "" : ` Perhaps you meant to type '${suggestion}'?`),
+      };
       const name = "NameNotFoundError";
-      super(name, "\n" + fullLine + "\n" + hint, lineIndex, col);
+      super(name, "\n" + fullLine + "\n" + hint, lineIndex, col, diagnostic);
       this.name = "NameNotFoundError";
     }
   }
 
   export class NameReassignmentError extends BaseResolverError {
     constructor(line: number, col: number, source: string, start: number, current: number) {
-      const { lineIndex, fullLine, hint } = underline(
+      const { lineIndex, fullLine, hint, diagnostic } = underline(
         source,
         start,
         current,
         "A name has been reassigned here.",
       );
       const name = "NameReassignmentError";
-      super(name, "\n" + fullLine + "\n" + hint, lineIndex, col);
+      super(name, "\n" + fullLine + "\n" + hint, lineIndex, col, diagnostic);
       this.name = "NameReassignmentError";
     }
   }
@@ -83,28 +108,28 @@ export namespace ResolverErrors {
       start: number,
       current: number,
     ) {
-      const { lineIndex, fullLine, hint } = underline(
+      const { lineIndex, fullLine, hint, diagnostic } = underline(
         source,
         start,
         current,
         `'${name}' is reserved and cannot be redefined.`,
       );
       const errorName = "SyntaxError";
-      super(errorName, "\n" + fullLine + "\n" + hint, lineIndex, col);
+      super(errorName, "\n" + fullLine + "\n" + hint, lineIndex, col, diagnostic);
       this.name = errorName;
     }
   }
 
   export class RangeOutsideForHeaderError extends BaseResolverError {
     constructor(line: number, col: number, source: string, start: number, current: number) {
-      const { lineIndex, fullLine, hint } = underline(
+      const { lineIndex, fullLine, hint, diagnostic } = underline(
         source,
         start,
         current,
         `'range' can only be used in a for-loop header, as in 'for i in range(n):'.`,
       );
       const errorName = "SyntaxError";
-      super(errorName, "\n" + fullLine + "\n" + hint, lineIndex, col);
+      super(errorName, "\n" + fullLine + "\n" + hint, lineIndex, col, diagnostic);
       this.name = errorName;
     }
   }
@@ -118,9 +143,9 @@ export namespace ResolverErrors {
       current: number,
       message: string,
     ) {
-      const { lineIndex, fullLine, hint } = underline(source, start, current, message);
+      const { lineIndex, fullLine, hint, diagnostic } = underline(source, start, current, message);
       const name = "SyntaxError";
-      super(name, "\n" + fullLine + "\n" + hint, lineIndex, col);
+      super(name, "\n" + fullLine + "\n" + hint, lineIndex, col, diagnostic);
       this.name = name;
     }
   }

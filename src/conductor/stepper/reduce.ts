@@ -42,7 +42,7 @@ import {
   type ComplexValue,
   type StepNode,
   assignedNamesOf,
-  clone,
+  cloneStepNode,
   complexLiteral,
   isComplexValue,
   isEmptyList,
@@ -74,7 +74,7 @@ import {
 } from "./builtins";
 import type { StepperContext } from "./context";
 import { formatPrintLlistOutput } from "./lists";
-import { callModuleFunction, type ImportBinding } from "./moduleInterop";
+import { callModuleFunction } from "./moduleInterop";
 
 export interface ReduceResult {
   /**
@@ -625,7 +625,7 @@ function contractLogical(node: StepNode): ReduceResult | null {
   }
   const leftTruthy = left.value === true;
   const takeLeft = op === "and" ? !leftTruthy : leftTruthy;
-  const chosen = clone(takeLeft ? left : right);
+  const chosen = cloneStepNode(takeLeft ? left : right);
   const explanation =
     op === "and"
       ? leftTruthy
@@ -653,7 +653,7 @@ function contractConditional(node: StepNode): ReduceResult | null {
     throw new Error(`TypeError: predicate type must be 'bool', not '${operandTypeName(test)}'`);
   }
   const truthy = test.value === true;
-  const chosen = clone((truthy ? node.consequent : node.alternate) as StepNode);
+  const chosen = cloneStepNode((truthy ? node.consequent : node.alternate) as StepNode);
   const branch = truthy ? "consequent" : "alternative";
   return {
     node: chosen,
@@ -873,7 +873,7 @@ async function contractCall(node: StepNode, context: StepperContext): Promise<Re
     // built-ins' arity message (`checkArity` in ./builtins) for a consistent explanation box.
     const fname =
       callee.type === "FunctionDeclaration"
-        ? String((callee.id as StepNode).name)
+        ? String(callee.id.name)
         : typeof callee.name === "string"
           ? callee.name
           : "<lambda>";
@@ -889,23 +889,23 @@ async function contractCall(node: StepNode, context: StepperContext): Promise<Re
   // `StepperBlockExpression`, so multi-statement bodies (e.g. an `if/else` with `return`s) work.
   let body: StepNode;
   if (callee.type === "ArrowFunctionExpression") {
-    body = callee.body as StepNode;
+    body = callee.body;
   } else {
-    const stmts = (callee.body as StepNode).body as StepNode[];
+    const stmts = callee.body.body as StepNode[];
     body =
       stmts.length >= 1 && stmts[0].type === "ReturnStatement" && stmts[0].argument != null
-        ? (stmts[0].argument as StepNode)
+        ? stmts[0].argument
         : { type: "BlockStatement", body: stmts };
   }
 
-  let result = clone(body);
+  let result = cloneStepNode(body);
   // Bind the function's own name to itself in the body first, so recursive calls resolve (each one
   // stays a compact mu-term; expansion is bounded by the step limit, as in Source). A parameter of
   // the same name shadows it, so skip that case — and `substitute` never descends into the bound
   // copy's own parameter/name, so applying it later re-binds correctly without capture.
   const selfName =
     callee.type === "FunctionDeclaration"
-      ? String((callee.id as StepNode).name)
+      ? String(callee.id.name)
       : typeof callee.name === "string"
         ? callee.name
         : undefined;
@@ -985,31 +985,31 @@ export async function reduceExpr(
       throw new Error(`NameError: name '${name}' is not defined`);
     }
     case "BinaryExpression": {
-      const left = await reduceExpr(node.left as StepNode, context);
+      const left = await reduceExpr(node.left, context);
       if (left) return rebuild(node, "left", left);
-      const right = await reduceExpr(node.right as StepNode, context);
+      const right = await reduceExpr(node.right, context);
       if (right) return rebuild(node, "right", right);
       return contractBinary(node);
     }
     case "LogicalExpression": {
-      const left = await reduceExpr(node.left as StepNode, context);
+      const left = await reduceExpr(node.left, context);
       if (left) return rebuild(node, "left", left);
       return contractLogical(node);
     }
     case "UnaryExpression": {
-      const arg = await reduceExpr(node.argument as StepNode, context);
+      const arg = await reduceExpr(node.argument, context);
       if (arg) return rebuild(node, "argument", arg);
       return contractUnary(node);
     }
     case "ConditionalExpression": {
-      const test = await reduceExpr(node.test as StepNode, context);
+      const test = await reduceExpr(node.test, context);
       if (test) return rebuild(node, "test", test);
       return contractConditional(node);
     }
     case "CallExpression": {
-      const callee = await reduceExpr(node.callee as StepNode, context);
+      const callee = await reduceExpr(node.callee, context);
       if (callee) return rebuild(node, "callee", callee);
-      const args = node.arguments as StepNode[];
+      const args = node.arguments;
       for (let i = 0; i < args.length; i++) {
         const reduced = await reduceExpr(args[i], context);
         if (reduced) return rebuildIndex(node, "arguments", i, reduced);
@@ -1017,7 +1017,7 @@ export async function reduceExpr(
       return contractCall(node, context);
     }
     case "ArrayExpression": {
-      const elements = node.elements as StepNode[];
+      const elements = node.elements;
       for (let i = 0; i < elements.length; i++) {
         const reduced = await reduceExpr(elements[i], context);
         if (reduced) return rebuildIndex(node, "elements", i, reduced);
@@ -1097,7 +1097,7 @@ async function stepHead(
 ): Promise<HeadOutcome> {
   switch (head.type) {
     case "ExpressionStatement": {
-      const expr = head.expression as StepNode;
+      const expr = head.expression;
       // Python's `breakpoint()` is the stepper's analogue of JavaScript's `debugger;`: a no-op
       // statement (like `pass`) that also marks a step the host's breakpoint navigation (the
       // double-arrow) can jump to. Detected here against the *current*, already-substituted tree — a
@@ -1115,9 +1115,9 @@ async function stepHead(
       // built-in call yielding `None`, matching Python's real return value.
       if (
         expr.type === "CallExpression" &&
-        (expr.callee as StepNode).type === "Identifier" &&
-        (expr.callee as StepNode).name === "breakpoint" &&
-        (expr.arguments as StepNode[]).every(isValue)
+        expr.callee.type === "Identifier" &&
+        expr.callee.name === "breakpoint" &&
+        expr.arguments.every(isValue)
       ) {
         return {
           kind: "step",
@@ -1198,7 +1198,7 @@ async function stepHead(
       };
     }
     case "FunctionDeclaration": {
-      const name = String((head.id as StepNode).name);
+      const name = String(head.id.name);
       // Substitute the function as a *named value* (the `name` marker) so each use renders as a
       // mu-term `name` you hover to reveal the body, instead of expanding the body inline. The
       // declaration site keeps its full `def` form (it carries no `name` marker). Mirrors Source.
@@ -1227,7 +1227,7 @@ async function stepHead(
       // reached (py-slang#417) — exactly here. `bindings` is absent (or empty) when no module loader
       // was available at all, in which case this genuinely is a no-op, matching the CSE machine's own
       // `FromImport` evaluator once its `evaluateImports` pass has run.
-      const bindings = (head.bindings as ImportBinding[] | undefined) ?? [];
+      const bindings = head.bindings ?? [];
       let substitutedRest = rest;
       for (const { name, value } of bindings) {
         substitutedRest = substituteRest(substitutedRest, name, value);
@@ -1241,7 +1241,7 @@ async function stepHead(
       };
     }
     case "IfStatement": {
-      const reduced = await reduceExpr(head.test as StepNode, context);
+      const reduced = await reduceExpr(head.test, context);
       if (reduced) {
         // See the identical `hasBreakpoint: false` note in the `ExpressionStatement` case above.
         return {
@@ -1255,7 +1255,7 @@ async function stepHead(
           isBreakpoint: reduced.isBreakpoint,
         };
       }
-      const test = head.test as StepNode;
+      const test = head.test;
       if (!isBoolNode(test)) {
         // Unlike native Python's truthiness, an `if`/`elif` predicate — SICP's term for this, reused
         // in the error message below — requires a genuine `bool` in this dialect (an `elif` is a
@@ -1267,7 +1267,7 @@ async function stepHead(
         throw new Error(`TypeError: predicate type must be 'bool', not '${operandTypeName(test)}'`);
       }
       const truthy = test.value === true;
-      const branch = (truthy ? head.consequent : head.alternate) as StepNode | null;
+      const branch = truthy ? head.consequent : head.alternate;
       const branchBody = branch ? (branch.body as StepNode[]) : [];
       const branchName = truthy ? "if" : "else";
       // The chosen branch is already inlined into `newBody` here, on this same step — the after step
@@ -1297,7 +1297,8 @@ export async function reduceProgram(
   prog: StepNode,
   context: StepperContext = {},
 ): Promise<ReduceResult | null> {
-  const body = prog.body as StepNode[];
+  if (prog.type !== "Program") throw new TypeError("Expected a stepper Program node");
+  const body = prog.body;
   if (body.length === 0) return null;
 
   const head = body[0];
@@ -1350,7 +1351,10 @@ export async function reduceProgram(
  * argument expression (which then reduces in place) — and falling off the end yields Python `None`.
  * Mirrors Source's `StepperBlockExpression`.
  */
-async function reduceBlock(node: StepNode, context: StepperContext): Promise<ReduceResult | null> {
+async function reduceBlock(
+  node: Extract<StepNode, { type: "Program" | "BlockStatement" }>,
+  context: StepperContext,
+): Promise<ReduceResult | null> {
   const none = (): StepNode => literal(null, "None");
   const fallOff = (preRedex: StepNode, isBreakpoint = false): ReduceResult => {
     const result = none();
@@ -1364,7 +1368,7 @@ async function reduceBlock(node: StepNode, context: StepperContext): Promise<Red
     };
   };
 
-  const body = node.body as StepNode[];
+  const body = node.body;
   if (body.length === 0) return fallOff(node); // empty body → None
 
   const head = body[0];

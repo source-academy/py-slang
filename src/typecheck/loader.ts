@@ -1,5 +1,5 @@
 import { TypedPythonChecker, type ProposedChunk } from "./checker";
-import type { WorkerLike } from "./client";
+import { DEFAULT_TIMEOUT_MS, type WorkerLike } from "./client";
 import type { TypeDiagnostic } from "./diagnostics";
 import { TypeCheckerUnavailableError } from "./errors";
 import { opaqueTypeNames } from "./module-description";
@@ -9,23 +9,75 @@ import type { ChunkChecker } from "./typed-chunk";
 /** Where the worker of the Python §4 Typed checker is published: next to the evaluators. */
 export const TYPED_PY4_CHECKER_URL = "https://source-academy.github.io/py-slang/TypedPy4Checker.js";
 
-/**
- * Starts the checker in a browser (or a web worker, as an evaluator is): fetches its script and runs
- * it as a worker from a `blob:` URL. (An evaluator is itself started from a `blob:` URL, so it
- * cannot start a worker from another origin's URL directly; the script is served with
- * `Access-Control-Allow-Origin: *`, as the evaluators are.) The URL of the blob is kept: the worker
- * is started again by the checker for the analysis in the background.
- */
+/** Starts the browser checker. Download and worker initialization each have a 30-second deadline; startup failure releases worker resources. */
 export async function startBrowserChecker(
   url: string = TYPED_PY4_CHECKER_URL,
 ): Promise<TypedPythonChecker> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  const script = await response.text();
-  const blob = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
-  // A Worker has the members that the client uses (`postMessage`, `onmessage`, `onerror`,
-  // `terminate`); only the type of its message event is more than the client asks for.
-  return TypedPythonChecker.start(() => new Worker(blob) as unknown as WorkerLike);
+  const script = new Blob([await downloadChecker(url)], { type: "text/javascript" });
+  return TypedPythonChecker.start(() => createBrowserWorker(script));
+}
+
+async function downloadChecker(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeoutError = new Error(
+    `the type checker script did not load within ${DEFAULT_TIMEOUT_MS} ms`,
+  );
+  const deadline = setTimeout(() => controller.abort(timeoutError), DEFAULT_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    return await response.text();
+  } catch (error) {
+    if (controller.signal.aborted) throw timeoutError;
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    // An HTTP failure can leave a response body unread.
+    controller.abort();
+  }
+}
+
+function createBrowserWorker(script: Blob): WorkerLike {
+  const url = URL.createObjectURL(script);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    URL.revokeObjectURL(url);
+  };
+  let worker: Worker;
+  try {
+    worker = new Worker(url);
+  } catch (error) {
+    release();
+    throw error;
+  }
+  const adapter: WorkerLike = {
+    onmessage: null,
+    onerror: null,
+    postMessage(message, transfer) {
+      worker.postMessage(message, transfer ?? []);
+    },
+    terminate() {
+      worker.onmessage = null;
+      worker.onerror = null;
+      try {
+        worker.terminate();
+      } finally {
+        release();
+      }
+    },
+  };
+  // The first event ends use of this URL; later workers get fresh URLs.
+  worker.onmessage = event => {
+    release();
+    adapter.onmessage?.(event);
+  };
+  worker.onerror = event => {
+    release();
+    adapter.onerror?.(event);
+  };
+  return adapter;
 }
 
 /**
