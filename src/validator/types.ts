@@ -11,6 +11,8 @@ export interface FeatureValidator {
 export class FeatureNotSupportedError extends Error {
   node: ASTNode;
   feature: string;
+  line: number;
+  col: number;
 
   constructor(feature: string, node: ASTNode) {
     const tok = node.startToken;
@@ -20,6 +22,8 @@ export class FeatureNotSupportedError extends Error {
     this.name = "FeatureNotSupportedError";
     this.feature = feature;
     this.node = node;
+    this.line = tok.line;
+    this.col = tok.col;
   }
 }
 
