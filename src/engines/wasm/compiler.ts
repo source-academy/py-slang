@@ -15,6 +15,7 @@ import {
   type IrPass,
   type WasmSessionBuildState,
 } from "./types";
+import type { UserLine } from "./builderGenerator";
 import { APPLY_TABLE_SIZE, SHARED_STATE_GLOBALS } from "./runtime";
 
 const APPLY_SIGNATURE = "(param i32 i32 i32) (result i32 i64)";
@@ -69,7 +70,7 @@ export async function compileScriptToWasmBinary(
   options: CompileOptions,
   groups: Group[],
   /** The parts `script` was put together from: the user's own code, and the prelude in it. */
-  parts?: { code: string; prelude: string },
+  parts?: { code: string; prelude: string; userLine?: UserLine },
 ): Promise<CompileToBinaryResult> {
   const ast = parse(script);
   // Engine-private helpers the WASM prelude calls (see wasmPrelude.ts).
@@ -98,6 +99,7 @@ export async function compileScriptToWasmBinary(
     options.chapter ?? 4,
     options.moduleBindings?.names ?? [],
     options.session,
+    parts?.userLine,
   );
   const passes: IrPass[] = [
     ...(options.irPasses ?? []),

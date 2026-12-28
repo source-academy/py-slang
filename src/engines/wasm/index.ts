@@ -38,6 +38,18 @@ export function splitLeadingImports(code: string): { imports: string; rest: stri
   return { imports: lines.slice(0, i).join("\n"), rest: lines.slice(i).join("\n") };
 }
 
+/** Maps a line of the script `[imports, prelude, rest].join("\n")` to the line of the code that
+ * `imports` and `rest` were split from. */
+export function userLineOfScript(imports: string, prelude: string) {
+  const importLines = imports === "" ? 0 : imports.split("\n").length;
+  const preludeStart = Math.max(importLines, 1) + 1;
+  const restStart = preludeStart + prelude.split("\n").length;
+  return (line: number): number | undefined => {
+    if (line < preludeStart) return line;
+    return line >= restStart ? line - restStart + importLines + 1 : undefined;
+  };
+}
+
 /** The names a block of `from X import a, b as c` lines binds. */
 export function importedNames(imports: string): Set<string> {
   const names = new Set<string>();
@@ -131,6 +143,7 @@ export async function compileToWasmAndRun(
       {
         code,
         prelude,
+        userLine: userLineOfScript(imports, prelude),
       },
     );
     if (!compileResult.ok) {

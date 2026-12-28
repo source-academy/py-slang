@@ -1,3 +1,4 @@
+import { atPositionOf } from "./errors";
 import { STEPPER_DIRECTORY_ID } from "@sourceacademy/common-stepper";
 import { ConductorError, EvaluatorSyntaxError } from "@sourceacademy/conductor/common";
 import { BasicEvaluator, type IRunnerPlugin } from "@sourceacademy/conductor/runner";
@@ -10,7 +11,7 @@ import { asInterfacableEvaluator, GenericDataHandler } from "./GenericDataHandle
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
 import { fetchRunConfig, STEPPER_STEP_CAP } from "./runConfig";
-import { preprocessPython } from "./stepper/preprocess";
+import { findPreprocessError } from "./stepper/preprocess";
 import { PythonStepperRunnerPlugin } from "./stepper/PyStepperRunnerPlugin";
 
 /**
@@ -46,7 +47,7 @@ abstract class PyStepperEvaluatorBase extends BasicEvaluator {
   private readonly stepper: PythonStepperRunnerPlugin;
   private readonly dataHandler: GenericDataHandler;
   /** The selected SICPy sublanguage (1–4). Gates which built-ins preprocessing accepts, so e.g. a
-   * §1 program cannot use the §2 list library — see {@link preprocessPython}. */
+   * §1 program cannot use the §2 list library — see {@link findPreprocessError}. */
   private readonly chapter: number;
 
   protected constructor(conductor: IRunnerPlugin, chapter: number) {
@@ -102,9 +103,9 @@ abstract class PyStepperEvaluatorBase extends BasicEvaluator {
       // stepper — a free name has no meaning in the substitution model. Mirrors Source's
       // `checkProgramForUndefinedVariables`, which likewise blocks stepping rather than faulting
       // mid-reduction. `parse` already covers syntax errors above; this covers name resolution.
-      const preprocessError = preprocessPython(ast, script, this.chapter);
+      const preprocessError = findPreprocessError(ast, script, this.chapter);
       if (preprocessError !== null) {
-        throw new EvaluatorSyntaxError(preprocessError);
+        throw atPositionOf(new EvaluatorSyntaxError(preprocessError.message), preprocessError);
       }
 
       // Push evaluation steps to the host for the Stepper tab — this program's one and only run.
@@ -115,7 +116,7 @@ abstract class PyStepperEvaluatorBase extends BasicEvaluator {
     } catch (error) {
       this.conductor.sendError(
         error instanceof SyntaxError
-          ? new EvaluatorSyntaxError(error.message)
+          ? atPositionOf(new EvaluatorSyntaxError(error.message), error)
           : error instanceof ConductorError
             ? error
             : new ConductorError(error instanceof Error ? error.message : String(error)),

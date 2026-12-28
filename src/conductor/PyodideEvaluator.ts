@@ -157,6 +157,12 @@ export function chapterExpectedNames(chapter: number): string[] {
  * value (`sendResult(undefined)`); anything it prints goes to stdout, piped
  * through pyodide's own stdout hook into `conductor.sendOutput`.
  */
+// The line of the innermost frame of the student's own code in a CPython traceback.
+function lineInChunk(traceback: string): number | undefined {
+  const frame = [...traceback.matchAll(/^ {2}File "<chunk>", line (\d+)/gm)].at(-1);
+  return frame && Number(frame[1]);
+}
+
 abstract class PyodideEvaluatorBase extends BasicEvaluator {
   private readonly pyodide: Promise<PyodideInterface>;
   /** Roots already confirmed importable (stdlib or already installed), so a
@@ -417,7 +423,7 @@ _sa_missing
       ).callPromising(chunk, pyodide.globals);
       return;
     }
-    await pyodide.runPythonAsync(chunk);
+    await pyodide.runPythonAsync(chunk, { filename: "<chunk>" });
   }
 
   /** Every non-dunder name currently bound in the user's global namespace.
@@ -451,7 +457,9 @@ _sa_missing
       await this.runChunk(pyodide, chunk);
       this.conductor.sendResult(undefined);
     } catch (e) {
-      this.conductor.sendError(new EvaluatorError(e));
+      const error = new EvaluatorError(e);
+      error.line ??= lineInChunk(error.message);
+      this.conductor.sendError(error);
     } finally {
       this.currentGlobalNames(pyodide).forEach(name => this.definedNames.add(name));
     }

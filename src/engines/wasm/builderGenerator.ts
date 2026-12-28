@@ -36,6 +36,7 @@ import {
   COMPARISON_OP_FX,
   COMPARISON_OP_TAG,
   CURR_ENV,
+  CURR_LINE,
   DATA_END,
   DEBUG_GET_LIST_ELEMENT_FX,
   DISCARD_SHADOW_STACK_FX,
@@ -97,6 +98,9 @@ interface BuilderVisitor<S, E> extends StmtNS.Visitor<S>, ExprNS.Visitor<E> {
   visit(stmt: StmtNS.Stmt | ExprNS.Expr): S | E;
 }
 
+/** The line of the student's code that a line of the compiled script is, if it is one. */
+export type UserLine = (scriptLine: number) => number | undefined;
+
 export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNumeric> {
   private static readonly encoder = new TextEncoder();
   private static utf8ByteLength(str: string): number {
@@ -126,6 +130,26 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
   private globalDeclarations: Set<string>[] = [new Set()];
   private userFunctions: WasmInstruction[][] = [];
   private forDepth = 0;
+  private readonly userLine: UserLine;
+  // The line of the statement being compiled; undefined in the prelude, which keeps the line
+  // of the call that led into it.
+  private currentLine?: number;
+
+  private setLine(line: number): WasmInstruction {
+    return global.set(CURR_LINE, i32.const(line));
+  }
+
+  // `statements`, each preceded by the setting of its line.
+  private compileStatements(statements: StmtNS.Stmt[]): WasmInstruction[] {
+    const outer = this.currentLine;
+    const compiled = statements.flatMap(statement => {
+      this.currentLine = this.userLine(statement.startToken.line);
+      const code = this.visit(statement);
+      return this.currentLine === undefined ? [code] : [this.setLine(this.currentLine), code];
+    });
+    this.currentLine = outer;
+    return compiled;
+  }
   /** Bound name (alias if given) -> index into the module-binding table the
    * modules.get/modules.call host imports resolve against — the order the
    * evaluator collected the chunk's `from X import ...` bindings in (see
@@ -295,7 +319,9 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     chapter: number,
     moduleBindings: string[] = [],
     session?: WasmSessionBuildState,
+    userLine: UserLine = line => line,
   ) {
+    this.userLine = userLine;
     this.session = session;
     this.strings = session ? [...session.strings] : initialStrings;
     this.initialStringCount = session && !session.first ? this.strings.length : 0;
@@ -369,10 +395,10 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     const hasLastExprForReturn = this.interactiveMode && lastStmt instanceof StmtNS.SimpleExpr;
     const body = hasLastExprForReturn
       ? [
-          ...stmt.statements.slice(0, -1).map(s => this.visit(s)),
+          ...this.compileStatements(stmt.statements.slice(0, -1)),
           wasm.call(GET_LAST_EXPR_RESULT_FX).args(this.visit(lastStmt.expression)),
         ]
-      : [...stmt.statements.map(s => this.visit(s)), wasm.call(MAKE_NONE_FX)];
+      : [...this.compileStatements(stmt.statements), wasm.call(MAKE_NONE_FX)];
 
     // collect all strings
     const strings: WasmData[] = [];
@@ -491,6 +517,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
         wasm.global(SHADOW_STACK_TOP, i32).init(i32.const(memoryEndPointer)),
         wasm.global(SHADOW_STACK_PTR, mut.i32).init(i32.const(memoryEndPointer)),
         wasm.global(CURR_ENV, mut.i32).init(i32.const(0)),
+        wasm.global(CURR_LINE, mut.i32).init(i32.const(0)),
         wasm.global(CHAPTER, i32).init(i32.const(this.chapter)),
       )
       .datas(...strings)
@@ -724,7 +751,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
     this.environment.push(newFrame);
     this.globalDeclarations.push(this.collectGlobalDeclarations(stmt.body));
-    const body = stmt.body.map(s => this.visit(s));
+    const body = this.compileStatements(stmt.body);
     this.globalDeclarations.pop();
     this.environment.pop();
 
@@ -776,11 +803,16 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
     this.environment.push(newFrame);
     this.globalDeclarations.push(new Set());
+    const outer = this.currentLine;
+    const line = (this.currentLine = this.userLine(expr.startToken.line));
     const body = this.visit(expr.body);
+    this.currentLine = outer;
     this.globalDeclarations.pop();
     this.environment.pop();
 
-    this.userFunctions[tag - this.tagBase()] = [wasm.return(body, ...RETURN_NONVOID_SUFFIX)];
+    const returned = wasm.return(body, ...RETURN_NONVOID_SUFFIX);
+    this.userFunctions[tag - this.tagBase()] =
+      line === undefined ? [returned] : [this.setLine(line), returned];
 
     return wasm
       .call(MAKE_CLOSURE_FX)
@@ -793,7 +825,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       );
   }
 
-  visitCallExpr(expr: ExprNS.Call): WasmCall {
+  visitCallExpr(expr: ExprNS.Call): WasmNumeric {
     const callee = this.visit(expr.callee);
     const args = expr.args.map(arg => ({
       arg: this.visit(arg),
@@ -820,7 +852,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     // 2. shift all the list elements over by 1 to make space for the varargs list
     // 3. make the list variable
 
-    return wasm.call(APPLY_FX_NAME).args(
+    const call = wasm.call(APPLY_FX_NAME).args(
       wasm
         .call(SILENT_PUSH_SHADOW_STACK_FX) // (1) PUSH return address
         .args(i32.const(SHADOW_STACK_TAG.CALL_RETURN_ADDR), i64.extend_i32_u(global.get(CURR_ENV))),
@@ -853,6 +885,14 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       i32.const(expr.startToken.indexInSource),
       i32.const(expr.endToken.indexInSource + expr.endToken.lexeme.length),
     );
+    // The callee leaves its own line behind.
+    return this.currentLine === undefined
+      ? call
+      : // A block with two results is a value, which the builder's types do not express.
+        (wasm
+          .block()
+          .results(i32, i64)
+          .body(call, this.setLine(this.currentLine)) as unknown as WasmNumeric);
   }
 
   visitTupleExpr(_expr: ExprNS.Tuple): WasmNumeric {
@@ -911,8 +951,8 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
   // out of scope for #437, matching the companion py2js/stepper fix's own scoping.
   visitIfStmt(stmt: StmtNS.If): WasmInstruction {
     const condition = wasm.call(CHECK_BOOL_FX).args(this.visit(stmt.condition));
-    const body = stmt.body.map(b => this.visit(b));
-    const elseBody = stmt.elseBlock?.map(e => this.visit(e));
+    const body = this.compileStatements(stmt.body);
+    const elseBody = stmt.elseBlock && this.compileStatements(stmt.elseBlock);
 
     return elseBody
       ? wasm
@@ -928,10 +968,13 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   visitWhileStmt(stmt: StmtNS.While): WasmInstruction {
     const condition = this.visit(stmt.condition);
-    const body = stmt.body.map(b => this.visit(b));
+    const line = this.currentLine;
+    const body = this.compileStatements(stmt.body);
 
     return wasm.block("$exit").body(
       wasm.loop().body(
+        // The body moves the line, and the condition runs again after it.
+        ...(line === undefined ? [] : [this.setLine(line)]),
         wasm
           .if(i32.wrap_i64(wasm.call(BOOLISE_FX).args(condition)))
           .then(wasm.block("$continue").body(...body), wasm.br(1)), // 1 to jump to the beginning of the loop
@@ -953,7 +996,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     }
 
     this.forDepth += 1;
-    const body = stmt.body.map(b => this.visit(b));
+    const body = this.compileStatements(stmt.body);
     this.forDepth -= 1;
 
     const targetLex = this.getLexAddress(stmt.target.lexeme).map(n => i32.const(n));

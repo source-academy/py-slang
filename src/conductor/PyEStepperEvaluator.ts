@@ -1,3 +1,4 @@
+import { atPositionOf } from "./errors";
 import { E_STEPPER_DIRECTORY_ID } from "@sourceacademy/common-e-stepper";
 import { ConductorError, EvaluatorSyntaxError } from "@sourceacademy/conductor/common";
 import { BasicEvaluator, type IRunnerPlugin } from "@sourceacademy/conductor/runner";
@@ -68,7 +69,9 @@ export abstract class PyEStepperEvaluatorBase extends BasicEvaluator {
       try {
         await checkEStepperProgram(ast, script, this.chapter);
       } catch (error) {
-        if (error instanceof EStepperProgramError) throw new EvaluatorSyntaxError(error.message);
+        if (error instanceof EStepperProgramError) {
+          throw atPositionOf(new EvaluatorSyntaxError(error.message), error.errors[0]);
+        }
         throw error;
       }
       this.eStepper.setSource(script);
@@ -81,7 +84,7 @@ export abstract class PyEStepperEvaluatorBase extends BasicEvaluator {
       }
       this.conductor.sendError(
         error instanceof SyntaxError
-          ? new EvaluatorSyntaxError(error.message)
+          ? atPositionOf(new EvaluatorSyntaxError(error.message), error)
           : error instanceof ConductorError
             ? error
             : new ConductorError(error instanceof Error ? error.message : String(error)),

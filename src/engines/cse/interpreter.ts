@@ -23,6 +23,7 @@ import {
   createProgramEnvironment,
   currentEnvironment,
   getGlobalEnvironment,
+  isPredefinedEnvironment,
   popEnvironment,
   pushEnvironment,
 } from "./environment";
@@ -512,6 +513,8 @@ function applyClosureOrCollect(
   // while merely scheduling its children made a nested argument call leak
   // into the outer call's module-interface error.
   context.evaluator?.setCurrentCall(instr.srcNode);
+  // Taken before the tail call below drops the caller's frame.
+  const caller = currentEnvironment(context);
   // Tail-Call Optimisation
   const topElement = control.peek();
   let shouldPushEnvInstr = true;
@@ -566,6 +569,7 @@ function applyClosureOrCollect(
     }
 
     const newEnv = createEnvironment(code, context, closure, args, instr.srcNode);
+    newEnv.studentCall = isPredefinedEnvironment(caller) ? caller.studentCall : instr.srcNode;
     pushEnvironment(context, newEnv);
 
     const closureNode = closure.node;

@@ -57,12 +57,16 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
     }
     this.ensurePreludeLoaded = once(async () => {
       if (this.preludeText.trim()) {
-        await this.runChunk(this.preludeText);
+        await this.runChunk(this.preludeText, undefined, true);
       }
     });
   }
 
-  private async runChunk(script: string, ast?: StmtNS.FileInput): Promise<PVMLBoxType> {
+  private async runChunk(
+    script: string,
+    ast?: StmtNS.FileInput,
+    isPrelude = false,
+  ): Promise<PVMLBoxType> {
     const source = script.endsWith("\n") ? script : script + "\n";
     this.dataHandler.setCurrentSource(source);
     ast ??= parse(source);
@@ -79,6 +83,7 @@ abstract class PyPvmlEvaluatorBase extends BasicEvaluator {
     }
     const compiler = PVMLCompiler.fromProgram(ast, this.variant, environments, true);
     const program = compiler.compileProgram(ast);
+    if (isPrelude) program.functions.forEach(f => (f.lines = undefined));
     const interpreter = new PVMLInterpreter(program, {
       sendOutput: msg => this.conductor.sendOutput(msg),
       requestInput: prompt => this.conductor.requestInput(prompt),

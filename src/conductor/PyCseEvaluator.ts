@@ -1,3 +1,4 @@
+import { isPredefinedEnvironment } from "../engines/cse/environment";
 import { VARIANT_GROUPS } from "../stdlib/groups";
 import type { CseTraceEnd } from "@sourceacademy/common-cse-machine";
 import { CSE_DIRECTORY_ID } from "@sourceacademy/common-cse-machine";
@@ -250,7 +251,12 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
         error.errors.map(diagnostic =>
           displayError(
             this.context,
-            { name: diagnostic.name, message: diagnostic.describe(script) },
+            {
+              name: diagnostic.name,
+              message: diagnostic.describe(script),
+              line: diagnostic.line,
+              col: diagnostic.col,
+            },
             ErrorType.EVALUATOR_TYPE,
           ),
         ),
@@ -258,7 +264,13 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
       return;
     }
     const type = error instanceof SyntaxError ? ErrorType.EVALUATOR_SYNTAX : ErrorType.INTERNAL;
-    await displayError(this.context, error, type);
+    // Inside a predefined function, the error's position is in that function's source.
+    const environment = this.context.runtime.environments[0];
+    const line = isPredefinedEnvironment(environment ?? null)
+      ? environment.studentCall?.startToken.line
+      : undefined;
+    const { name, message } = (error ?? {}) as { name?: string; message?: string };
+    await displayError(this.context, line ? { name, message, line } : error, type);
   }
 }
 

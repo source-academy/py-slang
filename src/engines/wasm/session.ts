@@ -1,3 +1,4 @@
+import type { UserLine } from "./builderGenerator";
 import math from "../../stdlib/math";
 import misc from "../../stdlib/misc";
 import type { GenericDataHandler } from "../../conductor/GenericDataHandler";
@@ -5,7 +6,7 @@ import type { Group } from "../../stdlib/utils";
 import type { PyValue } from "../py2js/runtime";
 import { compileScriptToWasmBinary } from "./compiler";
 import { createHostImports, type HostRuntimeState } from "./hostImports";
-import { importedNames, omitDefinitions, splitLeadingImports } from "./index";
+import { importedNames, omitDefinitions, splitLeadingImports, userLineOfScript } from "./index";
 import {
   createModuleCall,
   createModuleGet,
@@ -16,6 +17,7 @@ import {
 } from "./moduleInterop";
 import {
   CURR_ENV,
+  CURR_LINE,
   SHADOW_STACK_PTR,
   SHADOW_STACK_RESERVED_SIZE,
   SHADOW_STACK_SLOT_SIZE,
@@ -110,6 +112,7 @@ export class WasmSession {
       [TO_SPACE_END_PTR]: semispaceEnd,
       [SHADOW_STACK_PTR]: this.memoryEnd,
       [CURR_ENV]: 0,
+      [CURR_LINE]: 0,
     };
     for (const name of SHARED_STATE_GLOBALS) {
       this.stateGlobals.set(
@@ -145,6 +148,7 @@ export class WasmSession {
             this.runtimeState.output = [];
           },
           takeOutput: () => this.runtimeState.output,
+          placeError: error => this.placeError(error),
         },
         host.timers,
       );
@@ -160,6 +164,15 @@ export class WasmSession {
     const result = this.idle.then(task);
     this.idle = result.catch(() => undefined);
     return result;
+  }
+
+  /** Gives an error of running code the line that was being run. */
+  placeError(error: Error): Error {
+    const line = this.global(CURR_LINE).value as number;
+    if (line > 0 && typeof error === "object" && error !== null) {
+      Object.assign(error, { line });
+    }
+    return error;
   }
 
   private global(name: (typeof SHARED_STATE_GLOBALS)[number]): WebAssembly.Global {
@@ -181,7 +194,7 @@ export class WasmSession {
     return this.global(CURR_ENV).value as number;
   }
 
-  private buildScript(code: string): { script: string; prelude: string } {
+  private buildScript(code: string): { script: string; prelude: string; userLine: UserLine } {
     const { imports, rest } = splitLeadingImports(code);
     let prelude = "";
     if (this.build.first) {
@@ -189,7 +202,8 @@ export class WasmSession {
       const fullPrelude = [...groups.map(g => g.prelude), wasmMiscPrelude(this.chapter)].join("\n");
       prelude = omitDefinitions(fullPrelude, importedNames(imports));
     }
-    return { script: imports + "\n" + prelude + "\n" + rest + "\n", prelude };
+    const script = imports + "\n" + prelude + "\n" + rest + "\n";
+    return { script, prelude, userLine: userLineOfScript(imports, prelude) };
   }
 
   /** Compiles `code` as the next chunk and runs it. Compile failures and runtime errors come back
@@ -207,7 +221,7 @@ export class WasmSession {
     prepared?: PreparedModuleBindings,
   ): Promise<WasmRunResult> {
     const groups = [...this.groups, misc, math];
-    const { script, prelude } = this.buildScript(code);
+    const { script, prelude, userLine } = this.buildScript(code);
     // Any chunk can end up running an imported function (one bound by an earlier chunk, or passed
     // to a function an earlier chunk defined), so every chunk gets the call machinery over the
     // shared handle table, and main is always entered through JSPI where it exists.
@@ -243,7 +257,7 @@ export class WasmSession {
           session: this.build,
         },
         groups,
-        { code, prelude },
+        { code, prelude, userLine },
       );
       if (!compiled.ok) return createCompileFailureResult(compiled.errors);
       nextBuild = compiled.nextSession!;
@@ -303,6 +317,7 @@ export class WasmSession {
       ? jspi.promising(wasmExports.main)
       : wasmExports.main;
 
+    this.global(CURR_LINE).value = 0;
     try {
       await runMain();
       return {
@@ -317,7 +332,7 @@ export class WasmSession {
       return {
         prints: this.runtimeState.output,
         rawOutputs: this.runtimeState.rawOutputs,
-        errors: [toRunError(error)],
+        errors: [this.placeError(toRunError(error))],
         rawResult: null,
         renderedResult: null,
         debugFunctions: wasmExports,

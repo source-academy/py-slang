@@ -329,6 +329,9 @@ export class PVMLIR {
    */
   siblings: readonly PVMLIR[] = [];
 
+  /** Source line per instruction, 0 where unknown; unset in code that is not the student's. */
+  lines?: Int32Array;
+
   constructor(
     opcodes: Int32Array,
     arg1s: Float64Array,
@@ -342,6 +345,7 @@ export class PVMLIR {
     complexes: PyComplexNumber[] = [],
     hasRestParam: boolean = false,
     callLocations: readonly ({ start: number; end: number } | undefined)[] = [],
+    lines?: Int32Array,
   ) {
     this.opcodes = opcodes;
     this.arg1s = arg1s;
@@ -356,6 +360,7 @@ export class PVMLIR {
     this.functionName = functionName;
     this.hasRestParam = hasRestParam;
     this.callLocations = callLocations;
+    this.lines = lines;
   }
 
   /** Compatibility: reconstruct Instruction[] for assembler/debug (not hot path). */

@@ -97,6 +97,8 @@ export const TO_SPACE_START_PTR = "$_to_space_start_pointer";
 export const TO_SPACE_END_PTR = "$_to_space_end_pointer";
 export const SHADOW_STACK_PTR = "$_shadow_stack_pointer";
 export const CURR_ENV = "$_current_env";
+/** The source line being run, 0 before the first statement of the student's code. */
+export const CURR_LINE = "$_current_line";
 
 export const ENV_HEAD_SIZE = 8;
 export const GC_OBJECT_HEADER_SIZE = 8;
@@ -115,4 +117,5 @@ export const SHARED_STATE_GLOBALS = [
   TO_SPACE_END_PTR,
   SHADOW_STACK_PTR,
   CURR_ENV,
+  CURR_LINE,
 ] as const;

@@ -202,6 +202,7 @@ test("clear_all_timeout cancels a callback whose timer fired but waits for the s
     saveState: () => () => undefined,
     startOutput: () => undefined,
     takeOutput: () => [],
+    placeError: error => error,
   };
   const changes: number[] = [];
   const timers = new WasmTimers(memory, memoryEnd, session, {

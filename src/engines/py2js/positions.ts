@@ -4,12 +4,12 @@
 const MARKER = /^\s*\/\*@(\d+)\*\//;
 const FRAME = /py2js-chunk-(\d+)\.js:(\d+):\d+/;
 
-/** For each chunk, the Python line of each line of its JavaScript. */
+// For each chunk, the Python line of each line of its JavaScript.
 const chunks: (number | undefined)[][] = [];
 
 let headerLines: number | undefined;
 
-/** How many lines `new Function` puts in front of the body, which differs between engines. */
+// How many lines `new Function` puts in front of the body, which differs between engines.
 function countHeaderLines(): number {
   const probe = new Function("return new Error().stack;\n//# sourceURL=py2js-probe.js");
   const line = /py2js-probe\.js:(\d+)/.exec(String(probe()))?.[1];
@@ -23,7 +23,8 @@ export function lineMarker(line: number): string {
 /** The JavaScript of a chunk, named so that the errors it raises can be placed. */
 export function trackPositions(js: string): string {
   let current: number | undefined;
-  const lines = js.split("\n").map(text => {
+  // A string literal can hold U+2028 or U+2029 unescaped, and stack positions count them.
+  const lines = js.split(/\r\n?|[\n\u2028\u2029]/).map(text => {
     const marked = MARKER.exec(text)?.[1];
     if (marked !== undefined) current = Number(marked);
     return current;

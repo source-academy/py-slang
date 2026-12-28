@@ -20,6 +20,11 @@ test.each([
   ["an error in a predefined function", "x = 1\nmap(1, llist(1, 2))\n", 2],
   ["an unassigned local", "def f():\n    y = x\n    x = 1\n\nf()\n", 2],
   ["a chunk that reads input", 'def f():\n    return input\n\nx = 1 + "a"\n', 4],
+  [
+    "an error after a string that holds line separators",
+    's = "a\\u2028b\\u2029c"\nx = 1\ny = x + s\n',
+    3,
+  ],
 ])("%s is at its line", async (_name, program, line) => {
   expect(await lineOfError(program)).toBe(line);
 });

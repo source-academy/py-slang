@@ -29,6 +29,12 @@ export class EvaluatorError extends ConductorError {
   }
 }
 
+/** `reported`, at the position of the error it stands for. */
+export function atPositionOf<T extends ConductorError>(reported: T, cause: unknown): T {
+  const { line, column } = new EvaluatorError(cause);
+  return Object.assign(reported, { line, column });
+}
+
 export {
   ModuleInterfaceError,
   InvalidIdentifierError,

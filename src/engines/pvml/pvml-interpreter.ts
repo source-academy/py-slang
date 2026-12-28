@@ -326,6 +326,7 @@ export class PVMLInterpreter {
         }
       }
     } catch (error) {
+      this.placeError(error);
       // The timers the chunk scheduled run on this interpreter next, so they must not inherit
       // the frames and call depth of the failure.
       if (entryFrame) {
@@ -361,6 +362,27 @@ export class PVMLInterpreter {
    * `currentFrame`/`callerFrame`, so this needs no resumable step machine, unlike the CSE machine.
    */
   private step(): void {
+    try {
+      this.executeInstruction();
+    } catch (error) {
+      this.placeError(error);
+      throw error;
+    }
+  }
+
+  // The innermost frame with a line places the error: frames of the prelude have none.
+  private placeError(error: unknown): void {
+    if (typeof error !== "object" || error === null) return;
+    const placed = error as { line?: number };
+    let frame = this.currentFrame;
+    while (frame && placed.line === undefined) {
+      const line = frame.ir.lines?.[frame.pc - 1];
+      if (line) placed.line = line;
+      frame = frame.callerFrame;
+    }
+  }
+
+  private executeInstruction(): void {
     if (!this.currentFrame) {
       throw new Error("No current frame");
     }
