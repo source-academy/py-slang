@@ -146,6 +146,13 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     return this.dataEnd;
   }
 
+  /** How `print` shows each function this chunk makes, by tag. */
+  private readonly functionLabels = new Map<number, string>();
+
+  getFunctionLabels(): [number, string][] {
+    return [...this.functionLabels];
+  }
+
   private tagBase(): number {
     return this.session?.tagBase ?? 0;
   }
@@ -303,6 +310,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       const slot = this.environment[0].length;
       this.environment[0].push({ name, tag: "local" });
       const tag = this.nextTag();
+      this.functionLabels.set(tag, `<built-in function ${name}>`);
       const newBody = [
         ...body,
         wasm.return(...(isVoid ? RETURN_VOID_SUFFIX : RETURN_NONVOID_SUFFIX)),
@@ -707,6 +715,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     }
 
     const newFrame = this.collectDeclarations(stmt.body, stmt.parameters);
+    this.functionLabels.set(tag, `<function ${stmt.name.lexeme}>`);
 
     if (tag >= 1 << 15) throw new Error("Tag cannot be above 15-bit integer limit");
     if (arity >= 1 << 8) throw new Error("Arity cannot be above 8-bit integer limit");
@@ -758,6 +767,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     // no statements allowed in lambdas, so there won't be any new local declarations
     // other than parameters
     const newFrame = this.collectDeclarations([], expr.parameters);
+    this.functionLabels.set(tag, "<function (anonymous)>");
 
     if (tag >= 1 << 15) throw new Error("Tag cannot be above 15-bit integer limit");
     if (arity >= 1 << 8) throw new Error("Arity cannot be above 8-bit integer limit");

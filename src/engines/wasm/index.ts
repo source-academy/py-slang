@@ -165,6 +165,8 @@ export async function compileToWasmAndRun(
             },
     };
 
+    runtimeState.functionLabels = new Map(compileResult.functionLabels);
+
     const instantiated = await WebAssembly.instantiate(compileResult.wasm, {
       ...createHostImports(memory, runtimeState, compileResult.dataEnd, index =>
         hostrefDisplay(prepared, Number(index)),
