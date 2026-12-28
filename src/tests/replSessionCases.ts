@@ -48,7 +48,7 @@ function session(make: MakeEvaluator) {
   };
 }
 
-/** The kind and line of an error, which the evaluators word differently. */
+// The evaluators word the same error differently, so only its kind and line are compared.
 function describeError({ name, message, line }: SentError): string {
   const text = `${name}: ${message}`;
   const kind = /NameError|NameNotFoundError|" is not defined/.test(text)
