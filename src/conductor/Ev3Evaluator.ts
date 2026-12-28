@@ -12,17 +12,8 @@ import math from "../stdlib/math";
 import misc from "../stdlib/misc";
 import { EvaluatorError } from "./errors";
 
-// TODO(#683): `@sourceacademy/runner-remote-execution` (source-academy/plugins, package
-// src/runner/remoteExecution — see PR #54) is not yet published, so it can't be a real dependency
-// of this package yet. This is a minimal structural stand-in for its one public method
-// (`RemoteExecutionPlugin.sendConnectionStatus`, confirmed against plugins#54's branch
-// `remote-runner-plugin-fixed-54` at src/runner/remoteExecution/src/index.ts) so this file
-// typechecks and its intent stays clear. It deliberately does NOT go through
-// `conductor.registerPlugin` (the real `RemoteExecutionPlugin` is an `IPlugin` with its own
-// channel-attach/id machinery this stand-in has no reason to fake) — once the real package
-// publishes, delete this block and replace both it and the constructor below with: `import {
-// RemoteExecutionPlugin, type ConnectionStatus } from "@sourceacademy/runner-remote-execution";`
-// plus `conductor.registerPlugin(RemoteExecutionPlugin)`, add the package as a real dependency.
+// TODO(#683): stand-in for a remote-execution plugin, which no package provides. It is not an
+// `IPlugin`, so it does not go through `conductor.registerPlugin`.
 type ConnectionStatus = "connecting" | "connected" | "disconnected" | "error";
 interface RemoteExecutionPlugin {
   sendConnectionStatus(status: ConnectionStatus): void;
@@ -30,7 +21,7 @@ interface RemoteExecutionPlugin {
 function makeRemoteExecutionPluginStub(): RemoteExecutionPlugin {
   return {
     sendConnectionStatus(_status: ConnectionStatus): void {
-      // No-op until the real plugin registration replaces this stub.
+      // No-op: nothing on the host listens for the status.
     },
   };
 }
