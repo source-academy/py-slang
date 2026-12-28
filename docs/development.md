@@ -18,7 +18,7 @@ How to build and test is in the [README](../README.md); this page is for people 
 | `PyEStepperEvaluator3`, `4`                                                 | the environment stepper                                                                                                                |
 | `TypedPyCseEvaluator4`, `TypedPy2JsEvaluator4`, `TypedPyEStepperEvaluator4` | Python §4 Typed                                                                                                                        |
 
-How a host talks to an evaluator is described in [Conductor's quick start guide](https://github.com/source-academy/conductor#quick-start-guide). How the evaluators behave in the REPL is described in [The REPL](https://docs.sourceacademy.org/learner/repl), with one exception: a chapter evaluator rejects a whole entry that uses an undeclared name, while Python Full (`PyodideEvaluatorFull`) runs real Python, so the entry runs up to that name, and what it did before stays done.
+How a host talks to an evaluator is described in [Working with conductor](https://github.com/source-academy/conductor/blob/main/docs/development.md). How the evaluators behave in the REPL is described in [The REPL](https://docs.sourceacademy.org/learner/repl), with one exception: a chapter evaluator rejects a whole entry that uses an undeclared name, while Python Full (`PyodideEvaluatorFull`) runs real Python, so the entry runs up to that name, and what it did before stays done.
 
 ## Trying a change in a local Source Academy
 
