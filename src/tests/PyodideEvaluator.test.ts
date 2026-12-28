@@ -45,6 +45,10 @@ function makeMockConductor() {
   return { conductor, results, errors, outputs };
 }
 
+// A test that ends without running a chunk leaves pyodide loading, which must finish before Jest
+// takes the environment down.
+const loaded = (evaluator: object) => (evaluator as { pyodide: Promise<unknown> }).pyodide;
+
 describe("PyodideEvaluator1", () => {
   test(
     "runs a valid §1 chunk on real CPython and streams its output",
@@ -72,6 +76,7 @@ describe("PyodideEvaluator1", () => {
 
       expect(errors).toHaveLength(1);
       expect(outputs).toEqual([]);
+      await loaded(evaluator);
     },
     PYODIDE_TIMEOUT,
   );
@@ -302,7 +307,7 @@ describe("PyodideEvaluatorFull type check", () => {
           return new Promise(done => release.push(() => done([warningAtFirstLine()])));
         },
       };
-      new PyodideEvaluatorFull(conductor, checker as never);
+      const evaluator = new PyodideEvaluatorFull(conductor, checker as never);
 
       asked.check?.("a = 1\n");
       asked.check?.("a = 2\n");
@@ -315,6 +320,7 @@ describe("PyodideEvaluatorFull type check", () => {
       await new Promise(done => setTimeout(done, 0));
 
       expect(published.map(p => p.source)).toEqual(["a = 1\n", "a = 3\n"]);
+      await loaded(evaluator);
     },
     PYODIDE_TIMEOUT,
   );
@@ -328,7 +334,7 @@ describe("PyodideEvaluatorFull type check", () => {
         calls++;
         return Promise.resolve([]);
       };
-      new PyodideEvaluatorFull(conductor, {
+      const evaluator = new PyodideEvaluatorFull(conductor, {
         chunkWarnings: () => Promise.resolve([]),
         warnings,
       } as never);
@@ -336,6 +342,7 @@ describe("PyodideEvaluatorFull type check", () => {
       await new Promise(done => setTimeout(done, 0));
       expect(calls).toBe(0);
       expect(published).toEqual([]);
+      await loaded(evaluator);
     },
     PYODIDE_TIMEOUT,
   );
@@ -356,6 +363,7 @@ describe("PyodideEvaluatorFull type check", () => {
       finishChunk();
       await new Promise(done => setTimeout(done, 0));
       expect(published.map(p => p.source)).toEqual(["y = 2\n"]);
+      await loaded(evaluator);
     },
     PYODIDE_TIMEOUT,
   );
