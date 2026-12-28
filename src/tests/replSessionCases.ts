@@ -1,8 +1,5 @@
-/**
- * What every REPL is expected to do (https://docs.sourceacademy.org/learner/repl): a run starts a
- * session, entries run on its state, and an error leaves the changes made before it. Used by
- * repl-session.test.ts and repl-session-pyodide.test.ts.
- */
+// What every REPL is expected to do (https://docs.sourceacademy.org/learner/repl): a run starts a
+// session, entries run on its state, and an error leaves the changes made before it.
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 
 export interface Evaluator {
