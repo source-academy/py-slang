@@ -206,76 +206,99 @@ export const DEBUG_GET_LIST_ELEMENT_FX = wasm
       ),
   );
 
-export const SET_LIST_ELEMENT_FX = wasm
-  .func("$_set_list_element")
-  .params({
-    $list_tag: i32,
-    $list_val: i64,
-    $index_tag: i32,
-    $index_val: i64,
-    $tag: i32,
-    $val: i64,
-  })
-  .locals({ $index: i32 })
-  .body(
-    wasm
-      .if(i32.eq(local.get("$list_tag"), i32.const(TYPE_TAG.TUPLE)))
-      .then(
-        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_ELEMENT_TUPLE))),
-        wasm.unreachable(),
-      ),
-
-    wasm
-      .if(i32.ne(local.get("$list_tag"), i32.const(TYPE_TAG.LIST)))
-      .then(
-        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_ELEMENT_NOT_LIST))),
-        wasm.unreachable(),
-      ),
-
-    wasm
-      .if(i32.eq(local.get("$index_tag"), i32.const(TYPE_TAG.BIGINT)))
-      .then(
-        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_OUT_OF_RANGE))),
-        wasm.unreachable(),
-      ),
-
-    wasm
-      .if(i32.ne(local.get("$index_tag"), i32.const(TYPE_TAG.INT)))
-      .then(
-        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.INDEX_NOT_INT))),
-        wasm.unreachable(),
-      ),
-
-    // Negative indices wrap -- see GET_LIST_ELEMENT_FX's identical check above.
-    wasm
-      .if(i64.lt_s(local.get("$index_val"), i64.const(0)))
-      .then(
-        local.set(
-          "$index_val",
-          i64.add(local.get("$index_val"), i64.extend_i32_u(i32.wrap_i64(local.get("$list_val")))),
-        ),
-      ),
-
-    wasm
-      .if(i32.ge_u(i32.wrap_i64(local.get("$index_val")), i32.wrap_i64(local.get("$list_val"))))
-      .then(
-        wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_OUT_OF_RANGE))),
-        wasm.unreachable(),
-      ),
-
+/*
+ * `list[index] = value`. With `valueFirst`, the operands were evaluated value, list, index (Python
+ * evaluates the right-hand side first), so the shadow stack is popped list first, then value.
+ */
+const makeSetListElementFx = (name: `$${string}`, valueFirst: boolean) => {
+  const popValue = [
     wasm
       .if(wasm.call(IS_TAG_GCABLE).args(local.get("$tag")))
       .then(wasm.call(POP_SHADOW_STACK_FX), wasm.raw`(local.set $val) (local.set $tag)`),
-
+  ];
+  const popList = [
     wasm.call(POP_SHADOW_STACK_FX),
     wasm.raw`(local.set $list_val) (local.set $list_tag)`,
+  ];
+  return wasm
+    .func(name)
+    .params(
+      valueFirst
+        ? { $tag: i32, $val: i64, $list_tag: i32, $list_val: i64, $index_tag: i32, $index_val: i64 }
+        : {
+            $list_tag: i32,
+            $list_val: i64,
+            $index_tag: i32,
+            $index_val: i64,
+            $tag: i32,
+            $val: i64,
+          },
+    )
+    .locals({ $index: i32 })
+    .body(
+      wasm
+        .if(i32.eq(local.get("$list_tag"), i32.const(TYPE_TAG.TUPLE)))
+        .then(
+          wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_ELEMENT_TUPLE))),
+          wasm.unreachable(),
+        ),
 
-    local.set("$index", i32.wrap_i64(local.get("$index_val"))),
+      wasm
+        .if(i32.ne(local.get("$list_tag"), i32.const(TYPE_TAG.LIST)))
+        .then(
+          wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_ELEMENT_NOT_LIST))),
+          wasm.unreachable(),
+        ),
 
-    wasm
-      .call(LIST_SLOT_STORE_FX)
-      .args(local.get("$list_val"), local.get("$index"), local.get("$tag"), local.get("$val")),
-  );
+      wasm
+        .if(i32.eq(local.get("$index_tag"), i32.const(TYPE_TAG.BIGINT)))
+        .then(
+          wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_OUT_OF_RANGE))),
+          wasm.unreachable(),
+        ),
+
+      wasm
+        .if(i32.ne(local.get("$index_tag"), i32.const(TYPE_TAG.INT)))
+        .then(
+          wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.INDEX_NOT_INT))),
+          wasm.unreachable(),
+        ),
+
+      // Negative indices wrap -- see GET_LIST_ELEMENT_FX's identical check above.
+      wasm
+        .if(i64.lt_s(local.get("$index_val"), i64.const(0)))
+        .then(
+          local.set(
+            "$index_val",
+            i64.add(
+              local.get("$index_val"),
+              i64.extend_i32_u(i32.wrap_i64(local.get("$list_val"))),
+            ),
+          ),
+        ),
+
+      wasm
+        .if(i32.ge_u(i32.wrap_i64(local.get("$index_val")), i32.wrap_i64(local.get("$list_val"))))
+        .then(
+          wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.SET_OUT_OF_RANGE))),
+          wasm.unreachable(),
+        ),
+
+      ...(valueFirst ? [...popList, ...popValue] : [...popValue, ...popList]),
+
+      local.set("$index", i32.wrap_i64(local.get("$index_val"))),
+
+      wasm
+        .call(LIST_SLOT_STORE_FX)
+        .args(local.get("$list_val"), local.get("$index"), local.get("$tag"), local.get("$val")),
+    );
+};
+
+export const SET_LIST_ELEMENT_FX = makeSetListElementFx("$_set_list_element", false);
+export const SET_LIST_ELEMENT_VALUE_FIRST_FX = makeSetListElementFx(
+  "$_set_list_element_value_first",
+  true,
+);
 
 /**
  * `len`: the number of elements of a list/tuple, or the number of characters of a string. Strings are

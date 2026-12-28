@@ -563,9 +563,12 @@ export class Machine {
     const r = await this.reduceChildren([e.callee, ...e.args], env);
     if (r) {
       if (r.index === 0) return { node: { ...e, callee: r.step.node }, c: r.step.c };
+      // A library name is looked up when the call runs, but Python looks the callee up before it
+      // evaluates the arguments, which may rebind the name.
+      const callee = e.callee.k === "name" ? val(this.lookup(e.callee, env)) : e.callee;
       const args = e.args.slice();
       args[r.index - 1] = r.step.node;
-      return { node: { ...e, args }, c: r.step.c };
+      return { node: { ...e, callee, args }, c: r.step.c };
     }
 
     const callee = this.resolve(e.callee, env);

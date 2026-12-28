@@ -146,5 +146,9 @@
   {
     "name": "big complex equality",
     "code": "print(2**64 == 2.0**64 + 0j, 2**64 != 2.0**64 + 0j, 2**64 == 2.0**64 + 1j)"
+  },
+  {
+    "name": "host complex as a call argument",
+    "code": "print(abs((1+2j)**2) > 4.9)\nprint((1+2j)**2 + 0 == (1+2j)**2)\nprint(2**100 * (1+2j) == (1+2j) * 2**100)"
   }
 ]
