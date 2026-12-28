@@ -17,6 +17,7 @@ import { isNumeric } from "../engines/cse/utils";
 import { TypeError, UserError } from "../errors";
 import { PyComplexNumber } from "../types";
 import { GroupName, minArgMap, toPythonString, Validate } from "./utils";
+import { codePointLength } from "../utils/codePoints";
 
 const miscBuiltins = new Map<string, BuiltinValue>();
 
@@ -130,9 +131,8 @@ export class MiscBuiltins {
   static len(args: Value[], source: string, command: ExprNS.Call, context: Context): BigIntValue {
     const val = args[0];
     if (val.type === "string" || val.type === "list") {
-      // The spread operator is used to count the number of Unicode code points
-      // in the string
-      return { type: "bigint", value: BigInt([...val.value].length) };
+      const length = val.type === "string" ? codePointLength(val.value) : val.value.length;
+      return { type: "bigint", value: BigInt(length) };
     }
     handleRuntimeError(context, new TypeError(source, command, context, val.type));
   }
