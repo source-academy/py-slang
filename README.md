@@ -19,7 +19,7 @@ After changing the AST definitions in `generate-ast.ts`, run `yarn regen`; after
 
 ## Documentation
 
-- [Working on py-slang](https://docs.sourceacademy.org/developer/py-slang): the evaluators, the command line, the test suites and how a program is evaluated.
+- [Working on py-slang](docs/development.md): the evaluators, the command line, the test suites and how a program is evaluated.
 - [The Python languages](https://docs.sourceacademy.org/python/).
 - [`sourceacademy-sicp`](python/README.md): the standard library for plain CPython, in [`python/`](python/).
 
