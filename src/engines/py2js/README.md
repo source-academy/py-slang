@@ -258,16 +258,8 @@ before `fn` ever runs (nothing has happened yet); an unsupported _result_
 type throws instead, after the fact, rather than silently risking a
 double invocation.
 
-**Module values crossing the boundary**:
-
-| Module value | Python representation |
-| --- | --- |
-| `NUMBER`, `INTEGER` | A JavaScript number, which the Python runtime treats as a float. |
-| `BOOLEAN`, `CONST_STRING` | A boolean or string. |
-| `EMPTY_LIST`, `VOID` | `None`. |
-| `OPAQUE` | A `PyOpaque` handle that the program can pass back to the module. |
-| `CLOSURE` | A function with an asynchronous body and a synchronous callback path where the module supplies support. |
-| `PAIR`, `ARRAY` | A Python list with recursively converted elements. |
+See [Conductor's module data types](https://github.com/source-academy/conductor/blob/main/docs/development.md#data-types) for protocol values.
+The [py2js converters](moduleInterop.ts) define their Python representations.
 
 An imported closure keeps its original module identifier when passed back to a module.
 Python functions cross the boundary through `closure_make`; their asynchronous bodies can call other module functions.
