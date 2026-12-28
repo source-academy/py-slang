@@ -50,6 +50,7 @@ import {
   PVMLProgram,
   PVMLType,
 } from "./types";
+import { charAtCodePoint, codePointLength } from "../../utils/codePoints";
 
 /** Whether a value is excluded from §1/§2's `==`/`!=` entirely: bool (no `True == 1`) and function
  * values, closures and primitives alike (equality without `is` is undefined until §3/§4). See
@@ -1955,17 +1956,13 @@ export class PVMLInterpreter {
     const idx = Number(indexValue);
 
     if (typeof arr === "string") {
-      // str is a sequence of code points, not UTF-16 units: spreading splits on code points (surrogate
-      // pairs included), as len() does (see builtins.ts, case 2), so a family emoji indexes by its
-      // code points, not by half a surrogate pair.
-      const codePoints = [...arr];
-      const length = codePoints.length;
+      const length = codePointLength(arr);
       // Mirrors the CSE machine's LIST_ACCESS, which likewise has no
       // separate "string index out of range" wording.
       if (idx < -length || idx >= length) {
         throw new IndexError();
       }
-      this.push(codePoints[idx < 0 ? idx + length : idx]);
+      this.push(charAtCodePoint(arr, idx < 0 ? idx + length : idx));
       return;
     }
 

@@ -151,15 +151,16 @@ export type WasmInteractiveRunResult = BaseWasmRunResult & {
 export function toRunError(error: unknown): Error {
   // A host with a small native stack overflows before the shadow stack does. V8 and
   // JavaScriptCore throw a RangeError, SpiderMonkey an InternalError.
-  if (error instanceof Error && /call stack|too much recursion/i.test(error.message)) {
+  const message = (error as Partial<Error> | null | undefined)?.message;
+  if (/maximum call stack|too much recursion/i.test(message ?? "")) {
     return new Error(ERROR_MAP.STACK_OVERFLOW);
   }
-  return error instanceof Error ? error : new Error(String(error));
+  // Passed on as it is: a module's error need not be an Error of this realm, and stringifying
+  // it would lose its message.
+  return error as Error;
 }
 
-export function createCompileFailureResult(
-  errors: Error[],
-): WasmRunResult | WasmInteractiveRunResult {
+export function createCompileFailureResult(errors: Error[]): WasmRunResult {
   return {
     prints: [],
     rawOutputs: [],

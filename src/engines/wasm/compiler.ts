@@ -1,5 +1,6 @@
 import { WatGenerator } from "@sourceacademy/wasm-util";
 import wabt from "wabt";
+import { ExprNS, StmtNS } from "../../ast-types";
 import { parse } from "../../parser";
 import { analyze } from "../../resolver";
 import { Group } from "../../stdlib/utils";
@@ -52,25 +53,37 @@ export type CompileToBinaryResult =
     }
   | { ok: false; errors: Error[] };
 
+function definedNames(prelude: string): string[] {
+  return parse(prelude + "\n").statements.flatMap(stmt => {
+    if (stmt instanceof StmtNS.FunctionDef) return [stmt.name.lexeme];
+    if (stmt instanceof StmtNS.Assign && stmt.target instanceof ExprNS.Variable) {
+      return [stmt.target.name.lexeme];
+    }
+    return [];
+  });
+}
+
 export async function compileScriptToWasmBinary(
   script: string,
   interactiveMode: boolean,
   options: CompileOptions,
   groups: Group[],
+  /** The parts `script` was put together from: the user's own code, and the prelude in it. */
+  parts?: { code: string; prelude: string },
 ): Promise<CompileToBinaryResult> {
   const ast = parse(script);
-  const analysisErrors = analyze(
-    ast,
-    script,
-    options.chapter ?? 4,
-    groups,
-    // Engine-private helpers the WASM prelude calls (see wasmPrelude.ts).
-    ["_max_bool_error", "_min_bool_error"],
-    options.session?.globalNames,
-  );
+  // Engine-private helpers the WASM prelude calls (see wasmPrelude.ts).
+  const helpers = ["_max_bool_error", "_min_bool_error"];
+  const check = (tree: StmtNS.FileInput, source: string, names: string[]) =>
+    analyze(tree, source, options.chapter ?? 4, groups, names, options.session?.globalNames);
+  const analysisErrors = check(ast, script, helpers);
 
   if (analysisErrors.length > 0) {
-    return { ok: false, errors: analysisErrors };
+    if (!parts) return { ok: false, errors: analysisErrors };
+    // The prelude shifts the lines of `script`, so locate the errors in the user's own code.
+    const source = parts.code + "\n";
+    const ownErrors = check(parse(source), source, [...helpers, ...definedNames(parts.prelude)]);
+    return { ok: false, errors: ownErrors.length > 0 ? ownErrors : analysisErrors };
   }
 
   const builderGenerator = new BuilderGenerator(

@@ -68,6 +68,7 @@ module.exports = {
     "pyodide-import-analyzer\\.test\\.ts",
     "pyodide-modules\\.test\\.ts",
     "pyodide-torch\\.test\\.ts",
+    "repl-session-pyodide\\.test\\.ts",
   ],
   coverageReporters: ["lcov"],
 };

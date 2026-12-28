@@ -30,6 +30,7 @@ import {
   ValueError,
   ZeroDivisionError,
 } from "./errors";
+import { codePointLength } from "../../utils/codePoints";
 
 export { PRIMITIVE_FUNCTIONS } from "./primitives";
 
@@ -413,10 +414,7 @@ export function executePrimitive(
         throw new MissingRequiredPositionalError("len() takes exactly 1 argument");
       const v = args[0];
       if (isPVMLObject(v) && v.type === "array") return BigInt(v.elements.length);
-      // The spread operator counts Unicode code points, not UTF-16 code
-      // units — matching CSE's own len() (misc.ts) and Python's str being a
-      // sequence of code points (e.g. len('👋🌍') is 2, not 4).
-      if (typeof v === "string") return BigInt([...v].length);
+      if (typeof v === "string") return BigInt(codePointLength(v));
       throw new PVMLInterpreterError(
         `TypeError: unsupported argument type for len: ${friendlyTypeName(getPVMLType(v), variant)}`,
       );

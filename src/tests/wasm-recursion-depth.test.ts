@@ -25,16 +25,16 @@ describe("WASM recursion depth", () => {
   });
 
   test.each(DEEP)("a REPL session reaches a depth of 900: %s", async code => {
-    const { errors, prints } = await newSession().runChunk(code, false);
+    const { errors, prints } = await newSession().runChunk(code);
     expect(errors).toEqual([]);
     expect(prints).toEqual(["900"]);
   });
 
   test("endless recursion is a RecursionError, and the session continues", async () => {
     const session = newSession();
-    const { errors } = await session.runChunk(ENDLESS, false);
+    const { errors } = await session.runChunk(ENDLESS);
     expect(errors.map(e => e.message)).toEqual([RECURSION_ERROR]);
-    expect((await session.runChunk("print(1)\n", false)).prints).toEqual(["1"]);
+    expect((await session.runChunk("print(1)\n")).prints).toEqual(["1"]);
   });
 
   test("a native stack overflow is reported as a RecursionError", () => {
