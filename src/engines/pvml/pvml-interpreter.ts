@@ -10,7 +10,7 @@ import {
 import { compareCodePoints } from "../../stdlib/py-strings";
 import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { toPythonString } from "../../stdlib/utils";
-import { numericCompare, pythonMod } from "../cse/utils";
+import { complexEquals, numericCompare, pythonMod } from "../cse/utils";
 import { PyComplexNumber } from "../../types";
 import {
   CLEAR_ALL_TIMEOUT_PRIMITIVE_INDEX,
@@ -990,16 +990,16 @@ export class PVMLInterpreter {
   /**
    * `==`/`!=` between two numeric (int/float/complex) values. Same-type values compare exactly; a
    * mixed bigint/float pair goes through `numericCompare` (../cse/utils, shared with CSE) to get the
-   * magnitude right. If either side is complex, both become complex and compare by
-   * PyComplexNumber.equals (`1 == (1+0j)` is True, as in CPython). NaN is unequal to everything,
-   * itself included.
+   * magnitude right. If either side is complex, `complexEquals` (../cse/utils) compares the imaginary
+   * parts and then the real parts exactly (`1 == (1+0j)` is True, `2**64 + 1 == 2.0**64 + 0j` is
+   * False, as in CPython). NaN is unequal to everything, itself included.
    */
   private static numericEquals(
     left: number | bigint | PyComplexNumber,
     right: number | bigint | PyComplexNumber,
   ): boolean {
     if (left instanceof PyComplexNumber || right instanceof PyComplexNumber) {
-      return toComplex(left).equals(toComplex(right));
+      return complexEquals(left, right);
     }
     if (typeof left === "number" && Number.isNaN(left)) return false;
     if (typeof right === "number" && Number.isNaN(right)) return false;

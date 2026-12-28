@@ -67,7 +67,7 @@ import {
 import { isProperChain, LlistOps, llistText } from "../../stdlib/llist-text";
 import { compareCodePoints } from "../../stdlib/py-strings";
 import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
-import { numericCompare, pythonMod } from "../cse/utils";
+import { complexEquals, numericCompare, pythonMod } from "../cse/utils";
 
 export type PyValue =
   | bigint
@@ -410,7 +410,7 @@ function pyEqualsStep(
   if (isNaNValue(l) || isNaNValue(r)) return false;
   if (isComplex(l) || isComplex(r)) {
     if (!isCoercibleToComplex(l) || !isCoercibleToComplex(r)) return false;
-    return toComplex(l).equals(toComplex(r));
+    return complexEquals(l, r);
   }
   if (isNum(l) && isNum(r)) return numericCompare(l, r) === 0;
   if (l === null && r === null) return true;

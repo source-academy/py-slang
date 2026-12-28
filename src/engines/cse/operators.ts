@@ -22,7 +22,7 @@ import {
   toFloat,
   trueDivideInts,
 } from "../../stdlib/py-arithmetic";
-import { isCoercedComplex, isNumeric, numericCompare, pythonMod } from "./utils";
+import { complexEquals, isCoercedComplex, isNumeric, numericCompare, pythonMod } from "./utils";
 
 export type BinaryOperator =
   | "=="
@@ -265,9 +265,7 @@ function structuralEqualsStep(
     if (!isCoercedComplex(left) || !isCoercedComplex(right)) {
       return false;
     }
-    return PyComplexNumber.fromValue(context, code, command, left.value).equals(
-      PyComplexNumber.fromValue(context, code, command, right.value),
-    );
+    return complexEquals(left.value, right.value);
   }
 
   // Ints and floats compare across types (1 == 1.0 is True)

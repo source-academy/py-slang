@@ -468,6 +468,13 @@
     "wasm": "same",
     "estepper": "same"
   },
+  "int against complex equality": {
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
+  },
   "int()": {
     "cse": "rejected",
     "pvml": "rejected",

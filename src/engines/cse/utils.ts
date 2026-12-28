@@ -540,6 +540,23 @@ export function isCoercedComplex(value: Value): value is NumberValue | BigIntVal
   return value.type === "number" || value.type === "bigint" || value.type === "complex";
 }
 
+/**
+ * `==` where an operand is complex: the imaginary parts (zero for an int or float) must be equal
+ * and the real parts must compare equal through \`numericCompare\`, so that an int is never
+ * converted to a float on the way. A NaN component makes the operands unequal.
+ */
+export function complexEquals(
+  a: number | bigint | { real: number; imag: number },
+  b: number | bigint | { real: number; imag: number },
+): boolean {
+  const ar = typeof a === "object" ? a.real : a;
+  const br = typeof b === "object" ? b.real : b;
+  const ai = typeof a === "object" ? a.imag : 0;
+  const bi = typeof b === "object" ? b.imag : 0;
+  if (ai !== bi || Number.isNaN(ar) || Number.isNaN(br)) return false;
+  return numericCompare(ar, br) === 0;
+}
+
 export default function assert(
   context: Context,
   condition: boolean,
