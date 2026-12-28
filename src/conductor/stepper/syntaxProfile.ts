@@ -81,7 +81,6 @@ export const pythonSyntaxProfile = {
       { child: "body" },
     ],
     ArrayExpression: ["[", { list: "elements", sep: ", " }, "]"],
-    // Opaque values use a thumbnail when the module supplies one.
     Opaque: [
       { image: "dataUrl", altProp: "label" },
       {

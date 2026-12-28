@@ -35,6 +35,7 @@ import {
   toFloat,
   trueDivideInts,
 } from "../../stdlib/py-arithmetic";
+import { complexEquals } from "../../engines/cse/utils";
 import { compareCodePoints } from "../../stdlib/py-strings";
 
 import {
@@ -477,9 +478,11 @@ function structuralEquals(op: string, left: StepNode, right: StepNode): boolean 
   if (typeof l === "bigint" && typeof r === "bigint") return l === r;
   if (isNumericValue(l) && isNumericValue(r)) return Number(l) === Number(r);
   if (isComplexValue(l) || isComplexValue(r)) {
-    const lc = toComplexValue(l);
-    const rc = toComplexValue(r);
-    return lc !== null && rc !== null && lc.real === rc.real && lc.imag === rc.imag;
+    return (
+      (isComplexValue(l) || typeof l === "bigint" || typeof l === "number") &&
+      (isComplexValue(r) || typeof r === "bigint" || typeof r === "number") &&
+      complexEquals(l, r)
+    );
   }
   if (typeof l === "string" && typeof r === "string") return l === r;
   return false;
@@ -502,7 +505,13 @@ function contractBinary(node: StepNode): ReduceResult | null {
       // (an int mixed with a complex) routes here instead of failing the `isNumericValue` check.
       const lc = toComplexValue(l);
       const rc = toComplexValue(r);
-      if (lc !== null && rc !== null) result = complexBinary(op, lc, rc);
+      if (lc !== null && rc !== null) {
+        // Compared before the promotion, which would turn a big int into a float.
+        if (op === "==") result = boolLiteral(complexEquals(l as ComplexValue, r as ComplexValue));
+        else if (op === "!=")
+          result = boolLiteral(!complexEquals(l as ComplexValue, r as ComplexValue));
+        else result = complexBinary(op, lc, rc);
+      }
     } else if (isNumericValue(l) && isNumericValue(r)) {
       // If either operand is a `float`, the operation promotes to float (Python semantics), so
       // `3.14 * 0` is `0.0` and `1 == 1.0` is `True`. `bool` is deliberately excluded from

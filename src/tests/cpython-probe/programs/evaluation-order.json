@@ -1,0 +1,46 @@
+[
+  {
+    "name": "order binary",
+    "code": "def t(tag, v):\n    print(tag)\n    return v\nprint(t('a', 1) + t('b', 2) * t('c', 3))"
+  },
+  {
+    "name": "order call args",
+    "code": "def t(tag, v):\n    print(tag)\n    return v\ndef f(a, b, c):\n    return a + b + c\nprint(f(t('1', 1), t('2', 2), t('3', 3)))"
+  },
+  {
+    "name": "order subscript assign",
+    "code": "def t(tag, v):\n    print(tag)\n    return v\na = [0, 0]\nt('obj', a)[t('index', 1)] = t('rhs', 5)\nprint(a)"
+  },
+  {
+    "name": "order aug subscript",
+    "code": "a = [1]\ndef f():\n    a[0] = 10\n    return 2\na[0] += f()\nprint(a)"
+  },
+  {
+    "name": "order compare chain",
+    "code": "def t(tag, v):\n    print(tag)\n    return v\nprint(t('a', 1) < t('b', 2) < t('c', 3))"
+  },
+  {
+    "name": "order and or",
+    "code": "def t(tag, v):\n    print(tag)\n    return v\nprint(t('a', True) and t('b', False) or t('c', True))"
+  },
+  {
+    "name": "shadow builtin in arg",
+    "code": "def f():\n    global len\n    len = 0\n    return 2\nprint(len([1]) + f())"
+  },
+  {
+    "name": "shadow callee",
+    "code": "def f():\n    global print\n    print = 1\n    return 2\nprint(f())"
+  },
+  {
+    "name": "order subscript assign effect",
+    "code": "i = [0]\nxs = [0, 0]\ndef f():\n    i[0] = 1\n    return 9\nxs[i[0]] = f()\nprint(xs)"
+  },
+  {
+    "name": "order subscript assign error",
+    "code": "def f():\n    print('rhs')\n    return 1\nxs = [0]\nxs[5] = f()"
+  },
+  {
+    "name": "compiler temporaries do not shadow user names",
+    "code": "def f(__assign_tmp_0, __list_tmp_0, __spread_piece_0, xs):\n    xs[0] = 9\n    ys = [1, 2]\n    print(__assign_tmp_0, __list_tmp_0, __spread_piece_0, xs[0], ys)\nf(1, 2, 3, [0])"
+  }
+]

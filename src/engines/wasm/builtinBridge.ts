@@ -1,3 +1,4 @@
+import { BigIntTable } from "./bigints";
 import { ExprNS } from "../../ast-types";
 import { RuntimeSourceError } from "../../errors";
 import linkedList from "../../stdlib/linked-list";
@@ -34,6 +35,7 @@ type SyncBuiltin = (
 
 function decodeArgument(
   memory: WebAssembly.Memory,
+  bigints: BigIntTable,
   dataEnd: number,
   tag: number,
   val: bigint,
@@ -41,6 +43,8 @@ function decodeArgument(
   switch (tag) {
     case TYPE_TAG.INT:
       return { type: "bigint", value: val };
+    case TYPE_TAG.BIGINT:
+      return { type: "bigint", value: bigints.get(val) };
     case TYPE_TAG.FLOAT: {
       const buf = new ArrayBuffer(8);
       new DataView(buf).setBigInt64(0, val, true);
@@ -79,10 +83,15 @@ function decodeArgument(
   }
 }
 
-function encodeResult(exports: WasmExports, name: string, result: Value | undefined) {
+function encodeResult(
+  exports: WasmExports,
+  bigints: BigIntTable,
+  name: string,
+  result: Value | undefined,
+) {
   switch (result?.type) {
     case "bigint":
-      return exports.makeInt(result.value);
+      return bigints.encode(result.value);
     case "number":
       return exports.makeFloat(result.value);
     case "bool":
@@ -110,6 +119,7 @@ export function createBuiltinBridge(
   render: (tag: number, value: bigint) => string = () => "",
   print: (text: string) => void = () => undefined,
   getDrawData: () => ((values: PyValue[]) => void) | undefined = () => undefined,
+  bigints: BigIntTable = new BigIntTable(),
 ) {
   const context = new Context();
   const table = BRIDGED_BUILTINS.map(entry => {
@@ -162,17 +172,17 @@ export function createBuiltinBridge(
       if (draw) {
         const cache = new Map<string, PyValue>();
         const values = [raw[0], ...restList(memory, raw[1])].map(([tag, val]) =>
-          drawValue(memory, dataEnd, tag, val, cache),
+          drawValue(memory, bigints, dataEnd, tag, val, cache),
         );
         draw(values);
       }
       return [TYPE_TAG.NONE, 0n];
     }
     const fixed = raw.slice(0, entry.arity);
-    const args = fixed.map(([tag, val]) => decodeArgument(memory, dataEnd, tag, val));
+    const args = fixed.map(([tag, val]) => decodeArgument(memory, bigints, dataEnd, tag, val));
     if (entry.variadic) {
       for (const [tag, val] of restList(memory, raw[entry.arity])) {
-        args.push(decodeArgument(memory, dataEnd, tag, val));
+        args.push(decodeArgument(memory, bigints, dataEnd, tag, val));
       }
     }
     let result: Value | undefined;
@@ -184,7 +194,7 @@ export function createBuiltinBridge(
       if (e instanceof RuntimeSourceError) throw new Error(e.message);
       throw e;
     }
-    return encodeResult(exports, entry.name, result);
+    return encodeResult(exports, bigints, entry.name, result);
   };
 }
 
@@ -234,6 +244,7 @@ export function restList(memory: WebAssembly.Memory, [, listVal]: Slot): Slot[] 
 // functions, one per closure value. Nothing here allocates, so no list moves during the walk.
 function drawValue(
   memory: WebAssembly.Memory,
+  bigints: BigIntTable,
   dataEnd: number,
   tag: number,
   val: bigint,
@@ -255,6 +266,7 @@ function drawValue(
         array.push(
           drawValue(
             memory,
+            bigints,
             dataEnd,
             view.getUint32(address + i * 12, true),
             view.getBigUint64(address + i * 12 + 4, true),
@@ -278,7 +290,7 @@ function drawValue(
       return placeholder;
     }
     default: {
-      const value = decodeArgument(memory, dataEnd, tag, val);
+      const value = decodeArgument(memory, bigints, dataEnd, tag, val);
       if (value.type === "bigint" || value.type === "number" || value.type === "string") {
         return value.value;
       }

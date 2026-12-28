@@ -1,3 +1,4 @@
+import { fitsInt64 } from "./bigints";
 import {
   f64,
   global,
@@ -67,7 +68,7 @@ import {
   RETURN_VOID_SUFFIX,
   SET_CONTIGUOUS_BLOCK_FX,
   SET_LEX_ADDR_FX,
-  SET_LIST_ELEMENT_FX,
+  SET_LIST_ELEMENT_VALUE_FIRST_FX,
   SHADOW_STACK_BOTTOM,
   SHADOW_STACK_PTR,
   SHADOW_STACK_RESERVED_SIZE,
@@ -143,6 +144,13 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   getDataEnd(): number {
     return this.dataEnd;
+  }
+
+  /** How `print` shows each function this chunk makes, by tag. */
+  private readonly functionLabels = new Map<number, string>();
+
+  getFunctionLabels(): [number, string][] {
+    return [...this.functionLabels];
   }
 
   private tagBase(): number {
@@ -302,6 +310,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       const slot = this.environment[0].length;
       this.environment[0].push({ name, tag: "local" });
       const tag = this.nextTag();
+      this.functionLabels.set(tag, `<built-in function ${name}>`);
       const newBody = [
         ...body,
         wasm.return(...(isVoid ? RETURN_VOID_SUFFIX : RETURN_NONVOID_SUFFIX)),
@@ -431,6 +440,16 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
           .import("arith", "ext")
           .func("$_host_arith_ext")
           .params(i32, i32, i64, i32, i64)
+          .results(i32, i64),
+        wasm
+          .import("compare", "ext")
+          .func("$_host_compare_ext")
+          .params(i32, i32, i64, i32, i64)
+          .results(i32),
+        wasm
+          .import("bigint", "literal")
+          .func("$_host_bigint_literal")
+          .params(i32, i32)
           .results(i32, i64),
         wasm
           .import("builtin", "call")
@@ -616,10 +635,17 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
   visitBigIntLiteralExpr(expr: ExprNS.BigIntLiteral): WasmNumeric {
     const value = BigInt(expr.value);
-    const min = -9223372036854775808n; // -(2^63)
-    const max = 9223372036854775807n; // (2^63) - 1
-    if (value < min || value > max) {
-      throw new Error(`BigInt literal out of bounds: ${expr.value}`);
+    if (!fitsInt64(value)) {
+      // The digits go to the data segment, like a string literal, and the host makes the int.
+      const digits = value.toString();
+      const call = wasm
+        .call("$_host_bigint_literal")
+        .args(
+          i32.const(this.strings.reduce((acc, s) => acc + BuilderGenerator.utf8ByteLength(s), 0)),
+          i32.const(BuilderGenerator.utf8ByteLength(digits)),
+        );
+      this.strings.push(digits);
+      return call;
     }
 
     return wasm.call(MAKE_INT_FX).args(i64.const(value));
@@ -655,11 +681,12 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
 
       return wasm.call(SET_LEX_ADDR_FX).args(i32.const(depth), i32.const(index), expression);
     } else if (target instanceof ExprNS.Subscript) {
+      // Python evaluates the right-hand side before the object and the index.
+      const expression = this.visit(stmt.value);
       const value = this.visit(target.value);
       const index = this.visit(target.index);
-      const expression = this.visit(stmt.value);
 
-      return wasm.call(SET_LIST_ELEMENT_FX).args(value, index, expression);
+      return wasm.call(SET_LIST_ELEMENT_VALUE_FIRST_FX).args(expression, value, index);
     }
     throw new Error("Invalid assignment target");
   }
@@ -688,6 +715,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     }
 
     const newFrame = this.collectDeclarations(stmt.body, stmt.parameters);
+    this.functionLabels.set(tag, `<function ${stmt.name.lexeme}>`);
 
     if (tag >= 1 << 15) throw new Error("Tag cannot be above 15-bit integer limit");
     if (arity >= 1 << 8) throw new Error("Arity cannot be above 8-bit integer limit");
@@ -739,6 +767,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     // no statements allowed in lambdas, so there won't be any new local declarations
     // other than parameters
     const newFrame = this.collectDeclarations([], expr.parameters);
+    this.functionLabels.set(tag, "<function (anonymous)>");
 
     if (tag >= 1 << 15) throw new Error("Tag cannot be above 15-bit integer limit");
     if (arity >= 1 << 8) throw new Error("Arity cannot be above 8-bit integer limit");

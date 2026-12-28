@@ -14,6 +14,7 @@ export {
   browserFullPythonChecker,
   FullPythonChecker,
   hasTypeAnnotations,
+  isCheckable,
   LazyFullChecker,
 } from "./full-checker";
 export type { FullCheckMode } from "./full-checker";

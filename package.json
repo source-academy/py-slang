@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=24"
   },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
@@ -32,6 +32,7 @@
     "test:browser-build": "tsx scripts/build.ts --evaluator PyPvmlPynterEvaluator && tsx scripts/build.ts --evaluator Py2JsEvaluator2 && tsx scripts/build.ts --evaluator PyCseEvaluator3 && yarn test:browser-smoke",
     "test:browser-smoke": "node --experimental-wasm-jspi --test scripts/browser-build.test.mjs",
     "test-coverage": "node --experimental-wasm-jspi node_modules/jest/bin/jest.js --coverage",
+    "probe": "tsx scripts/cpython-probe.ts",
     "test:pyodide": "node --experimental-vm-modules node_modules/.bin/jest --testPathIgnorePatterns=\"/node_modules/|/dist/\" --testPathPattern=\"[Pp]yodide\"",
     "pynter:report": "tsx scripts/pynter-parity-report.ts",
     "lint": "eslint --concurrency=auto src",
@@ -89,6 +90,7 @@
     "@sourceacademy/common-e-stepper": "^0.1.0",
     "@sourceacademy/common-editor-commands": "^0.0.2",
     "@sourceacademy/common-stepper": "^0.1.0",
+    "@sourceacademy/common-type-warnings": "^0.0.1",
     "@sourceacademy/conductor": "^1.0.0",
     "@sourceacademy/pynter-wasm": "^0.3.1",
     "@sourceacademy/runner-autocomplete": "^0.1.0",

@@ -135,24 +135,17 @@ const tokList       = ([first, rest]: [moo.Token, [unknown, moo.Token][]]) => [t
 # ============================================================================
 # program ::= import-stmt ... block              [python_1_bnf.tex line 18]
 #
-# Enforces: imports come before statements.  An import after a statement
-# is a parse error. A leading run of blank lines/comments before an import
-# is not a statement and must not count as one (py-slang#393) — the lexer
-# already collapses any blank lines/comments between two real tokens into
-# a single `newline` token (see lexer.ts's processTokens), so each import
-# only ever needs at most one such leading token. The optional leading
-# `(%newline):*` is tied to (i.e. inside the same repetition as) its own
-# import_stmt, rather than factored out as a separate top-level group,
-# specifically so a bare leading newline with no import to follow can only
-# ever be matched by the trailing `(statement | %newline):*` group — a
-# factored-out version is ambiguous about which group consumes it.
+# The grammar accepts a from-import wherever a top-level statement may stand, as
+# CPython does. The rule of Python §1-§4, that imports come before statements,
+# is checked after the parse (parser-adapter.ts, `importsAnywhere`), so that
+# Full Python can accept what CPython accepts without a second grammar. A single
+# list of imports, statements and newlines also leaves no ambiguity about which
+# group a blank line belongs to (py-slang#393).
 # ============================================================================
 
-program -> ((%newline):* import_stmt %newline):* (statement | %newline):*
-  {% ([imports, stmts]: [[moo.Token[], StmtNS.FromImport, moo.Token][], ([StmtNS.Stmt] | [moo.Token])[]]) => {
-       const importNodes = imports.map(d => d[1]);
-       const stmtNodes = stmts.map(d => d[0]).filter(s => 'startToken' in s);
-       const filtered = [...importNodes, ...stmtNodes];
+program -> (import_stmt %newline | statement | %newline):*
+  {% ([items]: [([StmtNS.FromImport, moo.Token] | [StmtNS.Stmt] | [moo.Token])[]]) => {
+       const filtered = items.map(d => d[0]).filter(s => 'startToken' in s) as StmtNS.Stmt[];
        const start = filtered[0]
          ? filtered[0].startToken
          : toAstToken({type:'newline',value:'',line:1,col:1,offset:0});

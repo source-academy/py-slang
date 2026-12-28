@@ -42,20 +42,33 @@ gave warnings on about 20 % of them.
 
 `TypeWarningsPlugin` (`src/conductor/plugins/TypeWarningsPlugin.ts`) is a runner plugin with one channel,
 `__type_warnings_channel__`, as the plugins of the autocomplete and of EV3 are: the conductor needs no
-change. After each chunk the evaluator sends `{ type: "warnings", warnings }` with the warnings of that
+change. The ids and the messages are defined once, in `@sourceacademy/common-type-warnings` (the `plugins`
+repository), which the frontend uses too. After each chunk the evaluator sends `{ type: "warnings", warnings }` with the warnings of that
 chunk and the text of the chunk (lines count from 1, columns from 0); an empty list clears the earlier
 ones. The evaluator asks the host to load the web plugin `__type_warnings_plugin_web`, which the frontend has
 built in; it shows them in the editor, not as output of the program. A host that does not attach to the
 channel never sees them, and the run is the same.
 
+The editor can also ask for a check of its text without a run, while the student types: it sends
+`{ type: "check", source }` on the same channel, and the evaluator answers with a `warnings` message whose
+text is `source`. Only the latest text is checked: one that arrives while a check runs replaces the one that
+was waiting. A text that py-slang cannot parse (half typed) is not checked and leaves the earlier warnings in
+place, and the warnings of a chunk that started before such a request do not replace its answer. A check
+takes about 30 ms for a short program, 70 ms for 170 lines and 300 ms for 1700 lines, after the worker has
+started (about 0.7 s once); the frontend waits for a pause in the typing before it asks.
+
+A program with annotations is also checked against the types of the Source Academy modules that it imports
+(`import rune`, `from rune import show`): the checker is given a stub (`rune.pyi`) made from the module's
+description by the mapper of Typed Python §4 (`src/typecheck/module-description.ts`; the descriptions are the
+temporary ones in `src/typecheck/modules/` until the modules publish their own). A module without a
+description, or with one whose stub does not check, stays unresolved: its names have no type and nothing is
+reported. A program without annotations is not given stubs, because the loose library gives no types either.
+
 The check is always on. It is not done for the EV3 evaluator, and where there is no web worker (Node).
 
 ## Not done yet
 
-* **Warnings while the student types, and underlines.** The frontend shows the warnings of a program as
-  gutter warnings (source-academy/frontend#4733) while the editor holds the program that was checked; the
-  check runs when the program is run.
-* **Stubs of the Source Academy modules** for annotated programs that call them (an unresolved import is
-  no warning, and its names have no types).
+* **Warnings that stay while the student types.** The editor shows the warnings of a program while it
+  holds the program that was checked, so an edit takes them away until the next check arrives.
 * **Annotated course programs** and broken student attempts are not measured: the assessments have few
   annotations.

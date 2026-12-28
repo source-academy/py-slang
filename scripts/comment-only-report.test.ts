@@ -124,6 +124,16 @@ describe("comment-only reports", () => {
     );
   });
 
+  test("a directive keeps its position when an earlier JSDoc is deleted", () => {
+    const before =
+      "/**\n * Doc.\n *\n * @param a an argument\n */\nconst f = (a: number) => a;\n// @ts-expect-error -- intentional\nconst value: string = 1;\n";
+    const after =
+      "const f = (a: number) => a;\n// @ts-expect-error -- intentional\nconst value: string = 1;\n";
+    expect(preservedDirectives(before, "example.ts")).toEqual(
+      preservedDirectives(after, "example.ts"),
+    );
+  });
+
   test("preserves bundler magic comments", () => {
     const before = 'import(/* webpackChunkName: "lesson" */ "./lesson");\n';
     const after = 'import(/* webpackChunkName: "chapter" */ "./lesson");\n';
@@ -183,6 +193,23 @@ describe("comment-only reports", () => {
     expect(preservedDirectives(license, "example.ts")).toHaveLength(1);
   });
 
+  test("accepts an edited TypeScript JSDoc comment, but not one in JavaScript or with a tool tag", () => {
+    const edit = (fileName: string, before: string, after: string) =>
+      withRepository({ [fileName]: `${before}\nexport const value = 1;\n` }, (root, base) => {
+        writeFileSync(path.join(root, fileName), `${after}\nexport const value = 1;\n`);
+        execFileSync("git", ["-C", root, "add", "."]);
+        execFileSync("git", ["-C", root, "commit", "-qm", "jsdoc"]);
+        results.push(analyzeChanges(root, base).commentOnly);
+      });
+    const results: (boolean | null)[] = [];
+    edit("src/a.ts", "/** The old text. */", "/** The new text. */");
+    edit("src/b.js", "/** @type {number} */", "/** @type {string} */");
+    edit("src/c.ts", "/** @internal Old. */", "/** New. */");
+    edit("src/d.jsx", "/** @type {number} */", "/** @type {string} */");
+    edit("src/e.tsx", "/** The old text. */", "/** The new text. */");
+    expect(results).toEqual([true, false, false, false, true]);
+  });
+
   test("rejects a changed JavaScript shebang", () => {
     withRepository(
       { "scripts/task.js": "#!/usr/bin/env node\nconsole.log('ok');\n" },
@@ -221,6 +248,33 @@ describe("comment-only reports", () => {
         changedFiles: ["src/example.ts"],
         reasons: [],
       });
+    });
+  });
+
+  test("accepts the blank lines a deleted comment leaves behind", () => {
+    withRepository(
+      {
+        "src/example.ts":
+          "if (ok) {\n  // first\n\n  // second\n  run();\n\n  // third\n}\n\n// fourth\n\nconst value = 1;\n",
+      },
+      (root, base) => {
+        writeFileSync(
+          path.join(root, "src/example.ts"),
+          "if (ok) {\n  run();\n}\n\nconst value = 1;\n",
+        );
+        execFileSync("git", ["-C", root, "add", "."]);
+        execFileSync("git", ["-C", root, "commit", "-qm", "delete comments"]);
+        expect(analyzeChanges(root, base).commentOnly).toBe(true);
+      },
+    );
+  });
+
+  test("still rejects a deleted blank line between statements", () => {
+    withRepository({ "src/example.ts": "run();\n\nrunAgain(); // old\n" }, (root, base) => {
+      writeFileSync(path.join(root, "src/example.ts"), "run();\nrunAgain(); // new\n");
+      execFileSync("git", ["-C", root, "add", "."]);
+      execFileSync("git", ["-C", root, "commit", "-qm", "blank"]);
+      expect(analyzeChanges(root, base).commentOnly).toBe(false);
     });
   });
 
@@ -431,6 +485,16 @@ describe("comment-only reports", () => {
         changedFiles: ["scripts/task.exs"],
         reasons: [],
       });
+    });
+  });
+
+  test("accepts the blank lines that deleting Elixir comments leaves behind", () => {
+    const before =
+      "defmodule A do\n  # first\n\n  # second\n  def run, do: :ok\n\n  # third\nend\n";
+    withRepository({ "lib/a.ex": before }, (root, base) => {
+      writeFileSync(path.join(root, "lib/a.ex"), "defmodule A do\n  def run, do: :ok\nend\n");
+      execFileSync("git", ["-C", root, "commit", "-qam", "delete comments"]);
+      expect(analyzeChanges(root, base).commentOnly).toBe(true);
     });
   });
 

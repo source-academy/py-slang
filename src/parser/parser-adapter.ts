@@ -32,8 +32,10 @@ function expectedAt(parser: nearley.Parser, index: number): Expected {
  */
 export class NearleyParser {
   private readonly source: string;
+  private readonly importsAnywhere: boolean;
 
-  constructor(source: string, _tokens?: unknown[]) {
+  constructor(source: string, _tokens?: unknown[], options: ParseOptions = {}) {
+    this.importsAnywhere = options.importsAnywhere ?? false;
     // Note: Nearley doesn't use pre-tokenized input in the same way
     // The lexer is integrated into the parser
     this.source = source;
@@ -65,7 +67,9 @@ export class NearleyParser {
         throw new Error(`Ambiguous grammar: ${parser.results.length} possible parses for input`);
       }
       // Return the first (or only) parse result
-      return parser.results[0];
+      const program: StmtNS.FileInput = parser.results[0];
+      if (!this.importsAnywhere) this.checkImportsFirst(program);
+      return program;
     } catch (error: unknown) {
       // Transform Nearley errors to match our error format
       const err = error as {
@@ -82,6 +86,24 @@ export class NearleyParser {
     }
   }
 
+  private checkImportsFirst(program: StmtNS.FileInput): void {
+    let seenStatement = false;
+    for (const statement of program.statements) {
+      if (!(statement instanceof StmtNS.FromImport)) {
+        seenStatement = true;
+      } else if (seenStatement) {
+        const { line, col: after, lexeme } = statement.startToken;
+        const col = after - lexeme.length;
+        throw new ParseError(
+          `SyntaxError at line ${line}, column ${col}: a from-import must come before the other statements`,
+          line,
+          col,
+          this.source,
+        );
+      }
+    }
+  }
+
   private syntaxError(parser: nearley.Parser, index: number): ParseError {
     const problem = describeSyntaxProblem(pythonLexer.tokens, index, expectedAt(parser, index));
     return new ParseError(
@@ -93,10 +115,15 @@ export class NearleyParser {
   }
 }
 
+export interface ParseOptions {
+  /** Accept a from-import after other statements, as CPython does (Full Python); chapters 1-4 do not. */
+  importsAnywhere?: boolean;
+}
+
 /**
  * Convenience function to parse Python source code
  */
-export function parse(source: string): StmtNS.FileInput {
-  const parser = new NearleyParser(source);
+export function parse(source: string, options?: ParseOptions): StmtNS.FileInput {
+  const parser = new NearleyParser(source, undefined, options);
   return parser.parse();
 }

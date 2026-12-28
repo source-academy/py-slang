@@ -44,6 +44,8 @@ export type CompileToBinaryResult =
       ok: true;
       wasm: BufferSource;
       dataEnd: number;
+      /** How `print` shows each function the program makes: its tag and its text. */
+      functionLabels: [number, string][];
       /** Set only when `options.session` was: what the next chunk starts from. */
       nextSession?: WasmSessionBuildState;
     }
@@ -100,6 +102,7 @@ export async function compileScriptToWasmBinary(
     ok: true,
     wasm,
     dataEnd: builderGenerator.getDataEnd(),
+    functionLabels: builderGenerator.getFunctionLabels(),
     nextSession: options.session && builderGenerator.getSessionState(),
   };
 }

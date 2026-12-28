@@ -17,6 +17,9 @@ export const TYPE_TAG = {
    * moves. Calling a hostref dispatches to the `modules.call` host import —
    * see PRE_APPLY_FX/APPLY_FX (environments.ts). */
   HOSTREF: 11,
+  /** An int that does not fit in an i64. The payload is a handle (see ../bigints.ts), an immediate
+   * that the GC never traces, like HOSTREF. */
+  BIGINT: 12,
 } as const;
 
 export const SHADOW_STACK_TAG = {
@@ -75,6 +78,7 @@ export const ERROR_MAP = {
   MAX_BOOL: "TypeError: unsupported argument type for max: bool",
   MIN_BOOL: "TypeError: unsupported argument type for min: bool",
   UNBOUND_GLOBAL: "NameError: name is not defined",
+  RANGE_ARG_TOO_BIG: "OverflowError: range arguments beyond 64 bits are not supported",
 } as const;
 
 export const getErrorIndex = (errorKey: (typeof ERROR_MAP)[keyof typeof ERROR_MAP]) =>

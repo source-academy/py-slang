@@ -1,7 +1,17 @@
 import { parse } from "../../parser";
 import pythonLexer from "../../parser/lexer";
 import { toAstToken } from "../../parser/token-bridge";
-import { pythonMod } from "../cse/utils";
+import { numericCompare, pythonMod } from "../cse/utils";
+import {
+  floorDivideFloats,
+  moduloFloats,
+  powerFloats,
+  powerIntNegative,
+  PyArithError,
+  toFloat,
+  trueDivideInts,
+} from "../../stdlib/py-arithmetic";
+import { BigIntTable } from "./bigints";
 import { PyComplexNumber } from "../../types/value-types";
 import { structurallyEqual } from "../../stdlib/structural-equality";
 import { escape, toPythonFloat } from "../../stdlib/utils";
@@ -47,12 +57,15 @@ function allocateWasmString(
  * for complex operands elsewhere in the runtime). */
 function decodeArithOperand(
   memory: WebAssembly.Memory,
+  bigints: BigIntTable,
   tag: number,
   val: bigint,
 ): bigint | number | PyComplexNumber {
   switch (tag) {
     case TYPE_TAG.INT:
       return val;
+    case TYPE_TAG.BIGINT:
+      return bigints.get(val);
     case TYPE_TAG.FLOAT: {
       const buf = new ArrayBuffer(8);
       new DataView(buf).setBigInt64(0, val, true);
@@ -70,6 +83,7 @@ function decodeArithOperand(
 function pythonTypeNameOfTag(tag: number): string {
   switch (tag) {
     case TYPE_TAG.INT:
+    case TYPE_TAG.BIGINT:
       return "int";
     case TYPE_TAG.FLOAT:
       return "float";
@@ -98,6 +112,10 @@ function toComplex(value: bigint | number | PyComplexNumber): PyComplexNumber {
 }
 
 export type HostRuntimeState = {
+  /** How `print` shows a function, by the tag in its closure (see the builder's getFunctionLabels). */
+  functionLabels?: Map<number, string>;
+  /** The ints beyond an i64; created with the host imports, and kept for the life of the runtime. */
+  bigints?: BigIntTable;
   output: string[];
   rawOutputs: [number, bigint][];
   wasmExports: WasmExports | null;
@@ -161,6 +179,7 @@ export function createHostImports(
   const capture = (value: string) => {
     runtime.output.push(value);
   };
+  const bigints = (runtime.bigints ??= new BigIntTable());
   /** The lists (by the address of their elements) that `log_list` is rendering. */
   const listsBeingRendered = new Set<number>();
   const captureRaw = (tag: number, value: bigint) => {
@@ -170,6 +189,7 @@ export function createHostImports(
   return {
     console: {
       log_int: (value: bigint) => capture(value.toString()),
+      log_bigint: (handle: bigint) => capture(bigints.get(handle).toString()),
       log_float: (value: number) => capture(toPythonFloat(value)),
       // Same text as CSE: `(3+4j)`, or `4j` when the real part is zero.
       log_complex: (real: number, imag: number) =>
@@ -181,9 +201,11 @@ export function createHostImports(
             new Uint8Array(memory.buffer, offset, length),
           ),
         ),
+      // The top bit of the tag says that the function has a starred parameter.
       log_closure: (tag: number, arity: number, envSize: number, parentEnv: number) =>
         capture(
-          `Closure (tag: ${tag}, arity: ${arity}, envSize: ${envSize}, parentEnv: ${parentEnv})`,
+          runtime.functionLabels?.get(tag & 0x7fff) ??
+            `Closure (tag: ${tag}, arity: ${arity}, envSize: ${envSize}, parentEnv: ${parentEnv})`,
         ),
       log_none: () => capture("None"),
       // Names the type of the value, as the other engines do.
@@ -309,6 +331,7 @@ export function createHostImports(
         },
         capture,
         () => runtime.drawData,
+        bigints,
       ),
     },
     stringify: {
@@ -368,13 +391,10 @@ export function createHostImports(
     },
     arith: {
       /**
-       * `//`, `%`, `**` (see runtime/operators.ts's ARITHMETIC_OP_FX,
-       * whose FLOORDIV/MOD/POW branches delegate here entirely): reuses
-       * CSE's own pythonMod and PyComplexNumber.pow so WASM's floor-division
-       * (floors toward -infinity, not i64 div_s's truncation-toward-zero)
-       * and complex exponentiation (needs log/exp/atan2/cos/sin -- none of
-       * which are native WASM instructions) match CSE bit-for-bit instead of
-       * a second, independently-derived implementation.
+       * Arithmetic that the generated code leaves to the host (see runtime/operators.ts's
+       * ARITHMETIC_OP_FX): `//`, `%` and `**`, and every operation on an int beyond an i64 or whose
+       * result does not fit in one (`+`, `-`, `*`, `/`). The numbers are those of CSE and the other
+       * engines (stdlib/py-arithmetic.ts and cse's pythonMod), so that the engines agree to the digit.
        */
       ext: (
         op: number,
@@ -384,52 +404,180 @@ export function createHostImports(
         yVal: bigint,
       ): [number, bigint] => {
         if (!runtime.wasmExports) throw new Error("WASM exports not initialised");
-        const { makeInt, makeFloat, makeComplex } = runtime.wasmExports;
+        const { makeFloat, makeComplex } = runtime.wasmExports;
 
-        const x = decodeArithOperand(memory, xTag, xVal);
-        const y = decodeArithOperand(memory, yTag, yVal);
+        const x = decodeArithOperand(memory, bigints, xTag, xVal);
+        const y = decodeArithOperand(memory, bigints, yTag, yVal);
 
         if (x instanceof PyComplexNumber || y instanceof PyComplexNumber) {
-          if (op !== ARITHMETIC_OP_TAG.POW) throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
-          const result = toComplex(x).pow(toComplex(y));
-          return makeComplex(result.real, result.imag);
-        }
-
-        if (typeof x === "number" || typeof y === "number") {
-          const xf = Number(x);
-          const yf = Number(y);
+          const cx = toComplex(x);
+          const cy = toComplex(y);
+          let result: PyComplexNumber;
           switch (op) {
-            case ARITHMETIC_OP_TAG.FLOORDIV:
-              if (yf === 0) throw new Error(ERROR_MAP.ZERO_DIVISION);
-              return makeFloat(Math.floor(xf / yf));
-            case ARITHMETIC_OP_TAG.MOD:
-              if (yf === 0) throw new Error(ERROR_MAP.ZERO_DIVISION);
-              return makeFloat(pythonMod(xf, yf));
+            case ARITHMETIC_OP_TAG.ADD:
+              result = cx.add(cy);
+              break;
+            case ARITHMETIC_OP_TAG.SUB:
+              result = cx.sub(cy);
+              break;
+            case ARITHMETIC_OP_TAG.MUL:
+              result = cx.mul(cy);
+              break;
+            case ARITHMETIC_OP_TAG.DIV:
+              if (cy.real === 0 && cy.imag === 0) throw new Error(ERROR_MAP.ZERO_DIVISION);
+              result = cx.divBy(cy);
+              break;
             case ARITHMETIC_OP_TAG.POW:
-              if (xf === 0 && yf < 0) throw new Error(ERROR_MAP.ZERO_DIVISION);
-              return makeFloat(xf ** yf);
+              result = cx.pow(cy);
+              break;
             default:
               throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
           }
+          return makeComplex(result.real, result.imag);
         }
 
-        const xb = x;
-        const yb = y;
-        switch (op) {
-          case ARITHMETIC_OP_TAG.FLOORDIV:
-            if (yb === 0n) throw new Error(ERROR_MAP.ZERO_DIVISION);
-            return makeInt((xb - pythonMod(xb, yb)) / yb);
-          case ARITHMETIC_OP_TAG.MOD:
-            if (yb === 0n) throw new Error(ERROR_MAP.ZERO_DIVISION);
-            return makeInt(pythonMod(xb, yb));
-          case ARITHMETIC_OP_TAG.POW:
-            if (xb === 0n && yb < 0n) throw new Error(ERROR_MAP.ZERO_DIVISION);
-            if (yb < 0n) return makeFloat(Number(xb) ** Number(yb));
-            return makeInt(xb ** yb);
-          default:
-            throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
+        try {
+          if (typeof x === "number" || typeof y === "number") {
+            const xf = toFloat(x);
+            const yf = toFloat(y);
+            switch (op) {
+              case ARITHMETIC_OP_TAG.ADD:
+                return makeFloat(xf + yf);
+              case ARITHMETIC_OP_TAG.SUB:
+                return makeFloat(xf - yf);
+              case ARITHMETIC_OP_TAG.MUL:
+                return makeFloat(xf * yf);
+              case ARITHMETIC_OP_TAG.DIV:
+                if (yf === 0) throw new Error(ERROR_MAP.ZERO_DIVISION);
+                return makeFloat(xf / yf);
+              case ARITHMETIC_OP_TAG.FLOORDIV:
+                return makeFloat(floorDivideFloats(xf, yf));
+              case ARITHMETIC_OP_TAG.MOD:
+                return makeFloat(moduloFloats(xf, yf));
+              case ARITHMETIC_OP_TAG.POW:
+                return makeFloat(powerFloats(xf, yf));
+              default:
+                throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
+            }
+          }
+
+          switch (op) {
+            case ARITHMETIC_OP_TAG.ADD:
+              return bigints.encode(x + y);
+            case ARITHMETIC_OP_TAG.SUB:
+              return bigints.encode(x - y);
+            case ARITHMETIC_OP_TAG.MUL:
+              return bigints.encode(x * y);
+            case ARITHMETIC_OP_TAG.DIV:
+              return makeFloat(trueDivideInts(x, y));
+            case ARITHMETIC_OP_TAG.FLOORDIV:
+              if (y === 0n) throw new Error(ERROR_MAP.ZERO_DIVISION);
+              return bigints.encode((x - pythonMod(x, y)) / y);
+            case ARITHMETIC_OP_TAG.MOD:
+              if (y === 0n) throw new Error(ERROR_MAP.ZERO_DIVISION);
+              return bigints.encode(pythonMod(x, y));
+            case ARITHMETIC_OP_TAG.POW:
+              if (y < 0n) return makeFloat(powerIntNegative(x, y));
+              return bigints.encode(x ** y);
+            default:
+              throw new Error(ERROR_MAP.ARITH_OP_UNKNOWN_TYPE);
+          }
+        } catch (error) {
+          if (error instanceof PyArithError) throw new Error(`${error.kind}: ${error.message}`);
+          throw error;
         }
       },
+    },
+    compare: {
+      /**
+       * `==`, `!=`, `<`, `<=`, `>`, `>=` for a number whose comparison the generated code does not
+       * do itself: an int beyond an i64, or an int and a float that a float cannot tell apart. Exact,
+       * as CSE's numericCompare is (`2**53 + 1 > 2.0**53` is `True`).
+       */
+      ext: (op: number, xTag: number, xVal: bigint, yTag: number, yVal: bigint): number => {
+        const number = (
+          tag: number,
+          val: bigint,
+        ): bigint | number | PyComplexNumber | undefined => {
+          switch (tag) {
+            case TYPE_TAG.INT:
+              return val;
+            case TYPE_TAG.BIGINT:
+              return bigints.get(val);
+            case TYPE_TAG.BOOL:
+              return val === 0n ? 0n : 1n;
+            case TYPE_TAG.FLOAT: {
+              const buf = new DataView(new ArrayBuffer(8));
+              buf.setBigInt64(0, val, true);
+              return buf.getFloat64(0, true);
+            }
+            case TYPE_TAG.COMPLEX: {
+              const dv = new DataView(memory.buffer, Number(val), 16);
+              return new PyComplexNumber(dv.getFloat64(0, true), dv.getFloat64(8, true));
+            }
+            default:
+              return undefined;
+          }
+        };
+        let x = number(xTag, xVal);
+        let y = number(yTag, yVal);
+        if (x instanceof PyComplexNumber || y instanceof PyComplexNumber) {
+          if (x === undefined || y === undefined) {
+            if (op === COMPARISON_OP_TAG.EQ) return 0;
+            if (op === COMPARISON_OP_TAG.NEQ) return 1;
+            throw new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE);
+          }
+          if (op !== COMPARISON_OP_TAG.EQ && op !== COMPARISON_OP_TAG.NEQ) {
+            throw new Error(ERROR_MAP.COMPLEX_COMPARISON);
+          }
+          const cx = toComplex(x);
+          const cy = toComplex(y);
+          let equal: boolean;
+          if (cx.imag !== 0 || cy.imag !== 0) {
+            equal = cx.real === cy.real && cx.imag === cy.imag;
+          } else {
+            // Real parts only: exact, so a big int equals only the float of the same value.
+            x = x instanceof PyComplexNumber ? x.real : x;
+            y = y instanceof PyComplexNumber ? y.real : y;
+            equal = !Number.isNaN(x) && !Number.isNaN(y) && numericCompare(x, y) === 0;
+          }
+          return (op === COMPARISON_OP_TAG.EQ) === equal ? 1 : 0;
+        }
+        if (x === undefined || y === undefined) {
+          if (op === COMPARISON_OP_TAG.EQ) return 0;
+          if (op === COMPARISON_OP_TAG.NEQ) return 1;
+          throw new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE);
+        }
+        if (Number.isNaN(x) || Number.isNaN(y)) return op === COMPARISON_OP_TAG.NEQ ? 1 : 0;
+        const order = numericCompare(x, y);
+        switch (op) {
+          case COMPARISON_OP_TAG.EQ:
+            return order === 0 ? 1 : 0;
+          case COMPARISON_OP_TAG.NEQ:
+            return order !== 0 ? 1 : 0;
+          case COMPARISON_OP_TAG.LT:
+            return order < 0 ? 1 : 0;
+          case COMPARISON_OP_TAG.LTE:
+            return order <= 0 ? 1 : 0;
+          case COMPARISON_OP_TAG.GT:
+            return order > 0 ? 1 : 0;
+          case COMPARISON_OP_TAG.GTE:
+            return order >= 0 ? 1 : 0;
+          default:
+            throw new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE);
+        }
+      },
+    },
+    bigint: {
+      /** An int literal beyond an i64: its decimal digits are a string in the data segment. */
+      literal: (offset: number, length: number): [number, bigint] =>
+        bigints.encode(
+          BigInt(
+            new TextDecoder("utf8", { ignoreBOM: true }).decode(
+              new Uint8Array(memory.buffer, offset, length),
+            ),
+          ),
+        ),
     },
     js: { memory },
   };

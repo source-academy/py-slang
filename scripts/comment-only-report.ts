@@ -55,6 +55,15 @@ export function codeWithoutComments(source: string, fileName: string): string {
     .printFile(sourceFile);
 }
 
+// A JSDoc comment is prose in TypeScript, except for the tags that change the emitted declarations
+// or editor diagnostics. In JavaScript it carries the types, so every one of them is protected.
+const TS_JSDOC_TOOL_TAG = /@(?:internal|deprecated)\b/;
+
+function isToolReadJsDoc(text: string, fileName: string): boolean {
+  if (!text.startsWith("/**")) return false;
+  return /\.[cm]?jsx?$/i.test(fileName) || TS_JSDOC_TOOL_TAG.test(text);
+}
+
 function commentRecords(source: string, fileName: string): CommentRecord[] {
   const file = ts.createSourceFile(
     fileName,
@@ -69,6 +78,9 @@ function commentRecords(source: string, fileName: string): CommentRecord[] {
     ranges.set(pos, { pos, end, kind, hasTrailingNewLine });
   };
   const visit = (node: ts.Node): void => {
+    // JSDoc nodes are comments, not code: counting their tokens would shift the position of every later directive.
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode)
+      return;
     ts.forEachLeadingCommentRange(source, node.getFullStart(), collect);
     ts.forEachTrailingCommentRange(source, node.end, collect);
     const children = node.getChildren(file);
@@ -115,7 +127,7 @@ function commentRecords(source: string, fileName: string): CommentRecord[] {
         protected:
           headerDirective ||
           eslintDirective !== undefined ||
-          text.startsWith("/**") ||
+          isToolReadJsDoc(text, fileName) ||
           text.startsWith("/*!") ||
           DIRECTIVE.test(text),
         start: pos,
@@ -165,6 +177,25 @@ function withoutOrdinaryComments(source: string, comments: CommentRecord[]): str
     if (endsLine && !wholeLine && source[lineEnd - 1] === "\r") result += "\r";
   }
   return result + source.slice(cursor);
+}
+
+// Deleting a comment can leave a blank line that Prettier removes: at the start or end of a block, at the start of a
+// file, or as a second one in a row. Those carry no meaning, so they are not a change outside comments. Template
+// literals are covered by the code comparison, which prints their text as it is.
+export function withoutRedundantBlankLines(source: string): string {
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const kept: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === "") {
+      const previous = kept.length > 0 ? kept[kept.length - 1] : undefined;
+      const next = lines.slice(index + 1).find(each => each.trim() !== "");
+      if (previous === undefined || previous.trim() === "") continue;
+      if (/[{([]\s*$/.test(previous)) continue;
+      if (next !== undefined && /^\s*[})\]]/.test(next)) continue;
+    }
+    kept.push(line);
+  }
+  return kept.join("\n");
 }
 
 const isElixir = (fileName: string) => /\.exs?$/i.test(fileName);
@@ -258,8 +289,8 @@ export function analyzeChanges(repo: string, base: string): ChangeReport {
         reasons.push(`${fileName} has no comment changes`);
       }
       if (
-        withoutOrdinaryComments(before, beforeComments) !==
-        withoutOrdinaryComments(after, afterComments)
+        withoutRedundantBlankLines(withoutOrdinaryComments(before, beforeComments)) !==
+        withoutRedundantBlankLines(withoutOrdinaryComments(after, afterComments))
       ) {
         reasons.push(`${fileName} changes text outside ordinary comments`);
       }

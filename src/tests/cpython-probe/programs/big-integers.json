@@ -1,0 +1,158 @@
+[
+  {
+    "name": "factorial 22",
+    "code": "def f(n):\n    return 1 if n == 0 else n * f(n - 1)\nprint(f(20))\nprint(f(21))\nprint(f(22))"
+  },
+  {
+    "name": "fibonacci 200",
+    "code": "a = 0\nb = 1\nfor i in range(200):\n    t = a + b\n    a = b\n    b = t\nprint(a)"
+  },
+  {
+    "name": "i64 edges add",
+    "code": "print(9223372036854775807 + 1, -9223372036854775807 - 2, 9223372036854775807 + 9223372036854775807)"
+  },
+  {
+    "name": "i64 edges mul",
+    "code": "print(4294967296 * 4294967296, 3037000500 * 3037000500, -4294967296 * 2147483648, 2147483648 * 2147483648)"
+  },
+  {
+    "name": "i64 min neg",
+    "code": "x = -9223372036854775807 - 1\nprint(x, -x, x - 1, x * -1, x // -1)"
+  },
+  {
+    "name": "i64 literal bounds",
+    "code": "print(9223372036854775807, -9223372036854775808, 9223372036854775808, 123456789012345678901234567890)"
+  },
+  {
+    "name": "big literal arithmetic",
+    "code": "x = 123456789012345678901234567890\nprint(x + 1, x - x, x * 2, x // 7, x % 1000, -x)"
+  },
+  {
+    "name": "big floor div signs",
+    "code": "x = 10**30\nprint(x // 7, -x // 7, x // -7, -x // -7, x % 7, -x % 7, x % -7, -x % -7)"
+  },
+  {
+    "name": "big true division",
+    "code": "print(10**30 / 10**10, 10**400 / 10**390, (10**30 + 1) / 3, -10**30 / 7)"
+  },
+  {
+    "name": "big pow",
+    "code": "print(3**100, (-3)**101, 2**64, 2**63, 2**62 * 2, 10**18 * 10)"
+  },
+  {
+    "name": "big negative pow",
+    "code": "print(10**25 ** -1 if False else 2 ** -70, (10**20) ** -1)"
+  },
+  {
+    "name": "big compare",
+    "code": "a = 10**30\nb = 10**30 + 1\nprint(a < b, a <= b, a > b, a >= b, a == b, a != b, a == a, a == 10**30)"
+  },
+  {
+    "name": "big vs small compare",
+    "code": "print(10**30 > 5, 5 < 10**30, -10**30 < 5, 2**63 > 2**62, 2**63 == 2**63, 2**63 - 1 == 9223372036854775807)"
+  },
+  {
+    "name": "big vs float compare",
+    "code": "print(10**30 > 1e30, 10**30 == 1e30, 10**30 < 1e31, 2**70 > 1e20, 2**53 + 1 == 2.0**53, 2**53 + 1 > 2.0**53, 1e30 == 10**30)"
+  },
+  {
+    "name": "big float arithmetic",
+    "code": "print(10**20 + 0.5, 10**20 * 1.5, 10**20 / 2.0, 2.0 * 10**20, 10**20 - 1.0)"
+  },
+  {
+    "name": "big float overflow",
+    "code": "print(10**400 + 1.0)"
+  },
+  {
+    "name": "big in list",
+    "code": "a = [10**30, 2**64]\nb = [10**30, 2**64]\nprint(a, a == b, a[0] == b[0], a[1])"
+  },
+  {
+    "name": "big in list differs",
+    "code": "a = [10**30]\nb = [10**30 + 1]\nprint(a == b, a != b)"
+  },
+  {
+    "name": "big is",
+    "code": "x = 10**30\ny = x\nprint(x is y, x is not y, 1 is 1)"
+  },
+  {
+    "name": "big equality with others",
+    "code": "print(10**30 == 'a', 10**30 != 'a', 10**30 == None, 10**30 == 1.5)"
+  },
+  {
+    "name": "big type error",
+    "code": "print(10**30 < 'a')"
+  },
+  {
+    "name": "big zero division",
+    "code": "print(10**30 // 0)"
+  },
+  {
+    "name": "big mod zero",
+    "code": "print(10**30 % 0)"
+  },
+  {
+    "name": "big string",
+    "code": "s = str(10**30)\nprint(s, len(s), s + '!')"
+  },
+  {
+    "name": "big loop sum",
+    "code": "t = 0\nfor i in range(1, 60):\n    t = t + 7**i\nprint(t)"
+  },
+  {
+    "name": "big abs",
+    "code": "print(abs(-10**30), abs(10**30), abs(-2**63), abs(-9223372036854775807))"
+  },
+  {
+    "name": "big min max",
+    "code": "print(min(10**30, 5), max(10**30, 5), max(2**64, 2**65), min(-2**64, 1))"
+  },
+  {
+    "name": "big float conversion",
+    "code": "print(float(10**30), float(2**63), float(-2**70))"
+  },
+  {
+    "name": "big int conversion",
+    "code": "print(int(10**30), int(1e30))"
+  },
+  {
+    "name": "big in function",
+    "code": "def g(x, y):\n    return x * y - x\nprint(g(10**15, 10**15), g(10**10, 10))"
+  },
+  {
+    "name": "big collatz-ish",
+    "code": "n = 27\nm = 0\nwhile n != 1:\n    if n % 2 == 0:\n        n = n // 2\n    else:\n        n = 3 * n + 1\n    m = max(m, n)\nprint(m)"
+  },
+  {
+    "name": "big list index",
+    "code": "a = [1, 2]\nprint(a[10**30])"
+  },
+  {
+    "name": "big list assign index",
+    "code": "a = [1, 2]\na[10**30] = 3"
+  },
+  {
+    "name": "big range start",
+    "code": "for i in range(10**20, 10**20 + 2):\n    print(i)"
+  },
+  {
+    "name": "big vs float exact",
+    "code": "print(2**110 == 2.0**110, 2**110 > 2.0**110, 2**110 + 1 > 2.0**110, 2**110 - 1 < 2.0**110, -2**110 < -(2.0**110), -2**110 == -(2.0**110))"
+  },
+  {
+    "name": "big complex arithmetic",
+    "code": "x = 2**63\na = x + 1j\nb = 1j * x\nc = x - 2j\nd = (x + 0j) / x\nprint(a)\nprint(b)\nprint(c)\nprint(d)"
+  },
+  {
+    "name": "big complex equality",
+    "code": "print(2**64 == 2.0**64 + 0j, 2**64 != 2.0**64 + 0j, 2**64 == 2.0**64 + 1j)"
+  },
+  {
+    "name": "host complex as a call argument",
+    "code": "print(abs((1+2j)**2) > 4.9)\nprint((1+2j)**2 + 0 == (1+2j)**2)\nprint(2**100 * (1+2j) == (1+2j) * 2**100)"
+  },
+  {
+    "name": "int against complex equality",
+    "code": "print(2**64 + 1 == 2.0**64 + 0j, 2**64 + 1 != 2.0**64 + 0j, 2.0**64 + 0j == 2**64 + 1, 2**64 == 2.0**64 + 0j)"
+  }
+]
