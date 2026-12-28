@@ -1107,9 +1107,9 @@ export const COMPARISON_OP_FX = wasm
 
 /**
  * Structural equality for list/tuple `==`/`!=` (see COMPARISON_OP_FX's fallback above). The
- * host walks the lists iteratively (a recursive walk would run out of the 8KB shadow stack at
- * about 300 levels, and never end on a list that contains itself), and compares every other
- * pair of elements through the exported COMPARISON_OP_FX, so that logic is not repeated.
+ * host walks the lists iteratively (a recursive walk would run out of shadow stack on a deeply
+ * nested list, and never end on a list that contains itself), and compares every other pair of
+ * elements through the exported COMPARISON_OP_FX, so that logic is not repeated.
  */
 export const LIST_STRUCT_EQ_FX = wasm
   .func("$_list_struct_eq")

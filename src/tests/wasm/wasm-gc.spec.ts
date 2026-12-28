@@ -664,6 +664,7 @@ reverse(llist(${[...Array(50).keys()].join(", ")}))
 `;
     const result = await compileToWasmAndRun(pythonCode, false, {
       disableGC: true,
+      pageCount: 1,
       groups: [linkedList],
     });
     expect(result.errors).toEqual([new Error(ERROR_MAP.OUT_OF_MEMORY)]);

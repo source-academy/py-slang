@@ -689,7 +689,7 @@
     "cse": "same",
     "pvml": "same",
     "py2js": "same",
-    "wasm": "DIFF #801",
+    "wasm": "same",
     "estepper": "DIFF #801"
   },
   "tail recursion 10000": {

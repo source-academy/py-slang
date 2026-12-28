@@ -10,6 +10,7 @@ import { applyIrPasses } from "./irPipeline";
 import { makeLibraryFunctions } from "./library";
 import {
   PARSE_TREE_STRINGS,
+  DEFAULT_PAGE_COUNT,
   type CompileOptions,
   type IrPass,
   type WasmSessionBuildState,
@@ -93,7 +94,7 @@ export async function compileScriptToWasmBinary(
       options.session && !options.session.first ? new Set(options.session.globalNames) : undefined,
     ),
     interactiveMode,
-    options.pageCount ?? 1,
+    options.pageCount ?? DEFAULT_PAGE_COUNT,
     options.chapter ?? 4,
     options.moduleBindings?.names ?? [],
     options.session,

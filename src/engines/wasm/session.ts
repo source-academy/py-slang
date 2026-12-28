@@ -32,9 +32,10 @@ import { WasmTimers, type WasmTimerHooks } from "./timers";
 import { wasmMiscPrelude } from "./wasmPrelude";
 import {
   PARSE_TREE_STRINGS,
-  SESSION_PAGE_COUNT,
+  DEFAULT_PAGE_COUNT,
   SESSION_STRING_REGION_SIZE,
   createCompileFailureResult,
+  toRunError,
   type WasmExports,
   type WasmRunResult,
   type WasmSessionBuildState,
@@ -56,7 +57,7 @@ const PAGE_SIZE = 64 * 1024;
  *   (see applyFuncFactory).
  */
 export class WasmSession {
-  private readonly memory = new WebAssembly.Memory({ initial: SESSION_PAGE_COUNT });
+  private readonly memory = new WebAssembly.Memory({ initial: DEFAULT_PAGE_COUNT });
   private readonly stateGlobals = new Map<string, WebAssembly.Global>();
   private readonly applyTable = new WebAssembly.Table({
     element: "anyfunc",
@@ -67,7 +68,7 @@ export class WasmSession {
     rawOutputs: [],
     wasmExports: null,
   };
-  private readonly memoryEnd = SESSION_PAGE_COUNT * PAGE_SIZE;
+  private readonly memoryEnd = DEFAULT_PAGE_COUNT * PAGE_SIZE;
   private build: WasmSessionBuildState = {
     first: true,
     tagBase: 0,
@@ -238,7 +239,7 @@ export class WasmSession {
           chapter: this.chapter,
           groups: this.groups,
           moduleBindings: prepared,
-          pageCount: SESSION_PAGE_COUNT,
+          pageCount: DEFAULT_PAGE_COUNT,
           session: this.build,
         },
         groups,
@@ -316,9 +317,7 @@ export class WasmSession {
       return {
         prints: this.runtimeState.output,
         rawOutputs: this.runtimeState.rawOutputs,
-        // Passed on as it is: a module's error need not be an Error of this realm, and
-        // stringifying it would lose its message.
-        errors: [error as Error],
+        errors: [toRunError(error)],
         rawResult: null,
         renderedResult: null,
         debugFunctions: wasmExports,
