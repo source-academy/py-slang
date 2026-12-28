@@ -5,11 +5,11 @@
   },
   {
     "name": "string compare astral",
-    "code": "print('\ud800\udc00' < '\ue000', '\ue000' < '\ud800\udc00')"
+    "code": "print('𐀀' < '', '' < '𐀀')"
   },
   {
     "name": "string repr in list",
-    "code": "print(['a', \"it's\", 'say \"hi\"', 'a\\nb', 'tab\\t', '\\\\', '\u00e9', '\\x85'])"
+    "code": "print(['a', \"it's\", 'say \"hi\"', 'a\\nb', 'tab\\t', '\\\\', 'é', '\\x85'])"
   },
   {
     "name": "string ops",
@@ -30,5 +30,9 @@
   {
     "name": "print empty",
     "code": "print()\nprint('after')"
+  },
+  {
+    "name": "function repr in list",
+    "code": "def f(x):\n    return x\ng = f\nprint([f, g, 1])"
   }
 ]

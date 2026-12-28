@@ -112,6 +112,8 @@ function toComplex(value: bigint | number | PyComplexNumber): PyComplexNumber {
 }
 
 export type HostRuntimeState = {
+  /** How `print` shows a function, by the tag in its closure (see the builder's getFunctionLabels). */
+  functionLabels?: Map<number, string>;
   /** The ints beyond an i64; created with the host imports, and kept for the life of the runtime. */
   bigints?: BigIntTable;
   output: string[];
@@ -199,9 +201,11 @@ export function createHostImports(
             new Uint8Array(memory.buffer, offset, length),
           ),
         ),
+      // The top bit of the tag says that the function has a starred parameter.
       log_closure: (tag: number, arity: number, envSize: number, parentEnv: number) =>
         capture(
-          `Closure (tag: ${tag}, arity: ${arity}, envSize: ${envSize}, parentEnv: ${parentEnv})`,
+          runtime.functionLabels?.get(tag & 0x7fff) ??
+            `Closure (tag: ${tag}, arity: ${arity}, envSize: ${envSize}, parentEnv: ${parentEnv})`,
         ),
       log_none: () => capture("None"),
       // Names the type of the value, as the other engines do.
