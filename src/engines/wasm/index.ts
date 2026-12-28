@@ -5,11 +5,13 @@ import { createHostImports, HostRuntimeState } from "./hostImports";
 import { createModuleCall, createModuleGet, getJspi, hostrefDisplay } from "./moduleInterop";
 import { wasmMiscPrelude } from "./wasmPrelude";
 import {
+  DEFAULT_PAGE_COUNT,
   type CompileOptions,
   type WasmExports,
   type WasmInteractiveRunResult,
   type WasmRunResult,
   createCompileFailureResult,
+  toRunError,
 } from "./types";
 
 /** Matches one `from <dotted-name> import ...` line (the grammar's
@@ -126,7 +128,7 @@ export async function compileToWasmAndRun(
       return createCompileFailureResult(compileResult.errors);
     }
 
-    const memory = new WebAssembly.Memory({ initial: options.pageCount ?? 1 });
+    const memory = new WebAssembly.Memory({ initial: options.pageCount ?? DEFAULT_PAGE_COUNT });
     const runtimeState: HostRuntimeState = {
       output: [],
       rawOutputs: [],
@@ -200,7 +202,7 @@ export async function compileToWasmAndRun(
     try {
       await runMain();
     } catch (error) {
-      errors.push(error instanceof Error ? error : new Error(String(error)));
+      errors.push(toRunError(error));
     }
     return {
       prints: output,
@@ -218,8 +220,9 @@ export async function compileToWasmAndRun(
   } catch (error) {
     // Interactive runs throw, but whatever was printed before the error must
     // still reach the user: carry it on the error for the evaluator to flush.
-    if (error instanceof Error) (error as WasmRuntimeError).prints = output;
-    throw error;
+    const runError: WasmRuntimeError = toRunError(error);
+    runError.prints = output;
+    throw runError;
   }
 
   wasmExports.log(rawResult[0], rawResult[1]);

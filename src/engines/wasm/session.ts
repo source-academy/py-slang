@@ -37,9 +37,10 @@ import { WasmTimers, type WasmTimerHooks } from "./timers";
 import { wasmMiscPrelude } from "./wasmPrelude";
 import {
   PARSE_TREE_STRINGS,
-  SESSION_PAGE_COUNT,
+  DEFAULT_PAGE_COUNT,
   SESSION_STRING_REGION_SIZE,
   createCompileFailureResult,
+  toRunError,
   type WasmExports,
   type WasmInteractiveRunResult,
   type WasmRunResult,
@@ -62,7 +63,7 @@ const PAGE_SIZE = 64 * 1024;
  *   (see applyFuncFactory).
  */
 export class WasmSession {
-  private readonly memory = new WebAssembly.Memory({ initial: SESSION_PAGE_COUNT });
+  private readonly memory = new WebAssembly.Memory({ initial: DEFAULT_PAGE_COUNT });
   private readonly stateGlobals = new Map<string, WebAssembly.Global>();
   private readonly applyTable = new WebAssembly.Table({
     element: "anyfunc",
@@ -73,7 +74,7 @@ export class WasmSession {
     rawOutputs: [],
     wasmExports: null,
   };
-  private readonly memoryEnd = SESSION_PAGE_COUNT * PAGE_SIZE;
+  private readonly memoryEnd = DEFAULT_PAGE_COUNT * PAGE_SIZE;
   private build: WasmSessionBuildState = {
     first: true,
     tagBase: 0,
@@ -250,7 +251,7 @@ export class WasmSession {
           chapter: this.chapter,
           groups: this.groups,
           moduleBindings: prepared,
-          pageCount: SESSION_PAGE_COUNT,
+          pageCount: DEFAULT_PAGE_COUNT,
           session: this.build,
         },
         groups,
@@ -337,14 +338,15 @@ export class WasmSession {
         debugFunctions: wasmExports,
       };
     } catch (error) {
+      const runError = toRunError(error);
       if (interactive) {
-        if (error instanceof Error) (error as WasmRuntimeError).prints = this.runtimeState.output;
-        throw error;
+        (runError as WasmRuntimeError).prints = this.runtimeState.output;
+        throw runError;
       }
       return {
         prints: this.runtimeState.output,
         rawOutputs: this.runtimeState.rawOutputs,
-        errors: [error instanceof Error ? error : new Error(String(error))],
+        errors: [runError],
         rawResult: null,
         renderedResult: null,
         debugFunctions: wasmExports,

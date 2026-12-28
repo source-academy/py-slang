@@ -76,10 +76,7 @@ print(1 + 2)  	# Outputs: 3
     in the last digit, and a negative base with a fractional exponent gives \texttt{nan}
     instead of a complex number.
   \item The escape sequence \texttt{\textbackslash U} of strings is not read.
-  \item The implementations that run on the Pynter virtual machine (PVML, native Pynter)
-    and the WebAssembly implementation evaluate the list, the index and then the value
-    of \texttt{list[index] = value}; native Python evaluates the value first.
-  \item The WebAssembly implementation has a lower limit for the depth of recursion, does not
+  \item The WebAssembly implementation does not
     support \texttt{global} declarations (a program with one is rejected), and does not accept an
     integer that is larger than 64 bits as an argument of \texttt{range} or of a function of an
     imported module. Its integers are otherwise of arbitrary precision.
