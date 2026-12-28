@@ -128,10 +128,7 @@ describe("PyWasmEvaluator module imports", () => {
     await evaluator.evaluateChunk("from testmod import answer\nprint(answer)\n");
 
     expect(errors).toEqual([]);
-    // evaluateChunk runs in interactive mode, so the chunk's own final
-    // expression value (print()'s own None return) is rendered too, after
-    // whatever print() itself already sent to output.
-    expect(outputs).toEqual(["42.0", "None"]);
+    expect(outputs).toEqual(["42.0"]);
   });
 
   test("imports a bool and a string constant", async () => {
@@ -143,7 +140,7 @@ describe("PyWasmEvaluator module imports", () => {
     );
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["True", "hello", "None"]);
+    expect(outputs).toEqual(["True", "hello"]);
   });
 
   test("imports under an alias", async () => {
@@ -153,7 +150,7 @@ describe("PyWasmEvaluator module imports", () => {
     await evaluator.evaluateChunk("from testmod import answer as a\nprint(a)\n");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["42.0", "None"]);
+    expect(outputs).toEqual(["42.0"]);
   });
 
   test("a chunk with no imports never touches the module loader", async () => {
@@ -163,7 +160,7 @@ describe("PyWasmEvaluator module imports", () => {
     await evaluator.evaluateChunk("print(1 + 1)\n");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["2", "None"]);
+    expect(outputs).toEqual(["2"]);
   });
 
   test("an unknown module reports an error", async () => {
@@ -209,7 +206,7 @@ describe("PyWasmEvaluator module imports", () => {
       await evaluator.evaluateChunk("from testmod import double\nprint(double(21))\n");
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["42.0", "None"]);
+      expect(outputs).toEqual(["42.0"]);
     });
 
     test("imported functions keep their identity across REPL chunks", async () => {
@@ -222,7 +219,7 @@ describe("PyWasmEvaluator module imports", () => {
       await evaluator.evaluateChunk("print(double(21))\nprint(only_number(5))\n");
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["42.0", "5.0", "None"]);
+      expect(outputs).toEqual(["42.0", "5.0"]);
     });
 
     test("a later chunk with no imports calls a module function through an earlier chunk's function", async () => {
@@ -236,7 +233,7 @@ describe("PyWasmEvaluator module imports", () => {
       await evaluator.evaluateChunk("print(f(21))\nprint(double(4))\n");
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["42.0", "8.0", "None"]);
+      expect(outputs).toEqual(["42.0", "8.0"]);
     });
 
     test("reports the defining chunk's source location for a retained module call", async () => {
@@ -262,7 +259,7 @@ describe("PyWasmEvaluator module imports", () => {
       await evaluator.evaluateChunk("from testmod import double\nprint(invoke(double))\n");
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["42.0", "None"]);
+      expect(outputs).toEqual(["42.0"]);
     });
 
     test("an imported function bound in an earlier chunk prints and calls later", async () => {
@@ -276,7 +273,7 @@ describe("PyWasmEvaluator module imports", () => {
       await evaluator.evaluateChunk("print(read_thing(t))\nprint(double)\n");
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["7.0", "<built-in function double>", "None"]);
+      expect(outputs).toEqual(["7.0", "<built-in function double>"]);
     });
 
     test("reports the Python source location for a module argument error", async () => {
@@ -317,7 +314,7 @@ describe("PyWasmEvaluator module imports", () => {
       );
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["7.0", "None"]);
+      expect(outputs).toEqual(["7.0"]);
     });
 
     test("an opaque handle round-trips through two module functions", async () => {
@@ -329,7 +326,7 @@ describe("PyWasmEvaluator module imports", () => {
       );
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["7.0", "None"]);
+      expect(outputs).toEqual(["7.0"]);
     });
 
     test("a closure argument called with more than one argument at once", async () => {
@@ -343,7 +340,7 @@ describe("PyWasmEvaluator module imports", () => {
       );
 
       expect(errors).toEqual([]);
-      expect(outputs).toEqual(["6.0", "None"]);
+      expect(outputs).toEqual(["6.0"]);
     });
   } else {
     test("calling an imported module function without JSPI fails loudly", async () => {

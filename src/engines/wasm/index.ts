@@ -121,7 +121,16 @@ export async function compileToWasmAndRun(
   const jspi = getJspi();
 
   try {
-    const compileResult = await compileScriptToWasmBinary(script, interactiveMode, options, groups);
+    const compileResult = await compileScriptToWasmBinary(
+      script,
+      interactiveMode,
+      options,
+      groups,
+      {
+        code,
+        prelude,
+      },
+    );
     if (!compileResult.ok) {
       return createCompileFailureResult(compileResult.errors);
     }

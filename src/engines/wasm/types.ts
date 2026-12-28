@@ -146,9 +146,7 @@ export type WasmInteractiveRunResult = BaseWasmRunResult & {
   renderedResult: string;
 };
 
-export function createCompileFailureResult(
-  errors: Error[],
-): WasmRunResult | WasmInteractiveRunResult {
+export function createCompileFailureResult(errors: Error[]): WasmRunResult {
   return {
     prints: [],
     rawOutputs: [],

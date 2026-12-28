@@ -73,6 +73,7 @@ import {
   scanForGlobalDeclarations,
   scanForNonlocalDeclarations,
 } from "./utils";
+import { charAtCodePoint, codePointLength } from "../../utils/codePoints";
 
 export interface IOptions {
   isPrelude: boolean;
@@ -1560,8 +1561,7 @@ const cmdEvaluators: CmdEvaluators = {
     }
     const idx = Number(index.value);
     // TODO(#682): make this O(1)
-    const codePoints = list.type === "string" ? [...list.value] : undefined;
-    const length = codePoints ? codePoints.length : list.value.length;
+    const length = list.type === "string" ? codePointLength(list.value) : list.value.length;
     if (idx < -length || idx >= length) {
       handleRuntimeError(
         context,
@@ -1570,7 +1570,7 @@ const cmdEvaluators: CmdEvaluators = {
     }
     const wrappedIdx = idx < 0 ? idx + length : idx;
     if (list.type === "string") {
-      stash.push({ type: "string", value: codePoints![wrappedIdx] });
+      stash.push({ type: "string", value: charAtCodePoint(list.value, wrappedIdx) });
     } else {
       stash.push(list.value[wrappedIdx]);
     }

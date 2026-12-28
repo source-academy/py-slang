@@ -16,7 +16,7 @@ async function draw(code: string, chapter = 4) {
     setSource: () => undefined,
     dataVisualizer: { sendDrawing: values => drawings.push(values) },
   });
-  const { prints, errors } = await session.runChunk(code, false, undefined);
+  const { prints, errors } = await session.runChunk(code);
   return { drawings, prints, errors };
 }
 

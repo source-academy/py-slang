@@ -7,7 +7,6 @@ import { DataType, TypedValue } from "@sourceacademy/conductor/types";
 import { DATA_VISUALIZER_DIRECTORY_ID } from "@sourceacademy/common-data-visualizer";
 import { ModuleLoaderRunnerPlugin } from "@sourceacademy/runner-module-loader";
 import { StmtNS } from "../ast-types";
-import { WasmRuntimeError } from "../engines/wasm";
 import { WasmSession } from "../engines/wasm/session";
 import { WASM_GROUPS } from "../engines/wasm/groups";
 import { PreparedModuleBindings, prepareModuleBindings } from "../engines/wasm/moduleInterop";
@@ -156,11 +155,7 @@ class PyWasmEvaluator extends BasicEvaluator {
       const ast = parse(source);
       await this.dataVisualizerPlugin?.resetRun();
       const moduleBindings = await this.loadImports(ast);
-      const { errors, prints, renderedResult } = await this.session.runChunk(
-        chunk,
-        true,
-        moduleBindings,
-      );
+      const { errors, prints } = await this.session.runChunk(chunk, moduleBindings);
 
       // Flush what was printed before a runtime error, then report the error.
       prints.forEach(print => this.conductor.sendOutput(print));
@@ -168,12 +163,7 @@ class PyWasmEvaluator extends BasicEvaluator {
         errors.forEach(error => this.conductor.sendError(new EvaluatorError(error)));
         return;
       }
-      if (renderedResult != null) {
-        this.conductor.sendOutput(renderedResult);
-      }
     } catch (error) {
-      // A runtime error aborts an interactive run; show what was printed first.
-      (error as WasmRuntimeError)?.prints?.forEach(print => this.conductor.sendOutput(print));
       this.conductor.sendError(new EvaluatorError(error));
     }
   }
@@ -186,7 +176,7 @@ class PyWasmEvaluator extends BasicEvaluator {
       this.session = this.newSession();
       await this.dataVisualizerPlugin?.resetRun();
       const moduleBindings = await this.loadImports(ast);
-      const { errors, prints } = await this.session.runChunk(fileContent, false, moduleBindings);
+      const { errors, prints } = await this.session.runChunk(fileContent, moduleBindings);
 
       // Flush what was printed before a runtime error, then report the error.
       prints.forEach(print => this.conductor.sendOutput(print));
