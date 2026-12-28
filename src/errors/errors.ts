@@ -39,7 +39,7 @@ export interface SourceLocation {
   end: SourcePosition;
 }
 
-// any and all errors ultimately implement this interface. as such, changes to this will affect every type of error.
+// Every error implements this, so a change here affects all of them.
 export interface SourceError {
   type: ErrorType;
   severity: ErrorSeverity;
@@ -48,7 +48,6 @@ export interface SourceError {
   elaborate(): string;
 }
 
-// Base error and shared helpers
 export const UNKNOWN_LOCATION: SourceLocation = {
   start: {
     line: -1,
@@ -92,7 +91,7 @@ export class RuntimeSourceError implements SourceError {
   }
 }
 
-/* Searches backwards and forwards till it hits a newline */
+/* Returns the line of `source` that contains index `current`. */
 export function getFullLine(
   source: string,
   current: number,
@@ -113,9 +112,8 @@ export function getFullLine(
   const lineIndex = source.slice(0, back).split("\n").length;
   const fullLine = source.slice(back, forward);
 
-  // `back` is `current`'s own line's start index in `source` — callers whose node may span
-  // multiple lines (py-slang#467's Codex review) use it to place an indicator by column instead
-  // of `fullLine.indexOf(someMultilineSnippet)`, which can never match (see ConditionNotBoolError).
+  // `lineStart` lets a caller place an indicator by column when its node spans several lines,
+  // where searching `fullLine` for the source text cannot work.
   return { lineIndex, fullLine, lineStart: back };
 }
 
@@ -212,31 +210,21 @@ export class UnsupportedOperandTypeError extends RuntimeSourceError {
     let hint: string;
     let suggestion: string;
     if (wrongType2 === "") {
-      // Format for Unary operators
       hint = `TypeError: bad operand type for unary ${operatorStr}: ${typeStr1}`;
       suggestion = `You are using the unary '${operatorStr}' operator on ${typeStr1}, which is not a supported type for this operation.\nMake sure the operator is of the correct type.\n`;
     } else {
-      // Format for Binary operators
       const typeStr2 = friendlyTypeName(typeTranslator(wrongType2), context.variant);
       hint = `TypeError: unsupported operand type(s) for ${operatorStr}: ${typeStr1} and ${typeStr2}`;
       suggestion = `You are using the '${operatorStr}' operator between ${typeStr1} and ${typeStr2}, which are not compatible types for this operation.\nMake sure both operands are of the correct type.\n`;
     }
 
-    // Assemble the final multi-line message
     this.message = `TypeError at line ${lineIndex}\n\n    ${fullLine}\n    ${" ".repeat(adjustedOffset)}${indicator}\n${hint}\n\n${suggestion}`;
   }
 }
 
 /**
- * An `if`/`elif` condition, or a conditional expression's (`x if p else y`)
- * predicate, that isn't a bool — py-slang#436: docs/specs/python_typing_back.tex's
- * "Following if and elif, Python §x only allows boolean expressions" applies to
- * both (see the BRANCH instruction, which both compile to). `contextLabel`
- * (`"if condition"` / `"conditional expression condition"`) lets one error class
- * serve both call sites, matching py2js's shared condBool/the stepper's shared
- * contractConditional — just with CSE's own "friendly type name, no chained
- * operand" phrasing (UnsupportedOperandTypeError's style) instead of their
- * `'quoted-python-type-name'` one.
+ * An `if`/`elif` condition, or the predicate of a conditional expression, that is not a bool.
+ * `contextLabel` says which of the two it is.
  */
 export class ConditionNotBoolError extends RuntimeSourceError {
   constructor(
@@ -251,18 +239,13 @@ export class ConditionNotBoolError extends RuntimeSourceError {
     const typeStr = friendlyTypeName(typeTranslator(originalType), context.variant);
     const index = node.startToken.indexInSource;
     const { lineIndex, fullLine, lineStart } = getFullLine(source, index);
-    // The condition's own column on its line — not `fullLine.indexOf(snippet)`: for a condition
-    // spanning multiple lines, `snippet` (below) contains newlines that can never occur inside
-    // `fullLine` (only the condition's first line), so that search always failed and fell back to
-    // column 0 (py-slang#467 review).
+    // Placed by column: a multiline `snippet` never occurs inside `fullLine`.
     const adjustedOffset = index - lineStart;
     const snippet = source.substring(
       node.startToken.indexInSource,
       node.endToken.indexInSource + node.endToken.lexeme.length,
     );
-    // Only the portion of a multiline condition that's visible on its first displayed line —
-    // the full (possibly multiline) snippet would otherwise make the indicator run past the end
-    // of that single printed line.
+    // Underline only the first line of a multiline condition: only that line is printed.
     const snippetOnLine = snippet.split("\n")[0];
     const indicator = createErrorIndicator(snippetOnLine, 0);
     const hint = `TypeError: ${contextLabel} must be bool, not ${typeStr}`;
@@ -310,8 +293,7 @@ Check the function definition of '${this.functionName}' and make sure to provide
 You called ${this.functionName}() without providing the required positional argument ${this.missingParamName}. Make sure to pass all required arguments when calling ${this.functionName}.`;
     }
 
-    // py-slang#397: skip the fabricated "at line 1" header for a synthetic (no real
-    // position) token — see TypeError/ValueError's identical check above.
+    // A synthetic token has no real position, so "at line 1" would mislead.
     if (node.startToken.synthetic) {
       this.message = detail;
       return;
@@ -375,8 +357,7 @@ export class TooManyPositionalArgumentsError extends RuntimeSourceError {
     }
     detail += `\nRemove the extra argument(s) when calling '${this.functionName}', or check if the function definition accepts more arguments.`;
 
-    // py-slang#397: skip the fabricated "at line 1" header for a synthetic (no real
-    // position) token — see TypeError/ValueError's identical check above.
+    // A synthetic token has no real position, so "at line 1" would mislead.
     if (node.startToken.synthetic) {
       this.message = detail;
       return;
@@ -441,7 +422,7 @@ export class ZeroDivisionError extends RuntimeSourceError {
   }
 }
 
-/** An int that is too big for a float, or a float result that is out of range (py-slang#580). */
+/** An int that is too big for a float, or a float result that is out of range. */
 export class OverflowError extends RuntimeSourceError {
   constructor(source: string, node: ExprNS.Binary, detail: string) {
     super(node);
@@ -522,10 +503,7 @@ export class ValueError extends RuntimeSourceError {
     const hint = "ValueError: math domain error. ";
     const suggestion = `Ensure that the input value(s) passed to '${functionName}' satisfy the mathematical requirements`;
 
-    // py-slang#397: a synthetic token (e.g. py2js's bridged-builtin call site — see
-    // stdlibBridge.ts's syntheticCallNode) carries no real position, only a hardcoded
-    // placeholder — showing "at line 1" would be actively misleading, so skip the
-    // location header/snippet entirely when the position isn't real.
+    // A synthetic token has no real position, so "at line 1" would mislead.
     if (node.startToken.synthetic) {
       this.message = hint + suggestion;
       return;
@@ -569,22 +547,11 @@ export class TypeError extends RuntimeSourceError {
     super(node);
     const typeStr = friendlyTypeName(typeTranslator(originalType), context.variant);
     this.type = ErrorType.TYPE;
-    // Almost every call site is a builtin call (math_sin(x), tail(xs), ...) —
-    // name it after the callee the user actually wrote, matching
-    // UnsupportedOperandTypeError's "unsupported operand type(s) for +: ..."
-    // phrasing. The few non-Call sites (subscript assignment, xs[i] = v, see
-    // evaluateListAssignment in utils.ts) have no callee to name; "subscript
-    // assignment" covers all three of those (bad list, bad index, bad value)
-    // uniformly rather than needing a fourth constructor parameter just for
-    // three call sites.
+    // Name the callee the user wrote. A call site that is not a Call (xs[i] = v) has no callee.
     //
-    // Checked via the `kind` discriminant, not `instanceof ExprNS.Call` —
-    // `ExprNS` is otherwise only ever used as a type here, so TypeScript
-    // elides the import entirely from the compiled output; using it as a
-    // runtime value would force a real import of ast-types.ts, which
-    // re-enters this very module (ast-types.ts -> types/index.ts ->
-    // types/value-types.ts -> engines/cse/error.ts -> back to this file)
-    // mid-load, before RuntimeSourceError above is defined yet.
+    // Test `kind`, not `instanceof ExprNS.Call`: using ExprNS as a value would keep the import of
+    // ast-types.ts in the compiled output, which re-enters this module before RuntimeSourceError
+    // is defined.
     const callNode = node as {
       kind?: string;
       callee?: { kind?: string; name?: { lexeme?: string } };
@@ -597,10 +564,7 @@ export class TypeError extends RuntimeSourceError {
       ? `TypeError: '${typeTranslator(originalType)}' object is not callable`
       : `TypeError: unsupported argument type for ${subject}: ${typeStr}`;
 
-    // py-slang#397: a synthetic token (e.g. py2js's bridged-builtin call site — see
-    // stdlibBridge.ts's syntheticCallNode) carries no real position, only a hardcoded
-    // placeholder — showing "at line 1" would be actively misleading, so skip the
-    // location header/snippet entirely when the position isn't real.
+    // A synthetic token has no real position, so "at line 1" would mislead.
     if (node.startToken.synthetic) {
       this.message = hint;
       return;
@@ -761,10 +725,7 @@ export class ModuleFunctionNotFoundError extends RuntimeSourceError {
   }
 }
 
-/*
-    The offset is calculated as follows:
-    Current position is one after real position of end of token: 1
-*/
+/* The current position is one past the real end of the token. */
 export const MAGIC_OFFSET = 1;
 
 /** `from .foo import x` / `from ..pkg.foo import x` (level > 0): the message
