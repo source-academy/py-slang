@@ -1,3 +1,4 @@
+import { isPredefinedEnvironment } from "../engines/cse/environment";
 import { VARIANT_GROUPS } from "../stdlib/groups";
 import type { CseTraceEnd } from "@sourceacademy/common-cse-machine";
 import { CSE_DIRECTORY_ID } from "@sourceacademy/common-cse-machine";
@@ -135,7 +136,7 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
       output.flush(this.conductor);
     } catch (error) {
       output.flush(this.conductor);
-      await this.reportErrors(error, "");
+      await this.reportErrors(error, "", true);
     } finally {
       await destroyStreams(this.context);
     }
@@ -148,14 +149,16 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   private async runChunk(chunk: string): Promise<void> {
     const output = createBufferedOutputStream();
     const script = chunk + "\n";
+    let running = false;
     try {
       this.attachStreams(output);
       const ast = await this.prepareChunk(chunk, script);
+      running = true;
       await this.evaluateProgram(script, ast);
       output.flush(this.conductor);
     } catch (error) {
       output.flush(this.conductor);
-      await this.reportErrors(error, script);
+      await this.reportErrors(error, script, running);
     } finally {
       await destroyStreams(this.context);
     }
@@ -239,18 +242,23 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     }
   }
 
-  private async reportErrors(error: unknown, script: string): Promise<void> {
+  private async reportErrors(error: unknown, script: string, running = false): Promise<void> {
     const errors = Array.isArray(error) ? error : [error];
-    await Promise.all(errors.map(error => this.reportError(error, script)));
+    await Promise.all(errors.map(error => this.reportError(error, script, running)));
   }
 
-  private async reportError(error: unknown, script: string): Promise<void> {
+  private async reportError(error: unknown, script: string, running: boolean): Promise<void> {
     if (error instanceof StaticTypeErrors) {
       await Promise.all(
         error.errors.map(diagnostic =>
           displayError(
             this.context,
-            { name: diagnostic.name, message: diagnostic.describe(script) },
+            {
+              name: diagnostic.name,
+              message: diagnostic.describe(script),
+              line: diagnostic.line,
+              col: diagnostic.col,
+            },
             ErrorType.EVALUATOR_TYPE,
           ),
         ),
@@ -258,7 +266,14 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
       return;
     }
     const type = error instanceof SyntaxError ? ErrorType.EVALUATOR_SYNTAX : ErrorType.INTERNAL;
-    await displayError(this.context, error, type);
+    // Inside a predefined function, the error's position is in that function's source. Before a
+    // chunk runs, the current environment is what the previous one left.
+    const environment = running ? this.context.runtime.environments[0] : undefined;
+    const line = isPredefinedEnvironment(environment ?? null)
+      ? environment?.studentCall?.startToken.line
+      : undefined;
+    const { name, message } = (error ?? {}) as { name?: string; message?: string };
+    await displayError(this.context, line ? { name, message, line } : error, type);
   }
 }
 

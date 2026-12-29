@@ -65,6 +65,7 @@ module.exports = {
     "/node_modules/",
     "/dist/",
     "PyodideEvaluator\\.test\\.ts",
+    "pyodide-error-lines\\.test\\.ts",
     "pyodide-import-analyzer\\.test\\.ts",
     "pyodide-modules\\.test\\.ts",
     "pyodide-torch\\.test\\.ts",

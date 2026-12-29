@@ -1023,6 +1023,7 @@ export class PVMLCompiler
     compileBody: (compiler: PVMLCompiler) => ExpressionResult,
   ): ExpressionResult {
     const compiler = this.fromFunctionNode(node);
+    compiler.builder.setLine(node.startToken.line);
     const { maxStackSize } = compileBody(compiler);
     // Falling off the end of a function body without hitting an explicit
     // `return` yields None in Python. compileBody (compileStatements, for a
@@ -1408,11 +1409,13 @@ export class PVMLCompiler
 
     for (const stmt of statements) {
       const isExprStmt = stmt instanceof StmtNS.SimpleExpr;
+      const outerLine = this.builder.setLine(stmt.startToken.line);
       const result = this.compile(stmt);
       maxStackSize = Math.max(maxStackSize, result.maxStackSize);
       if (isExprStmt) {
         this.builder.emitNullary(OpCodes.POPG);
       }
+      this.builder.setLine(outerLine);
     }
 
     return { maxStackSize };

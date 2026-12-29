@@ -11,6 +11,7 @@ import { makeValidatorsForChapter } from "../../validator";
 import { CompileMode, compileProgram, Py2JsCompileError } from "./compiler";
 import { RECURSION_ERROR_MESSAGE, isStackOverflow } from "../../errors/recursion";
 import { hasImports, loadChunkImports } from "./moduleInterop";
+import { trackPositions } from "./positions";
 import { annotateHostFunction, Py2JsRuntime, Py2JsRuntimeError, PyValue } from "./runtime";
 import { bridgeStdlibGroups } from "./stdlibBridge";
 
@@ -372,8 +373,11 @@ export class Py2JsSession {
   private async runChunkInternal(code: string): Promise<void> {
     let script = code.endsWith("\n") ? code : code + "\n";
     let ast = parse(script);
+    // Bundled imports move the lines, and the prelude is not the student's program.
+    const bundled = hasLocalImports(ast.statements);
+    const track = bundled || this.rt.compilingPrelude ? (js: string) => js : trackPositions;
 
-    if (hasLocalImports(ast.statements)) {
+    if (bundled) {
       script = await bundleLocalImports(
         script,
         this.entrypointFilePath,
@@ -417,7 +421,7 @@ export class Py2JsSession {
         mode: "dual",
         repl: { priorGlobals },
       });
-      await new AsyncFunction("__py", js)(this.rt);
+      await new AsyncFunction("__py", track(js))(this.rt);
       return;
     }
 
@@ -425,6 +429,6 @@ export class Py2JsSession {
       mode: "sync",
       repl: { priorGlobals },
     });
-    new Function("__py", js)(this.rt);
+    new Function("__py", track(js))(this.rt);
   }
 }

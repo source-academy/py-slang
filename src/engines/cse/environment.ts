@@ -41,6 +41,9 @@ export interface Environment {
    */
   callExpression?: ExprNS.Call;
 
+  /** For the frame of a predefined function: the student's call that led to it. */
+  studentCall?: ExprNS.Call;
+
   /**
    * The variable bindings created in the innermost scope.
    */
@@ -54,6 +57,17 @@ export interface Environment {
 
 export const uniqueId = (context: Context): string => {
   return `${context.runtime.objectCount++}`;
+};
+
+export const isPredefinedEnvironment = (environment: Environment | null): boolean => {
+  if (environment === null) return false;
+  // Only an environment without a closure is named by the machine: a student's function can have
+  // either name.
+  if (!environment.closure) {
+    if (environment.name === "programEnvironment") return false;
+    if (environment.name === "prelude") return true;
+  }
+  return isPredefinedEnvironment(environment.tail);
 };
 
 export const createEnvironment = (

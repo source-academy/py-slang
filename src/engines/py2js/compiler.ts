@@ -62,6 +62,7 @@
  * support yet, not the primary user-facing diagnostics.
  */
 import { ExprNS, FunctionParam, StmtNS } from "../../ast-types";
+import { lineMarker } from "./positions";
 
 export class Py2JsCompileError extends Error {
   constructor(feature: string) {
@@ -458,7 +459,9 @@ function emitDecls(
 }
 
 function emitStmts(stmts: StmtNS.Stmt[], indent: string, a: boolean, ctx: EmitCtx): string {
-  return stmts.map(s => emitStmt(s, indent, a, ctx)).join("");
+  return stmts
+    .map(s => `${indent}${lineMarker(s.startToken.line)}\n${emitStmt(s, indent, a, ctx)}`)
+    .join("");
 }
 
 function emitStmt(s: StmtNS.Stmt, indent: string, a: boolean, ctx: EmitCtx): string {

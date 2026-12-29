@@ -29,13 +29,28 @@ const IMPORT_LINE_RE = /^\s*from\s+\S+\s+import\s+.+$/;
  * line-based scan rather than a real parse, but it's checking for exactly
  * that same leading-only shape, not a looser heuristic.
  */
-export function splitLeadingImports(code: string): { imports: string; rest: string } {
+export function splitLeadingImports(code: string): {
+  imports: string;
+  rest: string;
+  importLines: number;
+} {
   const lines = code.split("\n");
   let i = 0;
   while (i < lines.length && (lines[i].trim() === "" || IMPORT_LINE_RE.test(lines[i]))) {
     i++;
   }
-  return { imports: lines.slice(0, i).join("\n"), rest: lines.slice(i).join("\n") };
+  return { imports: lines.slice(0, i).join("\n"), rest: lines.slice(i).join("\n"), importLines: i };
+}
+
+/** Maps a line of the script `[imports, prelude, rest].join("\n")` to the line of the code that
+ * `imports`, its first `importLines` lines, and `rest` were split from. */
+export function userLineOfScript(importLines: number, prelude: string) {
+  const preludeStart = Math.max(importLines, 1) + 1;
+  const restStart = preludeStart + prelude.split("\n").length;
+  return (line: number): number | undefined => {
+    if (line < preludeStart) return line;
+    return line >= restStart ? line - restStart + importLines + 1 : undefined;
+  };
 }
 
 /** The names a block of `from X import a, b as c` lines binds. */
@@ -101,7 +116,7 @@ export async function compileToWasmAndRun(
   // leading import statements (see splitLeadingImports' doc comment), which
   // means it has to precede the prepended prelude here, not follow the
   // student's code the way `code` alone would put it.
-  const { imports, rest } = splitLeadingImports(code);
+  const { imports, rest, importLines } = splitLeadingImports(code);
   const prelude = omitDefinitions(fullPrelude, importedNames(imports));
   const script = imports + "\n" + prelude + "\n" + rest + "\n";
 
@@ -131,6 +146,7 @@ export async function compileToWasmAndRun(
       {
         code,
         prelude,
+        userLine: userLineOfScript(importLines, prelude),
       },
     );
     if (!compileResult.ok) {

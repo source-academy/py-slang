@@ -78,6 +78,19 @@ export const createInputStream = (conductor: IRunnerPlugin): InputStreamContext 
   };
 };
 
+// Static errors carry `line` and `col`; runtime errors carry `location`, whose line is -1 when
+// there is no node to place them at.
+function positionOf(error: unknown): { line?: number; column?: number } {
+  const { line, col, location } = (typeof error === "object" && error !== null ? error : {}) as {
+    line?: number;
+    col?: number;
+    location?: { start?: { line: number; column: number } };
+  };
+  if (line !== undefined) return { line, column: col };
+  const start = location?.start;
+  return start && start.line > 0 ? { line: start.line, column: start.column } : {};
+}
+
 export const displayError = async (
   context: Context,
   error: unknown,
@@ -95,7 +108,8 @@ export const displayError = async (
       ? error.message
       : String(error);
   if (context.streams.initialised) {
-    await context.streams.stderr.writer.write({ name, message, errorType: type });
+    const reported = { name, message, errorType: type, ...positionOf(error) };
+    await context.streams.stderr.writer.write(reported);
   }
   return { type: "error", message: message };
 };

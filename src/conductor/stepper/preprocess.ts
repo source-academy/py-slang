@@ -71,6 +71,32 @@ export function findUnsupportedOperator(program: StepNode): string | null {
  */
 export const MAX_STEPPER_CHAPTER = 2;
 
+/** {@link preprocessPython}'s error, with its position where it has one. */
+export function findPreprocessError(
+  fileInput: StmtNS.FileInput,
+  source: string,
+  chapter: number,
+): { message: string; line?: number; col?: number } | null {
+  // The stepper only exists for Python §1 and §2. No stepper evaluator is built for a higher chapter,
+  // but this is the one place every caller goes through, so refuse it here rather than validating a
+  // chapter-3/4 program (reassignment, loops, lists, ...) as though it could be stepped.
+  if (chapter > MAX_STEPPER_CHAPTER) {
+    return {
+      message: `The stepper is only available in Python §1 and §2, not Python §${chapter}.`,
+    };
+  }
+
+  // Stepper-specific: reject identity/membership operators the substitution model cannot represent.
+  // Run first so this construct is reported regardless of its operands' definedness.
+  const operator = findUnsupportedOperator(translateProgram(fileInput));
+  if (operator !== null) return { message: `Operator '${operator}' is not allowed.` };
+
+  // Delegate name resolution + chapter feature-gating to the canonical analyzer. No stdlib groups are
+  // passed: the stepper supplies its own curated vocabulary as the prelude instead of the full library.
+  const errors = analyze(fileInput, source, chapter, [], getAvailableBuiltinNames(chapter));
+  return errors[0] ?? null;
+}
+
 /**
  * The stepper's preprocessing pass for a parsed Python program: returns an error message if it must
  * not run — an unsupported operator (`is`/`is not`/`in`/`not in`), an undefined name, or a feature the
@@ -89,21 +115,5 @@ export function preprocessPython(
   source: string,
   chapter: number,
 ): string | null {
-  // The stepper only exists for Python §1 and §2. No stepper evaluator is built for a higher chapter,
-  // but this is the one place every caller goes through, so refuse it here rather than validating a
-  // chapter-3/4 program (reassignment, loops, lists, ...) as though it could be stepped.
-  if (chapter > MAX_STEPPER_CHAPTER) {
-    return `The stepper is only available in Python §1 and §2, not Python §${chapter}.`;
-  }
-
-  // Stepper-specific: reject identity/membership operators the substitution model cannot represent.
-  // Run first so this construct is reported regardless of its operands' definedness.
-  const operator = findUnsupportedOperator(translateProgram(fileInput));
-  if (operator !== null) return `Operator '${operator}' is not allowed.`;
-
-  // Delegate name resolution + chapter feature-gating to the canonical analyzer. No stdlib groups are
-  // passed: the stepper supplies its own curated vocabulary as the prelude instead of the full library.
-  const errors = analyze(fileInput, source, chapter, [], getAvailableBuiltinNames(chapter));
-  if (errors.length === 0) return null;
-  return errors[0].message;
+  return findPreprocessError(fileInput, source, chapter)?.message ?? null;
 }

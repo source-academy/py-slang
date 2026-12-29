@@ -106,6 +106,26 @@ export class PVMLIRBuilder {
     this.updateStackDepth(opcode);
   }
 
+  private currentLine = 0;
+  // The instruction index from which each source line applies, in emission order.
+  private lineStarts: [number, number][] = [];
+
+  /** Sets the source line of the instructions emitted from here on, and returns the last one. */
+  setLine(line: number): number {
+    const previous = this.currentLine;
+    this.currentLine = line;
+    this.lineStarts.push([this.ops.length, line]);
+    return previous;
+  }
+
+  private buildLines(n: number): Int32Array {
+    const lines = new Int32Array(n);
+    this.lineStarts.forEach(([start, line], i) => {
+      lines.fill(line, start, this.lineStarts[i + 1]?.[0] ?? n);
+    });
+    return lines;
+  }
+
   /** Allocate a fresh label ID without emitting or marking anything. */
   getNextLabel(): number {
     return this.lastLabelId++;
@@ -222,6 +242,7 @@ export class PVMLIRBuilder {
       this.complexes.slice(), // copy for builder reuse
       this.hasRestParam,
       this.callLocations.slice(),
+      this.buildLines(n),
     );
   }
 }

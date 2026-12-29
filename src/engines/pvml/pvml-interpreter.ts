@@ -133,6 +133,8 @@ interface CallFrame {
   env: PVMLEnvironment;
   stack: PVMLBoxType[];
   callerFrame: CallFrame | null;
+  // Where a frame running code without lines was tail-called from.
+  tailCallLine?: number;
 }
 
 /**
@@ -326,6 +328,7 @@ export class PVMLInterpreter {
         }
       }
     } catch (error) {
+      this.placeError(error);
       // The timers the chunk scheduled run on this interpreter next, so they must not inherit
       // the frames and call depth of the failure.
       if (entryFrame) {
@@ -361,6 +364,27 @@ export class PVMLInterpreter {
    * `currentFrame`/`callerFrame`, so this needs no resumable step machine, unlike the CSE machine.
    */
   private step(): void {
+    try {
+      this.executeInstruction();
+    } catch (error) {
+      this.placeError(error);
+      throw error;
+    }
+  }
+
+  // The innermost frame with a line places the error: frames of the prelude have none.
+  private placeError(error: unknown): void {
+    if (typeof error !== "object" || error === null) return;
+    const placed = error as { line?: number };
+    let frame = this.currentFrame;
+    while (frame && placed.line === undefined) {
+      const line = frame.ir.lines ? frame.ir.lines[frame.pc - 1] : frame.tailCallLine;
+      if (line) placed.line = line;
+      frame = frame.callerFrame;
+    }
+  }
+
+  private executeInstruction(): void {
     if (!this.currentFrame) {
       throw new Error("No current frame");
     }
@@ -1638,6 +1662,8 @@ export class PVMLInterpreter {
       if (!this.currentFrame) {
         throw new Error("No current frame");
       }
+      const { ir, pc } = this.currentFrame;
+      this.currentFrame.tailCallLine = ir.lines?.[pc - 1] ?? this.currentFrame.tailCallLine;
       this.currentFrame.closure = closure;
       this.currentFrame.ir = funcDef;
       this.currentFrame.pc = 0;

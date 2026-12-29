@@ -91,6 +91,12 @@ export function chapterExpectedNames(chapter: number): string[] {
   ];
 }
 
+// The line of the innermost frame of the student's own code in a CPython traceback.
+function lineInChunk(traceback: string): number | undefined {
+  const frame = [...traceback.matchAll(/^ {2}File "<chunk>", line (\d+)/gm)].at(-1);
+  return frame && Number(frame[1]);
+}
+
 /**
  * Runs Python on real CPython via pyodide (CPython compiled to WebAssembly),
  * rather than through py-slang's own interpreter/compiler — full stdlib and
@@ -417,7 +423,7 @@ _sa_missing
       ).callPromising(chunk, pyodide.globals);
       return;
     }
-    await pyodide.runPythonAsync(chunk);
+    await pyodide.runPythonAsync(chunk, { filename: "<chunk>" });
   }
 
   /** Every non-dunder name currently bound in the user's global namespace.
@@ -451,7 +457,9 @@ _sa_missing
       await this.runChunk(pyodide, chunk);
       this.conductor.sendResult(undefined);
     } catch (e) {
-      this.conductor.sendError(new EvaluatorError(e));
+      const error = new EvaluatorError(e);
+      error.line ??= lineInChunk(error.message);
+      this.conductor.sendError(error);
     } finally {
       this.currentGlobalNames(pyodide).forEach(name => this.definedNames.add(name));
     }

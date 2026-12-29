@@ -69,6 +69,7 @@ import { compareCodePoints } from "../../stdlib/py-strings";
 import { EqualityStep, structurallyEqual } from "../../stdlib/structural-equality";
 import { complexEquals, numericCompare, pythonMod } from "../cse/utils";
 import { charAtCodePoint, codePointLength } from "../../utils/codePoints";
+import { pythonLineOf } from "./positions";
 
 export type PyValue =
   | bigint
@@ -174,16 +175,19 @@ export interface TailCall {
  * Runtime error raised by compiled py2js code. `pyKind` names the Python
  * error type (UnsupportedOperandTypeError, ZeroDivisionError, TypeError, …),
  * matching the CSE machine's error-class names so callers can compare
- * behavior across engines. Source locations are not attached yet — see the
- * engine README's future-work notes.
+ * behavior across engines. `line` is the Python line, when the error arose in a
+ * tracked chunk.
  */
 export class Py2JsRuntimeError extends Error {
+  readonly line?: number;
+
   constructor(
     public readonly pyKind: string,
     message: string,
   ) {
     super(message);
     this.name = pyKind;
+    this.line = pythonLineOf(this.stack);
   }
 }
 

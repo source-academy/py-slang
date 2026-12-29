@@ -31,6 +31,8 @@ export interface WasmTimerSession {
   startOutput(): void;
   /** What the code printed since startOutput. */
   takeOutput(): string[];
+  /** Gives an error of running code the line that was being run. */
+  placeError(error: Error): Error;
 }
 
 /**
@@ -103,7 +105,7 @@ export class WasmTimers {
       this.queued.set(slot, ticket);
       void this.session
         .exclusive(() => this.fire(slot, ticket))
-        .catch(error => this.hooks.onError(toRunError(error)))
+        .catch(error => this.hooks.onError(this.session.placeError(toRunError(error))))
         .finally(() => this.hooks.onPendingWorkChange?.(-1));
     }, delayMs);
     this.pending.set(slot, id);
