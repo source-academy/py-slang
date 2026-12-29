@@ -73,6 +73,13 @@ const PROGRAMS: [string, string[], number][] = [
   ],
   ["an error in a last expression", ['x = 1\ny = 2\n\nx + "a"\n'], 4],
   ["an error in a function named prelude", ["def prelude():\n    x = 1 / 0\n\nprelude()\n"], 2],
+  ["a builtin failing in a predefined function's tail call", ["x = 1\nllist_ref(1, 0)\n"], 2],
+  ["a non-function tail-called by a predefined function", ["x = 1\nstream_tail(pair(1, 5))\n"], 2],
+  [
+    "a function of the wrong arity tail-called by a predefined function",
+    ["x = 1\nstream_tail(pair(1, lambda a: a))\n"],
+    2,
+  ],
   ["an unknown name", ["x = 1\ny = 2\nz = foo + 1\n"], 3],
   ["a syntax error", ["x = 1\ny = 2\nz = 1 +\n"], 3],
 ];

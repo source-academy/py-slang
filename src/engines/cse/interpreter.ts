@@ -20,6 +20,7 @@ import { Context } from "./context";
 import { Control, ControlItem } from "./control";
 import {
   createEnvironment,
+  type Environment,
   createProgramEnvironment,
   currentEnvironment,
   getGlobalEnvironment,
@@ -591,6 +592,14 @@ function applyClosureOrCollect(
   );
 }
 
+// A tail call drops the predefined function's frame before what it calls can fail, and with it the
+// only record of the student's call.
+function placeAtStudentCall(caller: Environment, failure: unknown): void {
+  if (!isPredefinedEnvironment(caller)) return;
+  const line = caller.studentCall?.startToken.line;
+  if (line && typeof failure === "object" && failure !== null) Object.assign(failure, { line });
+}
+
 function pushBuiltinResult(
   instr: AppInstr,
   control: Control,
@@ -692,13 +701,24 @@ export function callClosureSync(
               context.variant,
             );
           }
-          const builtinCall = applyClosureOrCollect(code, instr, context, sync, syncStash);
-          if (builtinCall === undefined) return;
-          const result = builtinCall.callable.func(builtinCall.args, code, instr.srcNode, context);
-          if (isThenable(result) || (result !== undefined && "next" in result)) {
-            throw new Error("A function that waits for the host was called by a synchronous run");
+          const caller = currentEnvironment(context);
+          try {
+            const builtinCall = applyClosureOrCollect(code, instr, context, sync, syncStash);
+            if (builtinCall === undefined) return;
+            const result = builtinCall.callable.func(
+              builtinCall.args,
+              code,
+              instr.srcNode,
+              context,
+            );
+            if (isThenable(result) || (result !== undefined && "next" in result)) {
+              throw new Error("A function that waits for the host was called by a synchronous run");
+            }
+            pushBuiltinResult(instr, sync, syncStash, result as Value | undefined);
+          } catch (failure) {
+            placeAtStudentCall(caller, failure);
+            throw failure;
           }
-          pushBuiltinResult(instr, sync, syncStash, result as Value | undefined);
         });
         checkStackOverFlow(code, instr, context, sync, 1024);
       }
@@ -1525,15 +1545,21 @@ const cmdEvaluators: CmdEvaluators = {
     control: Control,
     stash: Stash,
   ) {
-    const builtinCall = applyClosureOrCollect(code, instr, context, control, stash);
-    if (builtinCall === undefined) return;
-    const { callable, args } = builtinCall;
-    pushBuiltinResult(
-      instr,
-      control,
-      stash,
-      await callable.func(args, code, instr.srcNode, context),
-    );
+    const caller = currentEnvironment(context);
+    try {
+      const builtinCall = applyClosureOrCollect(code, instr, context, control, stash);
+      if (builtinCall === undefined) return;
+      const { callable, args } = builtinCall;
+      pushBuiltinResult(
+        instr,
+        control,
+        stash,
+        await callable.func(args, code, instr.srcNode, context),
+      );
+    } catch (failure) {
+      placeAtStudentCall(caller, failure);
+      throw failure;
+    }
   },
 
   [InstrType.LIST_ACCESS]: function (
