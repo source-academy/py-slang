@@ -59,10 +59,16 @@ export const uniqueId = (context: Context): string => {
   return `${context.runtime.objectCount++}`;
 };
 
-export const isPredefinedEnvironment = (environment: Environment | null): boolean =>
-  environment !== null &&
-  environment.name !== "programEnvironment" &&
-  (environment.name === "prelude" || isPredefinedEnvironment(environment.tail));
+export const isPredefinedEnvironment = (environment: Environment | null): boolean => {
+  if (environment === null) return false;
+  // Only an environment without a closure is named by the machine: a student's function can have
+  // either name.
+  if (!environment.closure) {
+    if (environment.name === "programEnvironment") return false;
+    if (environment.name === "prelude") return true;
+  }
+  return isPredefinedEnvironment(environment.tail);
+};
 
 export const createEnvironment = (
   source: string,

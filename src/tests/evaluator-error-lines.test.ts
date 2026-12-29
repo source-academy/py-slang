@@ -72,6 +72,7 @@ const PROGRAMS: [string, string[], number][] = [
     4,
   ],
   ["an error in a last expression", ['x = 1\ny = 2\n\nx + "a"\n'], 4],
+  ["an error in a function named prelude", ["def prelude():\n    x = 1 / 0\n\nprelude()\n"], 2],
   ["an unknown name", ["x = 1\ny = 2\nz = foo + 1\n"], 3],
   ["a syntax error", ["x = 1\ny = 2\nz = 1 +\n"], 3],
 ];
@@ -84,6 +85,19 @@ describe.each<[string, EvaluatorClass]>([
 ])("%s gives the host the line of", (_engine, Constructor) => {
   test.each(PROGRAMS)("%s", async (_name, chunks, line) => {
     expect(await errorLines(Constructor, chunks)).toEqual([line]);
+  });
+});
+
+// The second chunk's error must not be placed by what the first chunk's run left behind.
+describe.each<[string, EvaluatorClass]>([
+  ["py2js", Py2JsEvaluator3],
+  ["cse", PyCseEvaluator3],
+  ["pvml", PyPvmlEvaluator3],
+  ["wasm", PyWasmEvaluator3],
+])("%s gives the host the line of", (_engine, Constructor) => {
+  test("a syntax error after an error in a predefined function", async () => {
+    const chunks = ["x = 1\nmap(1, llist(1))\n", "x = 1 +\n"];
+    expect(await errorLines(Constructor, chunks)).toEqual([2, 1]);
   });
 });
 
