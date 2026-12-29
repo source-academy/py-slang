@@ -64,6 +64,8 @@ const PROGRAMS: [string, string[], number][] = [
     2,
   ],
   ["a function of an earlier chunk", ['def f():\n    return 1 + "a"\n', "x = 1\n\n\nf()\n"], 2],
+  ["an error after one blank line", ["\nx = 1 / 0\n"], 2],
+  ["an error after several blank lines", ["\n\n\nx = 1 / 0\n"], 4],
   ["an unknown name", ["x = 1\ny = 2\nz = foo + 1\n"], 3],
   ["a syntax error", ["x = 1\ny = 2\nz = 1 +\n"], 3],
 ];
@@ -87,5 +89,17 @@ describe.each<[string, EvaluatorClass]>([
 ])("the %s gives the host the line of", (_engine, Constructor) => {
   test.each(PROGRAMS.slice(-2))("%s", async (_name, chunks, line) => {
     expect(await errorLines(Constructor, chunks)).toEqual([line]);
+  });
+});
+
+// py2js places an error in a tail call at the outer call.
+describe.each<[string, EvaluatorClass]>([
+  ["cse", PyCseEvaluator3],
+  ["pvml", PyPvmlEvaluator3],
+  ["wasm", PyWasmEvaluator3],
+])("%s gives the host the line of", (_engine, Constructor) => {
+  test("an error in a tail call to a predefined function", async () => {
+    const program = "def f():\n    return map(1, llist(1))\n\nf()\n";
+    expect(await errorLines(Constructor, [program])).toEqual([2]);
   });
 });

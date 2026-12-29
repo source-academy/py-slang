@@ -195,7 +195,7 @@ export class WasmSession {
   }
 
   private buildScript(code: string): { script: string; prelude: string; userLine: UserLine } {
-    const { imports, rest } = splitLeadingImports(code);
+    const { imports, rest, importLines } = splitLeadingImports(code);
     let prelude = "";
     if (this.build.first) {
       const groups = [...this.groups, misc, math];
@@ -203,7 +203,7 @@ export class WasmSession {
       prelude = omitDefinitions(fullPrelude, importedNames(imports));
     }
     const script = imports + "\n" + prelude + "\n" + rest + "\n";
-    return { script, prelude, userLine: userLineOfScript(imports, prelude) };
+    return { script, prelude, userLine: userLineOfScript(importLines, prelude) };
   }
 
   /** Compiles `code` as the next chunk and runs it. Compile failures and runtime errors come back

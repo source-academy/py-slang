@@ -91,6 +91,12 @@ export function chapterExpectedNames(chapter: number): string[] {
   ];
 }
 
+// The line of the innermost frame of the student's own code in a CPython traceback.
+function lineInChunk(traceback: string): number | undefined {
+  const frame = [...traceback.matchAll(/^ {2}File "<chunk>", line (\d+)/gm)].at(-1);
+  return frame && Number(frame[1]);
+}
+
 /**
  * Runs Python on real CPython via pyodide (CPython compiled to WebAssembly),
  * rather than through py-slang's own interpreter/compiler — full stdlib and
@@ -157,12 +163,6 @@ export function chapterExpectedNames(chapter: number): string[] {
  * value (`sendResult(undefined)`); anything it prints goes to stdout, piped
  * through pyodide's own stdout hook into `conductor.sendOutput`.
  */
-// The line of the innermost frame of the student's own code in a CPython traceback.
-function lineInChunk(traceback: string): number | undefined {
-  const frame = [...traceback.matchAll(/^ {2}File "<chunk>", line (\d+)/gm)].at(-1);
-  return frame && Number(frame[1]);
-}
-
 abstract class PyodideEvaluatorBase extends BasicEvaluator {
   private readonly pyodide: Promise<PyodideInterface>;
   /** Roots already confirmed importable (stdlib or already installed), so a

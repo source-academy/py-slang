@@ -133,6 +133,8 @@ interface CallFrame {
   env: PVMLEnvironment;
   stack: PVMLBoxType[];
   callerFrame: CallFrame | null;
+  /** Where a frame running code without lines was tail-called from. */
+  tailCallLine?: number;
 }
 
 /**
@@ -376,7 +378,7 @@ export class PVMLInterpreter {
     const placed = error as { line?: number };
     let frame = this.currentFrame;
     while (frame && placed.line === undefined) {
-      const line = frame.ir.lines?.[frame.pc - 1];
+      const line = frame.ir.lines ? frame.ir.lines[frame.pc - 1] : frame.tailCallLine;
       if (line) placed.line = line;
       frame = frame.callerFrame;
     }
@@ -1660,6 +1662,8 @@ export class PVMLInterpreter {
       if (!this.currentFrame) {
         throw new Error("No current frame");
       }
+      const { ir, pc } = this.currentFrame;
+      this.currentFrame.tailCallLine = ir.lines?.[pc - 1] ?? this.currentFrame.tailCallLine;
       this.currentFrame.closure = closure;
       this.currentFrame.ir = funcDef;
       this.currentFrame.pc = 0;
