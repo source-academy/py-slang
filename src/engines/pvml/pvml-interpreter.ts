@@ -133,7 +133,7 @@ interface CallFrame {
   env: PVMLEnvironment;
   stack: PVMLBoxType[];
   callerFrame: CallFrame | null;
-  /** Where a frame running code without lines was tail-called from. */
+  // Where a frame running code without lines was tail-called from.
   tailCallLine?: number;
 }
 

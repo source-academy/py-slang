@@ -229,7 +229,11 @@ f(1073741824, 1)
 
     const forceCollectAfterApply = insertInArray(
       node => isFunctionCall(node, GET_LAST_EXPR_RESULT_FX) && node.arguments,
-      instruction => isFunctionCall(instruction, APPLY_FX_NAME),
+      // The call is in a block that sets the line again after it.
+      instruction =>
+        [instruction, ...((instruction as { body?: unknown[] }).body ?? [])].some(part =>
+          isFunctionCall(part, APPLY_FX_NAME),
+        ),
       [topOfShadowStack, wasm.call(COLLECT_FX), topOfShadowStack],
     );
 

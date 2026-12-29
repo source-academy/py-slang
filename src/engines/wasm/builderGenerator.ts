@@ -2,6 +2,7 @@ import { fitsInt64 } from "./bigints";
 import {
   f64,
   global,
+  local,
   i32,
   i64,
   mut,
@@ -101,6 +102,14 @@ interface BuilderVisitor<S, E> extends StmtNS.Visitor<S>, ExprNS.Visitor<E> {
 /** The line of the student's code that a line of the compiled script is, if it is one. */
 export type UserLine = (scriptLine: number) => number | undefined;
 
+// Takes the line that was running before a call, under the call's two results, and puts it back.
+const RESTORE_LINE_FX_NAME = "$_restore_line";
+const RESTORE_LINE_FX = wasm
+  .func(RESTORE_LINE_FX_NAME)
+  .params({ $line: i32, $tag: i32, $value: i64 })
+  .results(i32, i64)
+  .body(global.set(CURR_LINE, local.get("$line")), local.get("$tag"), local.get("$value"));
+
 export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNumeric> {
   private static readonly encoder = new TextEncoder();
   private static utf8ByteLength(str: string): number {
@@ -139,16 +148,22 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     return global.set(CURR_LINE, i32.const(line));
   }
 
-  // `statements`, each preceded by the setting of its line.
-  private compileStatements(statements: StmtNS.Stmt[]): WasmInstruction[] {
+  // The code of `statement`, preceded by the setting of its line.
+  private compileAtLine(
+    statement: StmtNS.Stmt,
+    compile: () => WasmInstruction = () => this.visit(statement),
+  ): WasmInstruction[] {
     const outer = this.currentLine;
-    const compiled = statements.flatMap(statement => {
-      this.currentLine = this.userLine(statement.startToken.line);
-      const code = this.visit(statement);
-      return this.currentLine === undefined ? [code] : [this.setLine(this.currentLine), code];
-    });
+    this.currentLine = this.userLine(statement.startToken.line);
+    const code = compile();
+    const compiled =
+      this.currentLine === undefined ? [code] : [this.setLine(this.currentLine), code];
     this.currentLine = outer;
     return compiled;
+  }
+
+  private compileStatements(statements: StmtNS.Stmt[]): WasmInstruction[] {
+    return statements.flatMap(statement => this.compileAtLine(statement));
   }
   /** Bound name (alias if given) -> index into the module-binding table the
    * modules.get/modules.call host imports resolve against — the order the
@@ -396,7 +411,9 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     const body = hasLastExprForReturn
       ? [
           ...this.compileStatements(stmt.statements.slice(0, -1)),
-          wasm.call(GET_LAST_EXPR_RESULT_FX).args(this.visit(lastStmt.expression)),
+          ...this.compileAtLine(lastStmt, () =>
+            wasm.call(GET_LAST_EXPR_RESULT_FX).args(this.visit(lastStmt.expression)),
+          ),
         ]
       : [...this.compileStatements(stmt.statements), wasm.call(MAKE_NONE_FX)];
 
@@ -523,6 +540,7 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       .datas(...strings)
       .funcs(
         ...nativeFunctions,
+        RESTORE_LINE_FX,
         applyFuncFactory(this.userFunctions, this.session && { tagBase: this.session.tagBase }),
 
         wasm
@@ -885,14 +903,16 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
       i32.const(expr.startToken.indexInSource),
       i32.const(expr.endToken.indexInSource + expr.endToken.lexeme.length),
     );
-    // The callee leaves its own line behind.
-    return this.currentLine === undefined
-      ? call
-      : // A block with two results is a value, which the builder's types do not express.
-        (wasm
-          .block()
-          .results(i32, i64)
-          .body(call, this.setLine(this.currentLine)) as unknown as WasmNumeric);
+    // The callee leaves its own line behind. Predefined code has no line of its own, so it puts
+    // back the one that was running, which goes on the stack under the call's two results. The
+    // builder's types express neither two results as a value nor one as two arguments.
+    if (this.currentLine === undefined) {
+      return wasm.call(RESTORE_LINE_FX_NAME).args(global.get(CURR_LINE), call);
+    }
+    return wasm
+      .block()
+      .results(i32, i64)
+      .body(call, this.setLine(this.currentLine)) as unknown as WasmNumeric;
   }
 
   visitTupleExpr(_expr: ExprNS.Tuple): WasmNumeric {

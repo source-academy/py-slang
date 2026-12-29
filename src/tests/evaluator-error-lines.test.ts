@@ -66,6 +66,12 @@ const PROGRAMS: [string, string[], number][] = [
   ["a function of an earlier chunk", ['def f():\n    return 1 + "a"\n', "x = 1\n\n\nf()\n"], 2],
   ["an error after one blank line", ["\nx = 1 / 0\n"], 2],
   ["an error after several blank lines", ["\n\n\nx = 1 / 0\n"], 4],
+  [
+    "an error of a predefined function after a callback returned",
+    ["def f(x):\n    return 1\n\nfilter(f, llist(1))\n"],
+    4,
+  ],
+  ["an error in a last expression", ['x = 1\ny = 2\n\nx + "a"\n'], 4],
   ["an unknown name", ["x = 1\ny = 2\nz = foo + 1\n"], 3],
   ["a syntax error", ["x = 1\ny = 2\nz = 1 +\n"], 3],
 ];
