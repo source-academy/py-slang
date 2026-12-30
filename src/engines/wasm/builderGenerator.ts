@@ -18,6 +18,7 @@ import { ExprNS, StmtNS } from "../../ast-types";
 import { RELATIVE_IMPORT_NOT_SUPPORTED_MESSAGE } from "../../errors";
 import { TokenType } from "../../tokenizer";
 import { LibFuncType } from "./library";
+import { PRELUDE_BUILTINS } from "./wasmPrelude";
 import {
   ALLOC_ENV_FX,
   APPLY_FX_NAME,
@@ -760,7 +761,10 @@ export class BuilderGenerator implements BuilderVisitor<WasmInstruction, WasmNum
     }
 
     const newFrame = this.collectDeclarations(stmt.body, stmt.parameters);
-    this.functionLabels.set(tag, `<function ${stmt.name.lexeme}>`);
+    const { lexeme: name, line: nameLine } = stmt.name;
+    // A line that is not the user's is the prelude's.
+    const isBuiltin = PRELUDE_BUILTINS.has(name) && this.userLine(nameLine) === undefined;
+    this.functionLabels.set(tag, `<${isBuiltin ? "built-in " : ""}function ${name}>`);
 
     if (tag >= 1 << 15) throw new Error("Tag cannot be above 15-bit integer limit");
     if (arity >= 1 << 8) throw new Error("Arity cannot be above 8-bit integer limit");
