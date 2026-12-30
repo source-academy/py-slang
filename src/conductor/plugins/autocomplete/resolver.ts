@@ -217,6 +217,39 @@ const convertPosToIndex = (doc: string, line: number, column: number): number =>
   return Math.min(pos + column, limit);
 };
 
+const getBuiltins = (variant: number) => {
+  const symbols = [...miscJSON, ...mathJSON];
+  if (variant >= 2) {
+    symbols.push(...linkedListJSON);
+  }
+  if (variant >= 3) {
+    symbols.push({
+      name: "range",
+      title: "range(<CODE>start</CODE>, [<CODE>stop</CODE>], [<CODE>step</CODE>]) -> range",
+      description:
+        "PRIMITIVE\nUsed with the <CODE>for</CODE> statement to create a loop that iterates a specific number of times. If given one argument, it iterates from 0 to that number (exclusive). If given two arguments, it iterates from the first (inclusive) to the second (exclusive). If given three arguments, it iterates from the first to the second in steps of the third.",
+      meta: "func",
+    });
+    symbols.push(...listJSON);
+    symbols.push(...pairmutatorJSON);
+    symbols.push(...streamJSON);
+  }
+  // TODO(#684): add when MCE documentation is pushed into main
+  // if (variant >= 4) {
+  //   symbols.push(...mceJSON);
+  // }
+  return symbols;
+};
+
+const toDocHTML = ({ title, description }: { title: string; description: string }): string =>
+  "<h4>" + title + "</h4><p>" + description + "</p>";
+
+/** The documentation of the library name of the variant, as autocomplete shows it. */
+export const getDocumentation = (name: string, variant: number): string | null => {
+  const builtin = getBuiltins(variant).find(v => v.name === name);
+  return builtin ? toDocHTML(builtin) : null;
+};
+
 /**
  * Gets the names of variables and functions in scope at the given position in the document,
  * as well as built-in functions, variables and keywords.
@@ -273,31 +306,11 @@ export const getNames = (
     .forEach(s => entries.push(s));
 
   // TODO(#684): Add docstrings for user-defined functions to autocomplete suggestions?
-  const symbols = [...miscJSON, ...mathJSON];
-  if (variant >= 2) {
-    symbols.push(...linkedListJSON);
-  }
-  if (variant >= 3) {
-    symbols.push({
-      name: "range",
-      title: "range(<CODE>start</CODE>, [<CODE>stop</CODE>], [<CODE>step</CODE>]) -> range",
-      description:
-        "PRIMITIVE\nUsed with the <CODE>for</CODE> statement to create a loop that iterates a specific number of times. If given one argument, it iterates from 0 to that number (exclusive). If given two arguments, it iterates from the first (inclusive) to the second (exclusive). If given three arguments, it iterates from the first to the second in steps of the third.",
-      meta: "func",
-    });
-    symbols.push(...listJSON);
-    symbols.push(...pairmutatorJSON);
-    symbols.push(...streamJSON);
-  }
-  // TODO(#684): add when MCE documentation is pushed into main
-  // if (variant >= 4) {
-  //   symbols.push(...mceJSON);
-  // }
-  symbols
+  getBuiltins(variant)
     .map(v => ({
       name: v.name,
       meta: isCompletionItemKind(v.meta) ? v.meta : CompletionItemKind.Variable,
-      docHTML: "<h4>" + v.title + "</h4><p>" + v.description + "</p>",
+      docHTML: toDocHTML(v),
     }))
     .filter(s => isSubsequence(query, s.name))
     .sort((a, b) => a.name.localeCompare(b.name))
