@@ -359,7 +359,7 @@ describe("Python hover", () => {
     const offset = marked.indexOf("|");
     const before = marked.slice(0, offset).split("\n");
     const plugin = new AutoCompletePlugin({} as never, [channel(), channel()], variant);
-    return plugin.hover(marked.replace("|", ""), {
+    return plugin.hover(marked.slice(0, offset) + marked.slice(offset + 1), {
       line: before.length - 1,
       character: before[before.length - 1].length,
     });
