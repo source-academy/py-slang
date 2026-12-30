@@ -2,14 +2,18 @@ import { BasicEvaluator, type IRunnerPlugin } from "@sourceacademy/conductor/run
 import { PYNTER_OPCODE_MAX } from "../engines/pvml/opcodes";
 import { assemble } from "../engines/pvml/pvml-assembler";
 import { PVMLCompiler } from "../engines/pvml/pvml-compiler";
-import initPynter, { PynterValue } from "../engines/pvml/pynter/pynter-wasm";
+import initPynter, { PynterSession, PynterValue } from "../engines/pvml/pynter/pynter-wasm";
 import { parse } from "../parser/parser-adapter";
 import { analyzeWithEnvironments } from "../resolver";
-import math from "../stdlib/math";
-import misc from "../stdlib/misc";
+import { CHAPTER_GROUPS } from "../stdlib/groups";
 import { EvaluatorError } from "./errors";
 import { registerAutoCompletePlugin } from "./plugins/autocomplete";
 import { registerEditorCommandsPlugin } from "./plugins/editorCommands";
+
+// The names of §3. The data visualiser's are left out, as Pynter cannot draw.
+const GROUPS = CHAPTER_GROUPS[3];
+// The part of the library that is written in Python.
+const PRELUDE = GROUPS.map(group => group.prelude ?? "").join("\n");
 
 // siwasm_run (Pynter's devices/wasm/wasm/lib.c) printf's one of these two
 // trailers to stdout on every run, as a debugging aid for the WASM demo,
@@ -57,16 +61,15 @@ function pynterValueToNative(value: PynterValue): unknown {
  * src/engines/pvml/pynter/pynter-wasm.ts) — no CPython runtime, no
  * TypeScript interpreter loop.
  *
- * Unlike PyPvmlEvaluator/PyCseEvaluator, this evaluator does not persist a
- * global environment across evaluateChunk() calls: each chunk is compiled
- * and run as its own self-contained program, so a name bound in one chunk is
- * not visible in the next. REPL-style incremental development is not
- * supported yet — only single-shot "run this whole program" usage.
+ * The chunks of one evaluator form a session: Pynter keeps the globals and the
+ * heap from one to the next. The library's Python definitions are its first chunk.
  */
 export class PyPvmlPynterEvaluator extends BasicEvaluator {
-  private pynter: Awaited<ReturnType<typeof initPynter>> | null = null;
+  private session: PynterSession | null = null;
+  // The slot of every global that a chunk of this session has declared.
+  private globalSlots = new Map<string, number>();
   // Set by the print callback below when the current run's fault trailer
-  // goes by; read (and reset) by the catch block once runBinary rejects.
+  // goes by; read (and reset) by the catch block once the run rejects.
   private lastFault: string | undefined;
 
   constructor(conductor: IRunnerPlugin) {
@@ -75,34 +78,55 @@ export class PyPvmlPynterEvaluator extends BasicEvaluator {
     registerEditorCommandsPlugin(conductor, 3);
   }
 
+  private preludeLoaded = false;
+
+  private async runChunk(chunk: string): Promise<PynterValue> {
+    const script = chunk + "\n";
+    const ast = parse(script);
+    // Pynter's target is Python (SICPy) §3 specifically (see pynter/README.md).
+    const { errors, environments } = analyzeWithEnvironments(
+      ast,
+      script,
+      3,
+      GROUPS,
+      [],
+      [...this.globalSlots.keys()],
+    );
+    if (errors.length > 0) {
+      throw errors[0];
+    }
+    const compiler = PVMLCompiler.fromProgram(ast, 3, environments, false, true);
+    compiler.useGlobalSlots(this.globalSlots);
+    const program = compiler.compileProgram(ast);
+
+    if (!this.session) {
+      const pynter = await initPynter({
+        print: (text: string) => {
+          const fault = matchPynterWasmFaultTrailer(text);
+          if (fault !== undefined) {
+            this.lastFault = fault;
+            return;
+          }
+          if (isPynterWasmResultTrailer(text)) return;
+          this.conductor.sendOutput(text);
+        },
+      });
+      this.session = pynter.createSession();
+    }
+    const binary = assemble(program, PYNTER_OPCODE_MAX, this.session.nextOffset());
+    // Before the run: after a fault the session goes on, with what the chunk had assigned.
+    this.globalSlots = compiler.getGlobalSlots();
+    this.lastFault = undefined;
+    return this.session.run(binary);
+  }
+
   async evaluateChunk(chunk: string): Promise<void> {
     try {
-      const script = chunk + "\n";
-      const ast = parse(script);
-      // Pynter's target is Python (SICPy) §3 specifically (see pynter/README.md).
-      const { errors, environments } = analyzeWithEnvironments(ast, script, 3, [misc, math]);
-      if (errors.length > 0) {
-        throw errors[0];
+      if (!this.preludeLoaded) {
+        await this.runChunk(PRELUDE);
+        this.preludeLoaded = true;
       }
-      const compiler = PVMLCompiler.fromProgram(ast, 3, environments, false, true);
-      const program = compiler.compileProgram(ast);
-      const binary = assemble(program, PYNTER_OPCODE_MAX);
-
-      if (!this.pynter) {
-        this.pynter = await initPynter({
-          print: (text: string) => {
-            const fault = matchPynterWasmFaultTrailer(text);
-            if (fault !== undefined) {
-              this.lastFault = fault;
-              return;
-            }
-            if (isPynterWasmResultTrailer(text)) return;
-            this.conductor.sendOutput(text);
-          },
-        });
-      }
-      this.lastFault = undefined;
-      const result = this.pynter.runBinary(binary);
+      const result = await this.runChunk(chunk);
       this.conductor.sendResult(pynterValueToNative(result));
     } catch (e) {
       const error = this.lastFault !== undefined ? new Error(`Pynter fault: ${this.lastFault}`) : e;
