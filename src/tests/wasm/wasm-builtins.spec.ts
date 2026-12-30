@@ -286,20 +286,6 @@ describe("review follow-ups (#506)", () => {
     await expectSameAsCse("s = '1+' + '2j'\nprint(complex(s))\n");
   });
 
-  for (const code of [
-    "max(True, False)\n",
-    "min(1, False)\n",
-    "max(1, 2, True)\n",
-    "min(1, 2, False)\n",
-  ]) {
-    it(`rejects booleans: ${code.trim()}`, async () => {
-      const cse = await runCse(code);
-      const wasm = await runWasm(code);
-      expect(errorKind(cse.error)).toBe("TypeError");
-      expect(errorKind(wasm.error)).toBe("TypeError");
-    });
-  }
-
   it("the prelude does not overwrite explicitly imported names", () => {
     const names = importedNames("from m import max, math_pi as pi_alias, min as lo\n");
     expect([...names].sort()).toEqual(["lo", "max", "pi_alias"]);

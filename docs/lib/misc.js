@@ -167,7 +167,8 @@ function len(s) { }
 
 /**
  * Returns the largest of the provided values. If multiple items are equal to the maximum,
- * the first encountered is returned. All values should be mutually comparable.
+ * the first encountered is returned. Arguments must be all numbers or all strings.
+ * From Python §3, a bool may be given with numbers, and compares as 1 or 0.
  *
  * @param {int | float | string} <CODE>arg1</CODE> - The first item to compare.
  * @param {int | float | string} <CODE>arg2</CODE> - The second item to compare.
@@ -178,7 +179,8 @@ function max(arg1, arg2, ...args) { }
 
 /**
  * Returns the smallest of the provided values. If multiple items are equal to the minimum,
- * the first encountered is returned. Arguments must be all comparable numbers (int or float) or all strings.
+ * the first encountered is returned. Arguments must be all numbers or all strings.
+ * From Python §3, a bool may be given with numbers, and compares as 1 or 0.
  *
  * @param {int | float | string} <CODE>arg1</CODE> - The first item to compare.
  * @param {int | float | string} <CODE>arg2</CODE> - The second item to compare.

@@ -44,7 +44,9 @@ names are provided by the MISC library:
     \verb#min#\texttt{(x, y, *args)} and \verb#max#\texttt{(x, y, *args)}: \textit{primitive}, 
     takes in two or more arguments and returns the smallest and largest of the arguments respectively. 
     If multiple arguments are equally small or large, the first one encountered in the argument list is returned. 
-    The arguments must be mutually comparable (i.e., they must support the < and > operators).
+    The arguments must be all numbers (\texttt{int} or \texttt{float}) or all strings.
+    In Python \S 3 and \S 4, \texttt{True} and \texttt{False} may be given with numbers, and compare
+    as 1 and 0, as with the comparison operators; in Python \S 1 and \S 2 they are errors.
 
   \item
     \verb#abs#\texttt{(x)}: \textit{primitive}, returns the absolute value of \texttt{x}.
