@@ -1,6 +1,7 @@
 import { parse } from "../../parser";
 import pythonLexer from "../../parser/lexer";
 import { toAstToken } from "../../parser/token-bridge";
+import { friendlyTypeName } from "../cse/types";
 import { numericCompare, pythonMod } from "../cse/utils";
 import {
   floorDivideFloats,
@@ -99,9 +100,30 @@ function pythonTypeNameOfTag(tag: number): string {
       return "list";
     case TYPE_TAG.TUPLE:
       return "tuple";
+    case TYPE_TAG.CLOSURE:
+      return "function";
     default:
       return "object";
   }
+}
+
+// What `compare.ext` answers for operands the operator does not take; the module raises the error.
+const NOT_COMPARABLE = -1;
+
+const COMPARISON_OPERATORS = new Map<number, string>([
+  [COMPARISON_OP_TAG.EQ, "=="],
+  [COMPARISON_OP_TAG.NEQ, "!="],
+  [COMPARISON_OP_TAG.LT, "<"],
+  [COMPARISON_OP_TAG.LTE, "<="],
+  [COMPARISON_OP_TAG.GT, ">"],
+  [COMPARISON_OP_TAG.GTE, ">="],
+]);
+
+// The words of the other engines.
+function badOperands(op: number, xTag: number, yTag: number, chapter: number): Error {
+  const [x, y] = [xTag, yTag].map(tag => friendlyTypeName(pythonTypeNameOfTag(tag), chapter));
+  const operator = COMPARISON_OPERATORS.get(op);
+  return new Error(`TypeError: unsupported operand type(s) for ${operator}: ${x} and ${y}`);
 }
 
 function toComplex(value: bigint | number | PyComplexNumber): PyComplexNumber {
@@ -211,6 +233,9 @@ export function createHostImports(
       // Names the type of the value, as the other engines do.
       log_not_callable: (tag: number) => {
         throw new Error(`TypeError: '${pythonTypeNameOfTag(tag)}' object is not callable`);
+      },
+      log_bad_operands: (op: number, xTag: number, yTag: number, chapter: number) => {
+        throw badOperands(op, xTag, yTag, chapter);
       },
       log_error: (tag: number) => {
         throw new Error(Object.values(ERROR_MAP).at(tag) ?? "Unknown Error");
@@ -525,7 +550,7 @@ export function createHostImports(
           if (x === undefined || y === undefined) {
             if (op === COMPARISON_OP_TAG.EQ) return 0;
             if (op === COMPARISON_OP_TAG.NEQ) return 1;
-            throw new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE);
+            return NOT_COMPARABLE;
           }
           if (op !== COMPARISON_OP_TAG.EQ && op !== COMPARISON_OP_TAG.NEQ) {
             throw new Error(ERROR_MAP.COMPLEX_COMPARISON);
@@ -546,7 +571,7 @@ export function createHostImports(
         if (x === undefined || y === undefined) {
           if (op === COMPARISON_OP_TAG.EQ) return 0;
           if (op === COMPARISON_OP_TAG.NEQ) return 1;
-          throw new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE);
+          return NOT_COMPARABLE;
         }
         if (Number.isNaN(x) || Number.isNaN(y)) return op === COMPARISON_OP_TAG.NEQ ? 1 : 0;
         const order = numericCompare(x, y);

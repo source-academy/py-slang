@@ -612,6 +612,13 @@ export const STRING_COMPARE_FX = wasm
     wasm.return(i32.sub(local.get("$x_len"), local.get("$y_len"))),
   );
 
+const BAD_OPERANDS = [
+  local.get("$op"),
+  local.get("$x_type"),
+  local.get("$y_type"),
+  global.get(CHAPTER),
+] as const;
+
 /**
  * `is`/`is not` (COMPARISON_OP_TAG.IS/ISNOT): identity, not structural equality.
  * Mirrors CSE's pyIdentical (see engines/cse/operators.ts): different tags are
@@ -730,7 +737,16 @@ export const COMPARISON_OP_FX = wasm
   .func("$_py_compare_op")
   .params({ $x_tag: i32, $x_val: i64, $y_tag: i32, $y_val: i64, $op: i32 })
   .results(i32, i64)
-  .locals({ $a: f64, $b: f64, $c: f64, $d: f64, $is_result: i32, $eq_result: i32 })
+  .locals({
+    $a: f64,
+    $b: f64,
+    $c: f64,
+    $d: f64,
+    $is_result: i32,
+    $eq_result: i32,
+    $x_type: i32,
+    $y_type: i32,
+  })
   .body(
     wasm
       .if(wasm.call(IS_TAG_GCABLE).args(local.get("$y_tag")))
@@ -739,6 +755,10 @@ export const COMPARISON_OP_FX = wasm
     wasm
       .if(wasm.call(IS_TAG_GCABLE).args(local.get("$x_tag")))
       .then(wasm.call(POP_SHADOW_STACK_FX), wasm.raw`(local.set $x_val) (local.set $x_tag)`),
+
+    // The tags as the program gave them: converting numbers below overwrites $x_tag and $y_tag.
+    local.set("$x_type", local.get("$x_tag")),
+    local.set("$y_type", local.get("$y_tag")),
 
     wasm
       .if(
@@ -779,12 +799,7 @@ export const COMPARISON_OP_FX = wasm
                   ),
                 ),
               )
-              .then(
-                wasm
-                  .call("$_log_error")
-                  .args(i32.const(getErrorIndex(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE))),
-                wasm.unreachable(),
-              ),
+              .then(wasm.call("$_log_bad_operands").args(...BAD_OPERANDS), wasm.unreachable()),
           ),
         wasm
           .if(
@@ -807,12 +822,7 @@ export const COMPARISON_OP_FX = wasm
                   i32.eq(local.get("$y_tag"), i32.const(TYPE_TAG.BOOL)),
                 ),
               )
-              .then(
-                wasm
-                  .call("$_log_error")
-                  .args(i32.const(getErrorIndex(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE))),
-                wasm.unreachable(),
-              ),
+              .then(wasm.call("$_log_bad_operands").args(...BAD_OPERANDS), wasm.unreachable()),
           ),
       ),
 
@@ -904,21 +914,22 @@ export const COMPARISON_OP_FX = wasm
         ),
       )
       .then(
-        wasm.return(
+        local.set(
+          "$eq_result",
           wasm
-            .call(MAKE_BOOL_FX)
+            .call("$_host_compare_ext")
             .args(
-              wasm
-                .call("$_host_compare_ext")
-                .args(
-                  local.get("$op"),
-                  local.get("$x_tag"),
-                  local.get("$x_val"),
-                  local.get("$y_tag"),
-                  local.get("$y_val"),
-                ),
+              local.get("$op"),
+              local.get("$x_tag"),
+              local.get("$x_val"),
+              local.get("$y_tag"),
+              local.get("$y_val"),
             ),
         ),
+        wasm
+          .if(i32.lt_s(local.get("$eq_result"), i32.const(0)))
+          .then(wasm.call("$_log_bad_operands").args(...BAD_OPERANDS), wasm.unreachable()),
+        wasm.return(wasm.call(MAKE_BOOL_FX).args(local.get("$eq_result"))),
       ),
 
     // if both int, use int comparison
@@ -1101,7 +1112,7 @@ export const COMPARISON_OP_FX = wasm
       ),
 
     // other operators (ordering) on None/list/tuple/closure: unreachable
-    wasm.call("$_log_error").args(i32.const(getErrorIndex(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE))),
+    wasm.call("$_log_bad_operands").args(...BAD_OPERANDS),
     wasm.unreachable(),
   );
 

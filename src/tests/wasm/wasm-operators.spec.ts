@@ -60,9 +60,9 @@ describe("Named error messages", () => {
     );
   });
 
-  it("string ordering against a non-string reports COMPARE_OP_UNKNOWN_TYPE", async () => {
+  it("string ordering against a non-string names the operator and the types", async () => {
     await expect(compileToWasmAndRun(`"x" < 3`, true)).rejects.toThrow(
-      new Error(ERROR_MAP.COMPARE_OP_UNKNOWN_TYPE),
+      new Error("TypeError: unsupported operand type(s) for <: string and integer"),
     );
   });
 });
