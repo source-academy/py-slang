@@ -90,7 +90,7 @@
     "@sourceacademy/common-stepper": "^0.1.0",
     "@sourceacademy/common-type-warnings": "^0.0.1",
     "@sourceacademy/conductor": "^1.0.1",
-    "@sourceacademy/pynter-wasm": "^0.3.1",
+    "@sourceacademy/pynter-wasm": "^0.3.2",
     "@sourceacademy/runner-autocomplete": "^0.1.0",
     "@sourceacademy/runner-cse-machine": "^4.0.0",
     "@sourceacademy/runner-data-visualizer": "^0.1.0",
