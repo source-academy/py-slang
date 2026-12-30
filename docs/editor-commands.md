@@ -28,7 +28,7 @@ The host opens a tab ahead of the answer only for the names that it colors that 
 
 ## Trying it in the app
 
-Run `bash scripts/autocomplete.sh` once (it generates the library data that the plugin uses), then build the evaluator that you want to try, for example `EVALUATOR=Py2JsEvaluator1 yarn rollup -c rollup.config.mjs`, and serve `dist` with CORS. Copy the language directory's `directory.json`, change the `path` of that evaluator to your server, and start the frontend with `REACT_APP_LANGUAGE_DIRECTORY_URL` set to your copy. The shortcuts list of the Playground then shows the descriptions of this plugin.
+Run `bash scripts/autocomplete.sh` once (it generates the library data that the plugin uses), then build the evaluator that you want to try, for example `EVALUATOR=Py2JsEvaluator1 yarn rollup -c rollup.config.mjs`, and serve `dist` with CORS. Copy the language directory's `directory.json`, change the `path` of that evaluator to your server, and start the frontend with `REACT_APP_LANGUAGE_DIRECTORY_URL` set to your copy.
 
 ## What has been tried
 
