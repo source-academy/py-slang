@@ -56,6 +56,8 @@ describe("bridged numeric builtins agree with CSE", () => {
     "round(-0.5)",
     "round(3.14159, 2)",
     "round(1234, -2)",
+    "round(12345678901234567891234, -2)",
+    "round(10**30 + 5, -1)",
     "real(3 + 4j)",
     "imag(3 + 4j)",
     "is_number(2.5)",

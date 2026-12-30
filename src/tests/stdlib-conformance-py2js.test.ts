@@ -138,6 +138,7 @@ describe("[py2js] stdlib parity: directed cases", () => {
     `print(max(2, 3) + abs(-4))`,
     `print(math_sqrt(abs(complex(-3, 4))))`,
     `print(round(2.675, 2) + 1.0)`,
+    `print(round(12345678901234567891234, -2))`,
     `print(complex(1, 2) + complex(3, -1))`,
     `print(real(complex(1.5, 2)) + imag(complex(1.5, 2)))`,
     `print(is_function(lambda x: x), is_function(abs), is_function(2))`,

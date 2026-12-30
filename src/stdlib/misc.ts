@@ -18,6 +18,7 @@ import { TypeError, UserError } from "../errors";
 import { PyComplexNumber } from "../types";
 import { GroupName, minArgMap, toPythonString, Validate } from "./utils";
 import { codePointLength } from "../utils/codePoints";
+import { roundToPowerOfTen } from "../utils/roundInt";
 
 const miscBuiltins = new Map<string, BuiltinValue>();
 
@@ -256,16 +257,8 @@ export class MiscBuiltins {
     } else {
       if (ndigitsArg.value >= 0) {
         return numArg;
-      } else {
-        const shifted = Intl.NumberFormat("en-US", {
-          roundingMode: "halfEven",
-          useGrouping: false,
-          maximumFractionDigits: 0,
-        } as Intl.NumberFormatOptions).format(
-          Number(numArg.value) / 10 ** -Number(ndigitsArg.value),
-        );
-        return { type: "bigint", value: BigInt(shifted) * 10n ** -ndigitsArg.value };
       }
+      return { type: "bigint", value: roundToPowerOfTen(numArg.value, -ndigitsArg.value) };
     }
   }
 

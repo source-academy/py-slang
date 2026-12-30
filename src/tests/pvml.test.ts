@@ -504,6 +504,8 @@ describe("PVML E2E", () => {
       ["round(2.5)", 2, null], // banker's rounding: rounds to even, not away from zero
       ["is_integer(round(3.5))", true, null],
       ["is_integer(round(5))", true, null],
+      ["round(10**30 + 15, -1) == 10**30 + 20", true, null],
+      ["round(-(10**30 + 5), -1) == -(10**30)", true, null],
     ],
     "max() / min() preserve the winning argument's type": [
       ["max(3, 7, 2, 9)", 9, null],
