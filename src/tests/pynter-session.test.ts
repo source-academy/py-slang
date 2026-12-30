@@ -17,7 +17,6 @@ jest.mock("@sourceacademy/pynter-wasm/pynterwasm.wasm", () => ({
     ),
 }));
 
-/** Returns a function that runs the next chunk of one session, and gives what it printed. */
 function startSession() {
   const log: string[] = [];
   const conductor = {
