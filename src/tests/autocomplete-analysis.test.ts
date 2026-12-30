@@ -54,9 +54,12 @@ const scope = (marked: string) => {
 };
 
 describe("the plugin", () => {
-  test("announces that it provides all three analyses", () => {
+  test("announces that it provides all four analyses", () => {
     expect(makePlugin().sent).toEqual([
-      { type: "capabilities", capabilities: { occurrences: true, definition: true, scope: true } },
+      {
+        type: "capabilities",
+        capabilities: { occurrences: true, definition: true, scope: true, hover: true },
+      },
     ]);
   });
 

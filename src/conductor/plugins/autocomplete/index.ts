@@ -1,6 +1,7 @@
 import { parser } from "@lezer/python";
 import { WEB_PLUGIN_ID } from "@sourceacademy/common-autocomplete";
 import type {
+  AnalysisHover,
   AnalysisPosition,
   AnalysisRange,
   AutoCompleteEntry,
@@ -47,10 +48,7 @@ export default class AutoCompletePlugin extends BaseAutoCompleteRunnerPlugin {
     return definitionAt(code, position);
   }
 
-  hover(
-    code: string,
-    position: AnalysisPosition,
-  ): { range: AnalysisRange; docHTML: string } | null {
+  override hover(code: string, position: AnalysisPosition): AnalysisHover | null {
     const found = undeclaredNameAt(code, position);
     const docHTML = found && getDocumentation(found.name, this.variant);
     return docHTML ? { range: found.range, docHTML } : null;

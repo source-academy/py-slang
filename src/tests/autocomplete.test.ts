@@ -354,7 +354,6 @@ describe("Python hover", () => {
     close: () => {},
   });
 
-  /** Hovers over the character after the `|` marker. */
   function hover(marked: string, variant = 2) {
     const offset = marked.indexOf("|");
     const before = marked.slice(0, offset).split("\n");
