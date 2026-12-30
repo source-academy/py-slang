@@ -2,7 +2,7 @@
 
 The Python Virtual Machine Language defines a virtual machine with a set of instructions,
 and an associated JSON assembly and binary format. It is derived from the
-[Source Virtual Machine Language](https://github.com/source-academy/js-slang/wiki/SVML-Specification), which
+[Source Virtual Machine Language](https://github.com/source-academy/sinter/blob/main/docs/svml-specification.md), which
 [Sinter](https://github.com/source-academy/sinter) executes; PVML is executed by the TypeScript interpreter of py-slang and by
 [Pynter](https://github.com/source-academy/pynter). See also the [instruction set](instruction-set.md) and the
 [compiler and interpreter](compiler.md).
