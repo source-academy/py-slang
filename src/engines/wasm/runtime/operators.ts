@@ -914,21 +914,22 @@ export const COMPARISON_OP_FX = wasm
         ),
       )
       .then(
-        wasm.return(
+        local.set(
+          "$eq_result",
           wasm
-            .call(MAKE_BOOL_FX)
+            .call("$_host_compare_ext")
             .args(
-              wasm
-                .call("$_host_compare_ext")
-                .args(
-                  local.get("$op"),
-                  local.get("$x_tag"),
-                  local.get("$x_val"),
-                  local.get("$y_tag"),
-                  local.get("$y_val"),
-                ),
+              local.get("$op"),
+              local.get("$x_tag"),
+              local.get("$x_val"),
+              local.get("$y_tag"),
+              local.get("$y_val"),
             ),
         ),
+        wasm
+          .if(i32.lt_s(local.get("$eq_result"), i32.const(0)))
+          .then(wasm.call("$_log_bad_operands").args(...BAD_OPERANDS), wasm.unreachable()),
+        wasm.return(wasm.call(MAKE_BOOL_FX).args(local.get("$eq_result"))),
       ),
 
     // if both int, use int comparison

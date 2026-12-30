@@ -107,6 +107,9 @@ function pythonTypeNameOfTag(tag: number): string {
   }
 }
 
+// What `compare.ext` answers for operands the operator does not take; the module raises the error.
+const NOT_COMPARABLE = -1;
+
 const COMPARISON_OPERATORS = new Map<number, string>([
   [COMPARISON_OP_TAG.EQ, "=="],
   [COMPARISON_OP_TAG.NEQ, "!="],
@@ -116,7 +119,7 @@ const COMPARISON_OPERATORS = new Map<number, string>([
   [COMPARISON_OP_TAG.GTE, ">="],
 ]);
 
-/** The message the other engines give for operands a comparison does not take. */
+// The words of the other engines.
 function badOperands(op: number, xTag: number, yTag: number, chapter: number): Error {
   const [x, y] = [xTag, yTag].map(tag => friendlyTypeName(pythonTypeNameOfTag(tag), chapter));
   const operator = COMPARISON_OPERATORS.get(op);
@@ -547,7 +550,7 @@ export function createHostImports(
           if (x === undefined || y === undefined) {
             if (op === COMPARISON_OP_TAG.EQ) return 0;
             if (op === COMPARISON_OP_TAG.NEQ) return 1;
-            throw badOperands(op, xTag, yTag, 4);
+            return NOT_COMPARABLE;
           }
           if (op !== COMPARISON_OP_TAG.EQ && op !== COMPARISON_OP_TAG.NEQ) {
             throw new Error(ERROR_MAP.COMPLEX_COMPARISON);
@@ -568,7 +571,7 @@ export function createHostImports(
         if (x === undefined || y === undefined) {
           if (op === COMPARISON_OP_TAG.EQ) return 0;
           if (op === COMPARISON_OP_TAG.NEQ) return 1;
-          throw badOperands(op, xTag, yTag, 4);
+          return NOT_COMPARABLE;
         }
         if (Number.isNaN(x) || Number.isNaN(y)) return op === COMPARISON_OP_TAG.NEQ ? 1 : 0;
         const order = numericCompare(x, y);

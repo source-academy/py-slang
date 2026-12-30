@@ -10,6 +10,9 @@ const CASES: [chapter: number, expression: string, operands: string][] = [
   [3, "None >= 1", ">=: None and integer"],
   [3, "1 < 'a'", "<: integer and string"],
   [3, "2 ** 100 < [1]", "<: integer and list"],
+  [2, "2 ** 100 < pair(1, 2)", "<: integer and pair"],
+  [3, "[1] > 2 ** 100", ">: list and integer"],
+  [3, "[2] < True", "<: list and boolean"],
 ];
 
 describe("a comparison of operands it does not take", () => {
