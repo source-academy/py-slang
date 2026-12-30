@@ -343,6 +343,8 @@ Pops `<a>` and `<b>` off the stack, then pushes their quotient `<c> = <a> / <b>`
 
 If `<a>` and `<b>` are not numbers, behaviour is undefined.
 
+A fault occurs if `<b>` is zero.
+
 ### `mod.g`: modulo boxed values
 
 Format: `0x19`
@@ -370,6 +372,8 @@ Stack after: …, `<c>: number` ■
 Pops `<a>` and `<b>` off the stack, then pushes `<c> = <a> % <b>` onto the stack.
 
 If `<a>` and `<b>` are not numbers, behaviour is undefined.
+
+A fault occurs if `<b>` is zero.
 
 ### `neg.g`: negate boxed value
 
@@ -439,7 +443,7 @@ If `<a>` and `<b>` are not boxed values, behaviour is undefined.
 
 If `<a>` and `<b>` are both strings or both numbers, pushes `<c> = <a> < <b>`, with the obvious meaning if both operands are numbers, and comparing the operands by lexicographical order if they are strings.
 
-Otherwise, a fault occurs.
+A boolean operand counts as the integer 0 or 1. Otherwise, a fault occurs.
 
 ### `lt.f`: less than, number operands
 
@@ -467,7 +471,7 @@ If `<a>` and `<b>` are not boxed values, behaviour is undefined.
 
 If `<a>` and `<b>` are both strings or both numbers, pushes `<c> = <a> > <b>`, with the obvious meaning if both operands are numbers, and comparing the operands by lexicographical order if they are strings.
 
-Otherwise, a fault occurs.
+A boolean operand counts as the integer 0 or 1. Otherwise, a fault occurs.
 
 ### `gt.f`: greater than, number operands
 
@@ -495,7 +499,7 @@ If `<a>` and `<b>` are not boxed values, behaviour is undefined.
 
 If `<a>` and `<b>` are both strings or both numbers, pushes `<c> = <a> <= <b>`, with the obvious meaning if both operands are numbers, and comparing the operands by lexicographical order if they are strings.
 
-Otherwise, a fault occurs.
+A boolean operand counts as the integer 0 or 1. Otherwise, a fault occurs.
 
 ### `le.f`: less than or equal to, number operands
 
@@ -523,7 +527,7 @@ If `<a>` and `<b>` are not boxed values, behaviour is undefined.
 
 If `<a>` and `<b>` are both strings or both numbers, pushes `<c> = <a> >= <b>`, with the obvious meaning if both operands are numbers, and comparing the operands by lexicographical order if they are strings.
 
-Otherwise, a fault occurs.
+A boolean operand counts as the integer 0 or 1. Otherwise, a fault occurs.
 
 ### `ge.f`: greater than or equal to, number operands
 
@@ -549,15 +553,16 @@ Pops `<a>` and `<b>` off the stack.
 
 If `<a>` and `<b>` are not boxed values, behaviour is undefined.
 
-If `<a>` and `<b>` are of different types, pushes `false` onto the stack.
+Pushes `true` if `<a>` and `<b>` are equal in the sense of Python's `==`, and `false` otherwise:
 
-If `<a>` and `<b>` are both `undefined` or both `null`, pushes `true` onto the stack.
+- A boolean counts as the integer 0 or 1.
+- Numbers (int, float, complex) are compared by value, so `1` equals `1.0`; NaN equals nothing.
+- Strings are equal if they have the same characters.
+- Arrays are equal if they have the same length and equal elements, compared recursively.
+- Functions are equal only to themselves, and `undefined` and `null` only to themselves.
+- Values of other different types are unequal.
 
-If `<a>` and `<b>` are both booleans, both numbers or both strings, pushes `true` onto the stack if they have the same value, otherwise pushes `false` onto the stack.
-
-If `<a>` and `<b>` are both functions or both arrays, pushes `true` onto the stack if they are referentially equal i.e. they refer to the exact same array or function object, otherwise pushes `false` onto the stack.
-
-The above cases are exhaustive.
+For identity (`is`), see `eq.p` and `neq.p`.
 
 ### `eq.f`: equal, number operands
 
@@ -595,15 +600,16 @@ Pops `<a>` and `<b>` off the stack.
 
 If `<a>` and `<b>` are not boxed values, behaviour is undefined.
 
-If `<a>` and `<b>` are of different types, pushes `true` onto the stack.
+Pushes `false` if `<a>` and `<b>` are equal in the sense of Python's `==`, and `true` otherwise:
 
-If `<a>` and `<b>` are both `undefined` or both `null`, pushes `false` onto the stack.
+- A boolean counts as the integer 0 or 1.
+- Numbers (int, float, complex) are compared by value, so `1` equals `1.0`; NaN equals nothing.
+- Strings are equal if they have the same characters.
+- Arrays are equal if they have the same length and equal elements, compared recursively.
+- Functions are equal only to themselves, and `undefined` and `null` only to themselves.
+- Values of other different types are unequal.
 
-If `<a>` and `<b>` are both booleans, both numbers or both strings, pushes `false` onto the stack if they have the same value, otherwise pushes `true` onto the stack.
-
-If `<a>` and `<b>` are both functions or both arrays, pushes `false` onto the stack if they are referentially equal i.e. they refer to the exact same array or function object, otherwise pushes `true` onto the stack.
-
-The above cases are exhaustive.
+For identity (`is`), see `eq.p` and `neq.p`.
 
 ### `neq.f`: not equal, number operands
 
@@ -658,6 +664,8 @@ Stack before: … ■
 Stack after: …, `<c>: boxed (function)` ■
 
 Pushes a new function object `<c>` onto the stack that represents the VM-internal function with the given `<id>`.
+
+`PVMLInterpreter` does not implement this instruction: it serves the functions of a device, such as an EV3, on native Pynter.
 
 ### `new.a`: create array
 
@@ -972,6 +980,8 @@ Format: `0x3F <address>` (5 bytes)
 
 Jumps to `address`. Note: the current environment and stack are unchanged.
 
+The py-slang compiler does not emit this instruction, and neither its assembler nor `PVMLInterpreter` implements it.
+
 ### `call`: call function
 
 Format: `0x40 <numargs: u8>` (2 bytes)
@@ -1062,6 +1072,8 @@ VM-internal functions are specified by the VM implementation.
 
 Behaviour is undefined if arguments on the stack are of different types compared to the specified types.
 
+`PVMLInterpreter` does not implement this instruction: it serves the functions of a device, such as an EV3, on native Pynter.
+
 ### `call.t.v`: tail call VM-internal function/native function
 
 Format: `0x45 <id: u8> <numargs: u8>` (3 bytes)
@@ -1077,6 +1089,8 @@ Calls the VM-internal function with the given `id`. The return value of the VM-i
 VM-internal functions are specified by the VM implementation.
 
 Behaviour is undefined if arguments on the stack are of different types compared to the specified types.
+
+`PVMLInterpreter` does not implement this instruction: it serves the functions of a device, such as an EV3, on native Pynter.
 
 ### `ret.g`: return boxed value
 
@@ -1154,6 +1168,8 @@ Does not modify the stack.
 
 Creates a new environment whose parent is the current environment and with `size` entries. Sets the current environment to the new environment.
 
+The py-slang compiler does not emit this instruction, and `PVMLInterpreter` ignores it.
+
 ### `popenv`: pop environment
 
 Format: `0x4D`
@@ -1161,6 +1177,8 @@ Format: `0x4D`
 Does not modify the stack.
 
 Sets the current environment to be the parent of the current environment.
+
+The py-slang compiler does not emit this instruction, and `PVMLInterpreter` ignores it.
 
 ## PVML-specific extensions
 
