@@ -390,7 +390,7 @@ export class Ev3Builtins {
     return { type: "none" };
   }
 
-  @Validate(1, 1, "ev3_ledLeftGreen", true)
+  @Validate(0, 0, "ev3_ledLeftGreen", true)
   static ev3_ledLeftGreen(
     _args: Value[],
     _source: string,
@@ -400,7 +400,7 @@ export class Ev3Builtins {
     return { type: "none" };
   }
 
-  @Validate(1, 1, "ev3_ledLeftRed", true)
+  @Validate(0, 0, "ev3_ledLeftRed", true)
   static ev3_ledLeftRed(
     _args: Value[],
     _source: string,
@@ -410,7 +410,7 @@ export class Ev3Builtins {
     return { type: "none" };
   }
 
-  @Validate(1, 1, "ev3_ledRightGreen", true)
+  @Validate(0, 0, "ev3_ledRightGreen", true)
   static ev3_ledRightGreen(
     _args: Value[],
     _source: string,
@@ -420,7 +420,7 @@ export class Ev3Builtins {
     return { type: "none" };
   }
 
-  @Validate(1, 1, "ev3_ledRightRed", true)
+  @Validate(0, 0, "ev3_ledRightRed", true)
   static ev3_ledRightRed(
     _args: Value[],
     _source: string,

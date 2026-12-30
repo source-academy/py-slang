@@ -85,6 +85,13 @@ describe("EV3 engine", () => {
   // index as its `id` operand (arg1), matching pynter's `devices/ev3/src/ev3_functions.c`
   // `internals[]` C array position-for-position.
   describe("ev3_* device calls", () => {
+    test.each(["ev3_ledLeftGreen", "ev3_ledLeftRed", "ev3_ledRightGreen", "ev3_ledRightRed"])(
+      "%s takes no argument, as on the device",
+      name => {
+        expect(ev3.builtins.get(name)?.minArgs).toBe(0);
+      },
+    );
+
     test("merely referencing an ev3_* name (not calling it) still compiles", async () => {
       const result = await runEV3("ev3_hello\n");
       expect(result.status).toBe("finished");
