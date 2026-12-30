@@ -46,6 +46,12 @@ function featureOf(node: ASTNode): string | undefined {
   }
   if (node instanceof ExprNS.Attribute) return "attribute access (a.b)";
   if (node instanceof ExprNS.CompareChain) return "chained comparisons (a < b < c)";
+  if (
+    node instanceof ExprNS.Compare &&
+    (node.operator.type === TokenType.IN || node.operator.type === TokenType.NOTIN)
+  ) {
+    return `membership tests (${node.operator.lexeme})`;
+  }
   if (node instanceof ExprNS.Binary && BITWISE_BINARY.has(node.operator.type)) {
     return `bitwise operators (${node.operator.lexeme})`;
   }
