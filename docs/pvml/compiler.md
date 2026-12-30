@@ -70,7 +70,7 @@ See [the command line](../development.md#command-line) for `yarn repl --engine p
 | `types.ts` | `PVMLBoxType` (the runtime value union), `PVMLIR`, `PVMLProgram`, `PVMLEnvironment`, `PVMLClosure`/`PVMLPrimitive`/`PVMLArray`/`PVMLIterator` |
 | `primitives.ts` | The `PRIMITIVE_FUNCTIONS` table |
 | `modules.ts` | Module imports |
-| `sync-eligibility.ts` | Decides whether a chunk can run without suspending |
+| `sync-eligibility.ts` | Decides whether a function can be called back without suspending |
 | `timers.ts` | `set_timeout` and `clear_all_timeout` |
 | `opcodes.ts` | The `OpCodes` enum, instruction byte-size table, Pynter-compatibility metadata |
 | `pvml-interpreter.ts` | `PVMLInterpreter` — the pure-TypeScript bytecode VM |
@@ -212,16 +212,17 @@ new frame (`callerFrame` pointing back), a `RETG`/etc. pops back to `callerFrame
 (`CALLT`) *replaces* `currentFrame`'s own `closure`/`ir`/`pc`/`env`/`stack` in place — no new frame
 at all, which is what gives PVML's tail calls genuine O(1) stack growth.
 
-#### `run()`/`step()`: a flat loop, not a resumable machine
+#### `run()`/`step()`: a flat loop
 
-`run()` is `while (!this.halted && this.currentFrame) { this.step(); }` — `step()` holds the entire
-opcode `switch`. This is deliberately *not* a generator or async function (contrast the CSE machine,
-which is an `async function*` throughout, for the CSE Machine visualizer's per-step snapshots — see
-[Proper tail calls](../development.md#proper-tail-calls)). One consequence: a primitive that needs to call back into user Python code
-(`apply_in_underlying_python`) can do so *synchronously*, via `invokeValue(func, args)`, which drives
-`step()` in a loop until `currentFrame` unwinds back to where it started — no async/resumable-machine
-plumbing needed, since the whole interpreter is already just a flat loop over `currentFrame`/
-`callerFrame` links.
+`step()` holds the whole opcode `switch`, and is synchronous. `execute()` drives it with a flat loop,
+`while (!this.halted && this.currentFrame) { this.step(); }`. `executeAsync()` drives the same `step()`, and can
+suspend between two instructions: a call of `input` or of an imported module's function is parked, awaited by the
+loop, and its result pushed before execution goes on. The Conductor evaluators (`PyPvmlEvaluator1..4`) run every
+chunk this way.
+
+A primitive that calls back into user code (`apply_in_underlying_python`) does so synchronously, through
+`invokeValue(func, args)`, which drives `step()` until `currentFrame` unwinds to where it started. `input()` cannot
+be called from within such a callback.
 
 #### `PVMLEnvironment`: fixed-size slot array + parent link
 
@@ -277,8 +278,8 @@ prelude-level string concatenation, not through `str()`/`repr()` directly).
 
 ## Known limitations / current gaps
 
-- **`input()` is unsupported.** `PVMLInterpreter`'s `step()` loop is synchronous, with no way to suspend in the
-  middle of an instruction for a round trip to the host.
+- **`input()` needs `executeAsync()` and a host.** It is supported by the Conductor evaluators, but raises an error in
+  a synchronous `execute()`, so in [headless runs](../development.md#running-without-a-frontend).
 - **No CSE-Machine-style visualizer.** `PVMLInterpreter` has no per-step snapshots like those of the CSE machine.
 - **`assert` and annotated assignment (`x: int = 5`) throw.** This is a whole-language gap shared
   with the CSE machine (both engines lack real support; CSE's is arguably worse — an internal
