@@ -553,11 +553,11 @@
     "estepper": "rejected"
   },
   "abs min max": {
-    "cse": "rejected",
-    "pvml": "rejected",
-    "py2js": "rejected",
-    "wasm": "rejected",
-    "estepper": "rejected"
+    "cse": "same",
+    "pvml": "same",
+    "py2js": "same",
+    "wasm": "same",
+    "estepper": "same"
   },
   "min max list": {
     "cse": "DIFF #801",

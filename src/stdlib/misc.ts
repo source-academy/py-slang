@@ -21,6 +21,14 @@ import { codePointLength } from "../utils/codePoints";
 
 const miscBuiltins = new Map<string, BuiltinValue>();
 
+// For max and min: from §3 a bool compares as 1 or 0.
+function isOrderedNumber(
+  value: Value,
+  variant: number,
+): value is NumberValue | BigIntValue | BoolValue {
+  return isNumeric(value) || (variant >= 3 && value.type === "bool");
+}
+
 export class MiscBuiltins {
   @Validate(1, 1, "arity", true)
   static arity(args: Value[], source: string, command: ExprNS.Call, context: Context): BigIntValue {
@@ -144,7 +152,9 @@ export class MiscBuiltins {
 
   @Validate(2, null, "max", true)
   static max(args: Value[], source: string, command: ExprNS.Call, context: Context): Value {
-    if (args.every(isNumeric) || args.every(arg => arg.type === "string")) {
+    const isNumber = (arg: Value): arg is NumberValue | BigIntValue | BoolValue =>
+      isOrderedNumber(arg, context.variant);
+    if (args.every(isNumber) || args.every(arg => arg.type === "string")) {
       let maxIndex = 0;
       for (let i = 1; i < args.length; i++) {
         if (args[i].value > args[maxIndex].value) {
@@ -153,8 +163,8 @@ export class MiscBuiltins {
       }
       return args[maxIndex];
     }
-    if (isNumeric(args[0])) {
-      const invalidType = args.find(arg => !isNumeric(arg))!;
+    if (isNumber(args[0])) {
+      const invalidType = args.find(arg => !isNumber(arg))!;
       handleRuntimeError(context, new TypeError(source, command, context, invalidType.type));
     } else if (args[0].type === "string") {
       const invalidType = args.find(arg => arg.type !== "string")!;
@@ -166,7 +176,9 @@ export class MiscBuiltins {
 
   @Validate(2, null, "min", true)
   static min(args: Value[], source: string, command: ExprNS.Call, context: Context): Value {
-    if (args.every(isNumeric) || args.every(arg => arg.type === "string")) {
+    const isNumber = (arg: Value): arg is NumberValue | BigIntValue | BoolValue =>
+      isOrderedNumber(arg, context.variant);
+    if (args.every(isNumber) || args.every(arg => arg.type === "string")) {
       let minIndex = 0;
       for (let i = 1; i < args.length; i++) {
         if (args[i].value < args[minIndex].value) {
@@ -175,8 +187,8 @@ export class MiscBuiltins {
       }
       return args[minIndex];
     }
-    if (isNumeric(args[0])) {
-      const invalidType = args.find(arg => !isNumeric(arg))!;
+    if (isNumber(args[0])) {
+      const invalidType = args.find(arg => !isNumber(arg))!;
       handleRuntimeError(context, new TypeError(source, command, context, invalidType.type));
     } else if (args[0].type === "string") {
       const invalidType = args.find(arg => arg.type !== "string")!;

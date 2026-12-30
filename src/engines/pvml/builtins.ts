@@ -294,18 +294,20 @@ function pickExtremum(
   wantMax: boolean,
   variant: number = 4,
 ): PVMLBoxType {
-  const allNumeric = args.every(a => typeof a === "number" || typeof a === "bigint");
+  // From §3 a bool compares as 1 or 0.
+  const isNumber = (a: PVMLBoxType) =>
+    typeof a === "number" || typeof a === "bigint" || (variant >= 3 && typeof a === "boolean");
+  const allNumeric = args.every(isNumber);
   const allString = args.every(a => typeof a === "string");
   if (!allNumeric && !allString) {
     // Mirrors CSE's own max()/min() (misc.ts): the "wrong" type is whichever
     // argument doesn't match args[0]'s own kind — there's no single
     // universally-wrong argument here, just an inconsistent mix.
-    const bad =
-      typeof args[0] === "number" || typeof args[0] === "bigint"
-        ? args.find(a => typeof a !== "number" && typeof a !== "bigint")!
-        : typeof args[0] === "string"
-          ? args.find(a => typeof a !== "string")!
-          : args[0];
+    const bad = isNumber(args[0])
+      ? args.find(a => !isNumber(a))!
+      : typeof args[0] === "string"
+        ? args.find(a => typeof a !== "string")!
+        : args[0];
     throw new PVMLInterpreterError(
       `TypeError: unsupported argument type for ${fn}: ${friendlyTypeName(getPVMLType(bad), variant)}`,
     );
@@ -322,7 +324,9 @@ function pickExtremum(
     }
     if (typeof best === "number" && Number.isNaN(best)) continue;
     if (typeof cur === "number" && Number.isNaN(cur)) continue;
-    const cmp = numericCompare(cur as number | bigint, best as number | bigint);
+    const asNumber = (a: PVMLBoxType) =>
+      typeof a === "boolean" ? Number(a) : (a as number | bigint);
+    const cmp = numericCompare(asNumber(cur), asNumber(best));
     if (wantMax ? cmp > 0 : cmp < 0) best = cur;
   }
   return best;
