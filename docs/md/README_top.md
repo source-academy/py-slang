@@ -1,12 +1,12 @@
-  Python § is a family of languages, designed for the textbook
+  Python §1 to §4 are a family of sublanguages, designed for the textbook
   <a href="https://sourceacademy.org/sicpy">Structure and Interpretation
   of Computer Programs, Python Adaptation</a> (SICPy) and supported by the
-  <a href="https://sourceacademy.org">Source Academy</a> system.  The languages are
+  <a href="https://sourceacademy.org">Source Academy</a> system.  The sublanguages are
   called Python §1, Python §2, Python §3 and Python §4, corresponding to the
-  respective chapters 1, 2, 3 and 4 of the textbook. Each previous Python §
-  language is a sublanguage of the next, and all Python § languages are
-  sublanguages of native Python. (Chapter 5 does not require any features beyond
-  Source §4.) This webpage contains the description of the Python § languages
+  respective chapters 1, 2, 3 and 4 of the textbook. Each previous sublanguage
+  is a sublanguage of the next, and all of them are
+  sublanguages of full Python. (Chapter 5 does not require any features beyond
+  Python §4.) This webpage contains the description of these Python sublanguages
   and the libraries they come with.
 
 ## <a href="python_1/">Python §1</a>
