@@ -70,7 +70,9 @@ yarn repl <path to python file> --engine pynter --pynter ../pynter/build/runner/
 
 `--engine wasm` compiles the file to an actual WebAssembly module — a different bytecode target than PVML — via `src/engines/wasm`, and runs it with Node's built-in WebAssembly support; the same compiler `PyWasmEvaluator1..4` use in the Conductor pathway. It supports all four SICPy chapters.
 
-The bytecode format itself — currently identical to SVML, the format [Sinter](https://github.com/source-academy/sinter) executes — is documented in the [py-slang wiki](https://github.com/source-academy/py-slang/wiki), forked from the [js-slang SVML wiki](https://github.com/source-academy/js-slang/wiki/SVML-Specification) so it can be edited to describe PVML (py-slang's own bytecode target) without touching the canonical SVML docs. See [PVML-Specification](https://github.com/source-academy/py-slang/wiki/PVML-Specification) for the wire format and [PVML-Instruction-Set](https://github.com/source-academy/py-slang/wiki/PVML-Instruction-Set) for the opcode reference — the latter also documents a known mismatch between py-slang's primitive-function index table and the one built into Sinter/Pynter today.
+The bytecode is described in the [PVML specification](pvml/specification.md) and its [instruction set](pvml/instruction-set.md), and the implementation in [The PVML compiler and interpreter](pvml/compiler.md). For programs on a LEGO EV3, see [Working on EV3 support](ev3.md).
+
+`yarn build:repl` produces `dist/repl.cjs`, so a server such as a grader needs no Yarn at run time: `node dist/repl.cjs <file.py> [-v <1-4>] [-e <engine>]`, a self-contained bundle. The program's output goes to stdout; errors go to stderr with exit status 1. Build from a pinned tag or commit.
 
 `yarn wasm <path to python file>` runs the WebAssembly compiler on its own.
 
