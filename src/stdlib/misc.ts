@@ -21,7 +21,7 @@ import { codePointLength } from "../utils/codePoints";
 
 const miscBuiltins = new Map<string, BuiltinValue>();
 
-/** Whether max and min order `value` as a number: from §3 a bool compares as 1 or 0. */
+// For max and min: from §3 a bool compares as 1 or 0.
 function isOrderedNumber(
   value: Value,
   variant: number,
