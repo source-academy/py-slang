@@ -14,7 +14,7 @@ import { Control } from "../engines/cse/control";
 import { evaluate } from "../engines/cse/interpreter";
 import { Stash } from "../engines/cse/stash";
 import {
-  createBufferedOutputStream,
+  createOutputStream,
   createErrorStream,
   createInputStream,
   destroyStreams,
@@ -129,13 +129,10 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   }
 
   private async runTimerCallback(body: () => Promise<void>): Promise<void> {
-    const output = createBufferedOutputStream();
     try {
-      this.attachStreams(output);
+      this.attachStreams();
       await body();
-      output.flush(this.conductor);
     } catch (error) {
-      output.flush(this.conductor);
       await this.reportErrors(error, "", true);
     } finally {
       await destroyStreams(this.context);
@@ -147,30 +144,26 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   }
 
   private async runChunk(chunk: string): Promise<void> {
-    const output = createBufferedOutputStream();
     const script = chunk + "\n";
     let running = false;
     try {
-      this.attachStreams(output);
+      this.attachStreams();
       const ast = await this.prepareChunk(chunk, script);
       running = true;
       await this.evaluateProgram(script, ast);
-      output.flush(this.conductor);
     } catch (error) {
-      output.flush(this.conductor);
       await this.reportErrors(error, script, running);
     } finally {
       await destroyStreams(this.context);
     }
   }
 
-  private attachStreams(output: ReturnType<typeof createBufferedOutputStream>): void {
+  private attachStreams(): void {
     this.context.streams = {
       initialised: true,
-      stdout: output.context,
+      stdout: createOutputStream(this.conductor),
       stderr: createErrorStream(this.conductor),
       stdin: createInputStream(this.conductor),
-      flushStdout: () => output.flush(this.conductor),
     };
     this.context.conductor = this.conductor;
     this.context.evaluator = this.dataHandler;

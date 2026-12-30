@@ -45,7 +45,7 @@ async function run(code: string, variant = 2) {
     { symbol: "sample_wave_fast", value: sampleWaveFast },
   ]);
   await h.evaluate("from testmod import sample_wave_fast, double\n" + code);
-  return { errors: h.errors, outputs: h.outputs.join("") };
+  return { errors: h.errors, outputs: h.outputs.map(line => line + "\n").join("") };
 }
 
 test("a student function that only calls math builtins takes the fast path", async () => {

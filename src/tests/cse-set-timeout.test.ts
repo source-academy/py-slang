@@ -4,6 +4,8 @@
 import { makeEvaluatorTestHarness } from "./evaluatorTestHarness";
 
 const harness = (variant = 3) => makeEvaluatorTestHarness("pycse", variant);
+// Each message is a line of the output.
+const printed = (outputs: string[]) => outputs.map(line => line + "\n").join("");
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -23,11 +25,11 @@ print("first")
 set_timeout(later, 100)
 print("third")
 `);
-  expect(h.outputs.join("")).toBe("first\nthird\n");
+  expect(printed(h.outputs)).toBe("first\nthird\n");
   await jest.advanceTimersByTimeAsync(99);
-  expect(h.outputs.join("")).toBe("first\nthird\n");
+  expect(printed(h.outputs)).toBe("first\nthird\n");
   await jest.advanceTimersByTimeAsync(1);
-  expect(h.outputs.join("")).toBe("first\nthird\nsecond\n");
+  expect(printed(h.outputs)).toBe("first\nthird\nsecond\n");
   expect(h.errors).toEqual([]);
 });
 
@@ -42,7 +44,7 @@ set_timeout(a, 200)
 set_timeout(b, 50)
 `);
   await jest.advanceTimersByTimeAsync(200);
-  expect(h.outputs.join("")).toBe("b\na\n");
+  expect(printed(h.outputs)).toBe("b\na\n");
 });
 
 test("a callback sees later changes to the globals and can change them", async () => {
@@ -57,7 +59,7 @@ set_timeout(bump, 10)
   await h.evaluate("count = 100");
   await jest.advanceTimersByTimeAsync(10);
   await h.evaluate("print(count)");
-  expect(h.outputs.join("")).toBe("101\n");
+  expect(printed(h.outputs)).toBe("101\n");
 });
 
 test("a callback can schedule the next one", async () => {
@@ -70,7 +72,7 @@ def tick(n):
 set_timeout(lambda: tick(1), 10)
 `);
   await jest.advanceTimersByTimeAsync(100);
-  expect(h.outputs.join("")).toBe("1\n2\n3\n");
+  expect(printed(h.outputs)).toBe("1\n2\n3\n");
 });
 
 test("clear_all_timeout cancels the callbacks that have not run", async () => {
@@ -83,7 +85,7 @@ set_timeout(later, 200)
 clear_all_timeout()
 `);
   await jest.advanceTimersByTimeAsync(500);
-  expect(h.outputs.join("")).toBe("");
+  expect(printed(h.outputs)).toBe("");
 });
 
 test("an error in a callback is reported", async () => {
@@ -108,7 +110,7 @@ set_timeout(boom, 10)
 set_timeout(fine, 20)
 `);
   await jest.advanceTimersByTimeAsync(20);
-  expect(h.outputs.join("")).toBe("fine\n");
+  expect(printed(h.outputs)).toBe("fine\n");
 });
 
 test("the first argument must be a function", async () => {
@@ -125,7 +127,7 @@ def later():
 set_timeout(later, 5)
 `);
   await jest.advanceTimersByTimeAsync(5);
-  expect(h.outputs.join("")).toBe("ok\n");
+  expect(printed(h.outputs)).toBe("ok\n");
 });
 
 test("a program may bind the name the machine uses internally", async () => {
@@ -138,7 +140,7 @@ set_timeout(later, 10)
 `);
   await jest.advanceTimersByTimeAsync(10);
   expect(h.errors).toEqual([]);
-  expect(h.outputs.join("")).toBe("5\n");
+  expect(printed(h.outputs)).toBe("5\n");
 });
 
 test("clear_all_timeout also cancels a callback whose timer fired but has not started", async () => {
@@ -161,5 +163,5 @@ clear_all_timeout()
   await chunk;
   await jest.advanceTimersByTimeAsync(50);
   expect(h.errors).toEqual([]);
-  expect(h.outputs.join("")).not.toContain("never");
+  expect(printed(h.outputs)).not.toContain("never");
 });

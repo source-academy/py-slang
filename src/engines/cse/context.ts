@@ -33,8 +33,6 @@ export class Context {
         stdout: WritableContext<string>;
         stderr: WritableContext<ConductorError>;
         stdin: InputStreamContext;
-
-        flushStdout?: () => void;
       };
   public readonly timeouts = new Timeouts();
   public errors: RuntimeSourceError[] = [];
