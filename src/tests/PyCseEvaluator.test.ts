@@ -74,7 +74,7 @@ describe("PyCseEvaluator1 (chapter 1, no CSE snapshots)", () => {
     await evaluator.evaluateChunk("print(x + 1)");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["6\n"]);
+    expect(outputs).toEqual(["6"]);
   });
 
   test("persists a function definition across evaluateChunk calls", async () => {
@@ -85,7 +85,7 @@ describe("PyCseEvaluator1 (chapter 1, no CSE snapshots)", () => {
     await evaluator.evaluateChunk("print(f(21))");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["42\n"]);
+    expect(outputs).toEqual(["42"]);
   });
 
   test("an erroring chunk reports through sendError and does not kill the session", async () => {
@@ -97,7 +97,7 @@ describe("PyCseEvaluator1 (chapter 1, no CSE snapshots)", () => {
     await evaluator.evaluateChunk("print(x)");
 
     expect(errors).toHaveLength(1);
-    expect(outputs).toEqual(["10\n"]);
+    expect(outputs).toEqual(["10"]);
   });
 
   test("a name unknown to the resolver is reported per-chunk, not fatal to the session", async () => {
@@ -109,7 +109,7 @@ describe("PyCseEvaluator1 (chapter 1, no CSE snapshots)", () => {
     await evaluator.evaluateChunk("print(x)");
 
     expect(errors).toHaveLength(1);
-    expect(outputs).toEqual(["1\n"]);
+    expect(outputs).toEqual(["1"]);
   });
 
   test("a relative import ('from .foo import x') is rejected, not silently treated as a conductor module", async () => {
@@ -136,7 +136,7 @@ describe("PyCseEvaluator3/4 (CSE snapshots)", () => {
     await evaluator.evaluateChunk("print(x + 1)");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["2\n"]);
+    expect(outputs).toEqual(["2"]);
     expect(sendSnapshots).toHaveBeenCalledTimes(2);
     // Each call's snapshot list is non-empty (the CSE machine actually ran, on a control/stash
     // reinitialized for that chunk alone) - a stale/shared control between chunks would either
@@ -294,7 +294,7 @@ describe("PyCseEvaluator1..4 (chapter selection)", () => {
     await evaluator.evaluateChunk("print(head(pair(1, 2)))");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["1\n"]);
+    expect(outputs).toEqual(["1"]);
   });
 
   test("chapter 3: list literals and for-loops over range() work", async () => {
@@ -307,7 +307,7 @@ describe("PyCseEvaluator1..4 (chapter selection)", () => {
     );
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["1\n", "3\n"]);
+    expect(outputs).toEqual(["1", "3"]);
   });
 
   test("chapter 4: closures and `is` work across chunks", async () => {
@@ -321,7 +321,7 @@ describe("PyCseEvaluator1..4 (chapter selection)", () => {
     await evaluator.evaluateChunk("print(1 is 1)");
 
     expect(errors).toEqual([]);
-    expect(outputs).toEqual(["10\n", "True\n"]);
+    expect(outputs).toEqual(["10", "True"]);
   });
 });
 

@@ -13,26 +13,17 @@ export type ReadableContext<T> = {
   reader: ReadableStreamDefaultReader<T>;
 };
 
-export function createBufferedOutputStream(): {
-  context: WritableContext<string>;
-  flush: (conductor: IRunnerPlugin) => void;
-} {
-  let buffer = "";
+export function createOutputStream(conductor: IRunnerPlugin): WritableContext<string> {
   const stream = new WritableStream<string>({
     write: chunk => {
-      buffer += chunk;
+      // The host puts each message on a line of its own, so the newline that print() ends its text
+      // with would leave a blank line.
+      conductor.sendOutput(chunk.endsWith("\n") ? chunk.slice(0, -1) : chunk);
     },
   });
+
   const writer = stream.getWriter();
-  return {
-    context: { stream, writer },
-    flush: (conductor: IRunnerPlugin) => {
-      if (buffer !== "") {
-        conductor.sendOutput(buffer);
-        buffer = "";
-      }
-    },
-  };
+  return { stream, writer };
 }
 
 export function createErrorStream(conductor: IRunnerPlugin): WritableContext<ConductorError> {
@@ -122,10 +113,6 @@ export const displayOutput = async (context: Context, output: string) => {
 
 export const receiveInput = async (context: Context, prompt?: string): Promise<string> => {
   if (context.streams.initialised) {
-    // Force out any output already buffered (e.g. earlier print()s in this chunk) so the user
-    // sees it before we block waiting for their answer, rather than it sitting unsent until the
-    // whole chunk finishes.
-    context.streams.flushStdout?.();
     context.streams.stdin.setNextPrompt(prompt);
     const reader = context.streams.stdin.reader;
     const { value } = await reader.read();
