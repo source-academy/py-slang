@@ -7,7 +7,7 @@ const ev3Builtins = new Map<string, BuiltinValue>();
 
 /**
  * The `ev3_*` builtin surface mirrors the real EV3 device API documented at
- * https://docs.sourceacademy.org/EV3/global.html. Every entry here is a stub that returns `None`
+ * https://source-academy.github.io/ev3-source/library.html. Every entry here is a stub that returns `None`
  * — real device I/O never happens synchronously inside py-slang's own evaluator. Two very
  * different call paths use this group:
  *
