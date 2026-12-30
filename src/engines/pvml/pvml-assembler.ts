@@ -212,7 +212,15 @@ function serialiseFunction(f: PVMLIR, targetMaxOpcode?: number): ImFunction {
   };
 }
 
-export function assemble(p: PVMLProgram, targetMaxOpcode?: number): Uint8Array {
+/**
+ * `baseAddress` (a multiple of 4) is where the binary will lie in the buffer that its addresses
+ * count from, for a Pynter session.
+ */
+export function assemble(
+  p: PVMLProgram,
+  targetMaxOpcode?: number,
+  baseAddress = 0,
+): Uint8Array {
   const entrypointIndex = p.entryPoint;
   const jsonFns = p.functions;
 
@@ -265,7 +273,7 @@ export function assemble(p: PVMLProgram, targetMaxOpcode?: number): Uint8Array {
       if (offset === undefined || offset === null) {
         throw new Error(`Assembler bug: missing string/function: ${JSON.stringify(hole)}`);
       }
-      view.setUint32(hole.offset, offset, true);
+      view.setUint32(hole.offset, baseAddress + offset, true);
     }
   }
 
@@ -280,7 +288,7 @@ export function assemble(p: PVMLProgram, targetMaxOpcode?: number): Uint8Array {
   }
 
   bin.cursor = 0;
-  writeHeader(bin, imFns[entrypointIndex].finalOffset!, uniqueStrings.length);
+  writeHeader(bin, baseAddress + imFns[entrypointIndex].finalOffset!, uniqueStrings.length);
 
   return bin.asArray();
 }
