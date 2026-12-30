@@ -10,6 +10,14 @@
  * only available from §3, which is why min/max take exactly two arguments in
  * §1–2 but any number (at least two) from §3 on.
  */
+/** The prelude's functions that are built-ins of the language, and so print as one. */
+export const PRELUDE_BUILTINS: ReadonlySet<string> = new Set([
+  "max",
+  "min",
+  "stream",
+  "apply_in_underlying_python",
+]);
+
 const CONSTANTS = `
 math_pi = 3.141592653589793
 math_e = 2.718281828459045
