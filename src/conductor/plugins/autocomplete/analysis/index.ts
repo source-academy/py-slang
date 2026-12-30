@@ -56,6 +56,21 @@ export function scopeAt(code: string, position: AnalysisPosition): AnalysisRange
   return ((name && analysis.scopeDeclaredAt(name.node)) ?? []).map(span => text.range(span));
 }
 
+/**
+ * The name at `position` if the code does not declare it, so that it can only be a name of the
+ * library. A position just after the name is not on it.
+ */
+export function undeclaredNameAt(
+  code: string,
+  position: AnalysisPosition,
+): { name: string; range: AnalysisRange } | null {
+  const { text, analysis, name } = analyse(code, position);
+  if (!name || name.node.to === text.offset(position) || analysis.declaration(name.node)) {
+    return null;
+  }
+  return { name: name.name, range: text.range(name.node) };
+}
+
 /** The name at `position`, or that ends there: not text of a string or a comment, nor an attribute (`x.print`). */
 export function nameAtPosition(code: string, position: AnalysisPosition): string | undefined {
   return analyse(code, position).name?.name;

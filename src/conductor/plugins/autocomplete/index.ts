@@ -9,9 +9,9 @@ import type {
 import type { IChannel, IConduit } from "@sourceacademy/conductor/conduit";
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { BaseAutoCompleteRunnerPlugin } from "@sourceacademy/runner-autocomplete";
-import { definitionAt, occurrencesAt, scopeAt } from "./analysis";
+import { definitionAt, occurrencesAt, scopeAt, undeclaredNameAt } from "./analysis";
 import pythonMode from "./mode";
-import { getNames } from "./resolver";
+import { getDocumentation, getNames } from "./resolver";
 
 export default class AutoCompletePlugin extends BaseAutoCompleteRunnerPlugin {
   private readonly variant: number;
@@ -45,6 +45,15 @@ export default class AutoCompletePlugin extends BaseAutoCompleteRunnerPlugin {
 
   override definition(code: string, position: AnalysisPosition): AnalysisRange | null {
     return definitionAt(code, position);
+  }
+
+  hover(
+    code: string,
+    position: AnalysisPosition,
+  ): { range: AnalysisRange; docHTML: string } | null {
+    const found = undeclaredNameAt(code, position);
+    const docHTML = found && getDocumentation(found.name, this.variant);
+    return docHTML ? { range: found.range, docHTML } : null;
   }
 
   override scope(code: string, position: AnalysisPosition): AnalysisRange[] {

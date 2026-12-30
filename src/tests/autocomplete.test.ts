@@ -344,3 +344,47 @@ describe("Chapter 3 Autocomplete", () => {
     testContains("i", { name: "in", meta: CompletionItemKind.Keyword }, 1, 1, 3);
   });
 });
+
+describe("Python hover", () => {
+  const channel = () => ({
+    name: "fake",
+    send: () => {},
+    subscribe: () => {},
+    unsubscribe: () => {},
+    close: () => {},
+  });
+
+  /** Hovers over the character after the `|` marker. */
+  function hover(marked: string, variant = 2) {
+    const offset = marked.indexOf("|");
+    const before = marked.slice(0, offset).split("\n");
+    const plugin = new AutoCompletePlugin({} as never, [channel(), channel()], variant);
+    return plugin.hover(marked.replace("|", ""), {
+      line: before.length - 1,
+      character: before[before.length - 1].length,
+    });
+  }
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test("documents a library name", () => {
+    expect(hover("x = he|ad(xs)")).toEqual({
+      range: { start: { line: 0, character: 4 }, end: { line: 0, character: 8 } },
+      docHTML: expect.stringContaining("<h4>head("),
+    });
+  });
+
+  test.each([
+    ["a name that the program assigns", "head = 1\nhe|ad"],
+    ["a function that the program declares", "def head(x):\n    return x\nhe|ad(1)"],
+    ["a parameter", "f = lambda head: he|ad"],
+    ["the position just after the name", "head|(xs)"],
+    ["a name of a later chapter", "stream_t|ail(s)"],
+    ["a string", '"he|ad"'],
+    ["an attribute", "x.he|ad"],
+    ["an unknown name", "fo|o"],
+  ])("shows nothing for %s", (_, code) => {
+    expect(hover(code)).toBeNull();
+  });
+});
