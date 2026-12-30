@@ -15,7 +15,7 @@ const CASES: [code: string, result: string][] = [
 
 const ENGINES: Record<string, (code: string, chapter: number) => Promise<string>> = {
   cse: (code, chapter) => runCode(code, chapter),
-  py2js: async (code, chapter) => runCodePy2Js(code, chapter).output,
+  py2js: (code, chapter) => Promise.resolve().then(() => runCodePy2Js(code, chapter).output),
   pvml: async (code, chapter) =>
     (await runCodePvmlInterpreterDetailed(code, chapter, { groups: VARIANT_GROUPS[chapter] }))
       .output,
