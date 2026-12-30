@@ -275,6 +275,22 @@ export class PVMLCompiler
   /** The builtins that this program also binds at module level (see `PVMLProgram`). */
   private readonly builtinFallbacks = new Map<string, PVMLBoxType>();
 
+  /**
+   * Gives module-level names the slots that the earlier programs of a Pynter session gave them.
+   * For the root compiler, before compileProgram.
+   */
+  useGlobalSlots(slots: ReadonlyMap<string, number>): void {
+    this.envSlotMaps.set(this.currentEnvironment, new Map(slots));
+    this.envSlotCounters.set(this.currentEnvironment, 0);
+  }
+
+  /** The slots of the module-level names, for the next program of the session. */
+  getGlobalSlots(): Map<string, number> {
+    const slots = this.envSlotMaps.get(this.currentEnvironment) ?? new Map<string, number>();
+    // A temporary is only in use while its program runs.
+    return new Map([...slots].filter(([name]) => !name.startsWith("<")));
+  }
+
   compileProgram(program: StmtNS.FileInput): PVMLProgram {
     this.compile(program);
 
@@ -408,6 +424,13 @@ export class PVMLCompiler
     let slot = slotMap.get(name);
     if (slot === undefined) {
       slot = this.envSlotCounters.get(env)!;
+      // Slots that useGlobalSlots brought in need not be the first ones.
+      const taken = new Set(slotMap.values());
+      while (taken.has(slot)) slot++;
+      // Pynter's environments are indexed by one byte.
+      if (this.targetsPynter && slot >= 0xff) {
+        throw new Error(`Too many variables in one scope: ${name} is one more than 255`);
+      }
       slotMap.set(name, slot);
       this.envSlotCounters.set(env, slot + 1);
       // Charge the new local slot to whichever builder's function scope `env`
