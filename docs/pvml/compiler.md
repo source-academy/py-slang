@@ -281,9 +281,8 @@ prelude-level string concatenation, not through `str()`/`repr()` directly).
 - **`input()` needs `executeAsync()` and a host.** It is supported by the Conductor evaluators, but raises an error in
   a synchronous `execute()`, so in [headless runs](../development.md#running-without-a-frontend).
 - **No CSE-Machine-style visualizer.** `PVMLInterpreter` has no per-step snapshots like those of the CSE machine.
-- **`assert` and annotated assignment (`x: int = 5`) throw.** This is a whole-language gap shared
-  with the CSE machine (both engines lack real support; CSE's is arguably worse — an internal
-  "unknown evaluator error" rather than a clean message), not a PVML-specific shortfall.
+- **`assert` and annotated assignment (`x: int = 5`) are not supported.** They are outside the sublanguages, whose
+  validators reject them; `PVMLCompiler` throws if it meets one.
 - **`PyPvmlPynterEvaluator` is narrower than the other PVML pathways**: hard-coded to §3 and
   `[misc, math]` only, unlike `PyPvmlEvaluator1..4` (all four chapters, full `VARIANT_GROUPS`) and
   the CLI's `--engine pvml` (also full `VARIANT_GROUPS[3]` by default).
