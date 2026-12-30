@@ -1802,7 +1802,7 @@ __metadata:
     "@sourceacademy/common-stepper": "npm:^0.1.0"
     "@sourceacademy/common-type-warnings": "npm:^0.0.1"
     "@sourceacademy/conductor": "npm:^1.0.1"
-    "@sourceacademy/pynter-wasm": "npm:^0.3.2"
+    "@sourceacademy/pynter-wasm": "npm:^0.3.3"
     "@sourceacademy/runner-autocomplete": "npm:^0.1.0"
     "@sourceacademy/runner-cse-machine": "npm:^4.0.0"
     "@sourceacademy/runner-data-visualizer": "npm:^0.1.0"
@@ -1843,10 +1843,10 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@sourceacademy/pynter-wasm@npm:^0.3.2":
-  version: 0.3.2
-  resolution: "@sourceacademy/pynter-wasm@npm:0.3.2"
-  checksum: 10c0/cb0902d88583d1da43eb762b3ce262fb549a0b4925b40b37de01d308901e6dbc60fd05cdced174152edfb00ba84046be15c8d9ad8d7c74d06a51c78d591cca99
+"@sourceacademy/pynter-wasm@npm:^0.3.3":
+  version: 0.3.3
+  resolution: "@sourceacademy/pynter-wasm@npm:0.3.3"
+  checksum: 10c0/048c65b3dfc5762adbe8d5a0cd00bb4116341d51a8c6e09db2a5b9c61541f755c4c780f3af298278dc9d1f4cda9ad5004eca8667efd9905af8fc21d3b3348942
   languageName: node
   linkType: hard
 

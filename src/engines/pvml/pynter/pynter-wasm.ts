@@ -12,7 +12,17 @@ export type PynterValue =
   | { type: "float"; value: number }
   | { type: "string"; value: string };
 
+export interface PynterSession {
+  /** Where the next binary will be loaded: the `baseAddress` to assemble it with. */
+  nextOffset: () => number;
+  run: (binary: Uint8Array) => PynterValue;
+}
+
+const HEAP_SIZE = 0x100000;
+const SESSION_CODE_SIZE = 0x100000;
+
 interface PynterModule {
+  createSession: () => PynterSession;
   module: EmscriptenModule;
   alloc_heap: (size: number) => void;
   alloc: (size: number) => number;
@@ -76,7 +86,7 @@ export default async function init(props: Record<string, unknown> = {}): Promise
   const run = module.cwrap("siwasm_run", "number", ["number", "number"]);
 
   // Initialise the Pynter heap (required before any run call)
-  alloc_heap(0x10000);
+  alloc_heap(HEAP_SIZE);
 
   const readReturnValue = (resPtr: number): PynterValue => {
     const u8 = module.HEAPU8;
@@ -127,7 +137,34 @@ export default async function init(props: Record<string, unknown> = {}): Promise
     }
   };
 
+  // A session keeps every binary that it has run, at a fixed address, because values on the heap
+  // point into them. runBinary ends the session.
+  const createSession = (): PynterSession => {
+    const sessionRun = module.cwrap("siwasm_session_run", "number", ["number", "number", "number"]);
+    const code = alloc(SESSION_CODE_SIZE);
+    if (!code) {
+      throw new Error("Failed to allocate WASM memory");
+    }
+    alloc_heap(HEAP_SIZE);
+    let end = 0;
+    const nextOffset = () => (end + 3) & ~3;
+
+    return {
+      nextOffset,
+      run: binary => {
+        const offset = nextOffset();
+        if (offset + binary.length > SESSION_CODE_SIZE) {
+          throw new Error("The session is too long for Pynter. Run the program again.");
+        }
+        module.HEAPU8.set(binary, code + offset);
+        end = offset + binary.length;
+        return readReturnValue(sessionRun(code, offset, end));
+      },
+    };
+  };
+
   return {
+    createSession,
     module,
     alloc_heap,
     alloc,
