@@ -216,11 +216,7 @@ function serialiseFunction(f: PVMLIR, targetMaxOpcode?: number): ImFunction {
  * `baseAddress` (a multiple of 4) is where the binary will lie in the buffer that its addresses
  * count from, for a Pynter session.
  */
-export function assemble(
-  p: PVMLProgram,
-  targetMaxOpcode?: number,
-  baseAddress = 0,
-): Uint8Array {
+export function assemble(p: PVMLProgram, targetMaxOpcode?: number, baseAddress = 0): Uint8Array {
   const entrypointIndex = p.entryPoint;
   const jsonFns = p.functions;
 

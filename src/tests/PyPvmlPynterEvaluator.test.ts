@@ -103,15 +103,18 @@ describe("PyPvmlPynterEvaluator fault handling", () => {
     const evaluator = new PyPvmlPynterEvaluator(conductor);
     const mutableEvaluator = evaluator as unknown as {
       lastFault: string | undefined;
-      pynter: unknown;
+      preludeLoaded: boolean;
+      session: unknown;
     };
 
-    // evaluateChunk resets lastFault right before calling runBinary, then
+    // evaluateChunk resets lastFault right before running the chunk, then
     // the real print callback would set it back during that synchronous
     // WASM call (before siwasm_run's return throws readReturnValue's generic
-    // error) — reproduced here by having the mock runBinary do the same.
-    mutableEvaluator.pynter = {
-      runBinary: () => {
+    // error) — reproduced here by having the mock session do the same.
+    mutableEvaluator.preludeLoaded = true;
+    mutableEvaluator.session = {
+      nextOffset: () => 0,
+      run: () => {
         mutableEvaluator.lastFault = "program called error()";
         throw new Error("Unknown return type: 0");
       },
