@@ -31,6 +31,7 @@ import {
   ZeroDivisionError,
 } from "./errors";
 import { codePointLength } from "../../utils/codePoints";
+import { roundToPowerOfTen } from "../../utils/roundInt";
 
 export { PRIMITIVE_FUNCTIONS } from "./primitives";
 
@@ -864,13 +865,7 @@ export function executePrimitive(
       }
 
       if (ndigits >= 0n) return x;
-      const scale = 10n ** -ndigits;
-      const shifted = new Intl.NumberFormat("en-US", {
-        roundingMode: "halfEven",
-        useGrouping: false,
-        maximumFractionDigits: 0,
-      } as Intl.NumberFormatOptions).format(Number(x) / Number(scale));
-      return BigInt(shifted) * scale;
+      return roundToPowerOfTen(x, -ndigits);
     }
 
     case 61: // math_sin
