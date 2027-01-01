@@ -29,7 +29,7 @@ interface Hole {
 interface ImFunction {
   binary: Uint8Array;
   holes: Hole[];
-  /** Relative to the start of `binary`. */
+  // Relative to the start of `binary`.
   lineStarts: LineStart[];
   finalOffset: number | null;
 }
