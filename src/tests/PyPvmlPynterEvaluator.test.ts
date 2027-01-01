@@ -4,6 +4,7 @@ import {
   matchPynterWasmFaultTrailer,
   PyPvmlPynterEvaluator,
 } from "../conductor/PyPvmlPynterEvaluator";
+import OpCodes from "../engines/pvml/opcodes";
 
 /** Minimal IRunnerPlugin mock: PyPvmlPynterEvaluator calls sendResult/
  * sendError/sendOutput on its `conductor`, plus registerPlugin/hostLoadPlugin
@@ -114,6 +115,7 @@ describe("PyPvmlPynterEvaluator fault handling", () => {
     mutableEvaluator.preludeLoaded = true;
     mutableEvaluator.session = {
       nextOffset: () => 0,
+      faultOffsets: () => [],
       run: () => {
         mutableEvaluator.lastFault = "program called error()";
         throw new Error("Unknown return type: 0");
@@ -126,5 +128,77 @@ describe("PyPvmlPynterEvaluator fault handling", () => {
     expect(errors).toHaveLength(1);
     expect(String(errors[0])).toContain("program called error()");
     expect(String(errors[0])).not.toMatch(/Unknown return type/);
+  });
+});
+
+describe("PyPvmlPynterEvaluator fault lines", () => {
+  // A session that loads what it is given, and faults where `fault` says.
+  function makeFakeSession(fault: (binaries: Uint8Array[]) => number[] | undefined) {
+    const binaries: Uint8Array[] = [];
+    let end = 0;
+    let offsets: number[] = [];
+    let onFault = () => {};
+    return {
+      binaries,
+      setOnFault: (callback: () => void) => (onFault = callback),
+      nextOffset: () => (end + 3) & ~3,
+      faultOffsets: () => offsets,
+      run(binary: Uint8Array) {
+        end = this.nextOffset() + binary.length;
+        binaries.push(binary);
+        const faulted = fault(binaries);
+        if (faulted) {
+          offsets = faulted;
+          onFault();
+          throw new Error("Unknown return type: 0");
+        }
+        return { type: "undefined" as const };
+      },
+    };
+  }
+
+  // The address of the first instruction with `opcode`, which must be nowhere else in the binary.
+  function addressOf(binary: Uint8Array, base: number, opcode: OpCodes) {
+    const index = binary.indexOf(opcode, binary.length - 20);
+    expect(index).toBeGreaterThan(0);
+    return base + index;
+  }
+
+  async function run(chunks: string[], session: ReturnType<typeof makeFakeSession>) {
+    const { conductor, errors } = makeMockConductor();
+    const evaluator = new PyPvmlPynterEvaluator(conductor);
+    const internals = evaluator as unknown as { lastFault?: string; session: unknown };
+    internals.session = session;
+    session.setOnFault(() => (internals.lastFault = "type error"));
+    for (const chunk of chunks) await evaluator.evaluateChunk(chunk);
+    return errors as { message: string; line?: number }[];
+  }
+
+  test("a fault is placed at the line of the faulting instruction, in an earlier chunk too", async () => {
+    let base = 0;
+    let address = 0;
+    const session = makeFakeSession(binaries => {
+      // 0 is the library, 1 the chunk that declares f, 2 the chunk that calls it.
+      if (binaries.length === 2) {
+        address = addressOf(binaries[1], base, OpCodes.NEGG);
+      }
+      base = session.nextOffset();
+      // An address in the library has no line, so the next one places the error.
+      return binaries.length === 3 ? [20, address] : undefined;
+    });
+
+    const errors = await run(["def f(x):\n    y = 1\n    return -x\n", "f(None)\n"], session);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toBe("Pynter fault: type error");
+    expect(errors[0].line).toBe(3);
+  });
+
+  test("a fault with no known line has none", async () => {
+    const session = makeFakeSession(binaries => (binaries.length === 2 ? [20] : undefined));
+
+    const errors = await run(["1\n"], session);
+
+    expect(errors[0].line).toBeUndefined();
   });
 });

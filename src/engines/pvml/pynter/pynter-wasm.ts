@@ -16,6 +16,11 @@ export interface PynterSession {
   /** Where the next binary will be loaded: the `baseAddress` to assemble it with. */
   nextOffset: () => number;
   run: (binary: Uint8Array) => PynterValue;
+  /**
+   * Where the last run faulted, as addresses: the faulting instruction, then the calls that led to
+   * it, innermost first.
+   */
+  faultOffsets: () => number[];
 }
 
 const HEAP_SIZE = 0x100000;
@@ -145,12 +150,20 @@ export default async function init(props: Record<string, unknown> = {}): Promise
     if (!code) {
       throw new Error("Failed to allocate WASM memory");
     }
+    const faultOffset = module.cwrap("siwasm_fault_offset", "number", ["number"]);
     alloc_heap(HEAP_SIZE);
     let end = 0;
     const nextOffset = () => (end + 3) & ~3;
 
     return {
       nextOffset,
+      faultOffsets: () => {
+        const offsets: number[] = [];
+        for (let offset = faultOffset(0); offset >= 0; offset = faultOffset(offsets.length)) {
+          offsets.push(offset);
+        }
+        return offsets;
+      },
       run: binary => {
         const offset = nextOffset();
         if (offset + binary.length > SESSION_CODE_SIZE) {
