@@ -1,6 +1,6 @@
 import { BasicEvaluator, type IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import { PYNTER_OPCODE_MAX } from "../engines/pvml/opcodes";
-import { assemble } from "../engines/pvml/pvml-assembler";
+import { assemble, lineAt, LineStart } from "../engines/pvml/pvml-assembler";
 import { PVMLCompiler } from "../engines/pvml/pvml-compiler";
 import initPynter, { PynterSession, PynterValue } from "../engines/pvml/pynter/pynter-wasm";
 import { parse } from "../parser/parser-adapter";
@@ -71,6 +71,9 @@ export class PyPvmlPynterEvaluator extends BasicEvaluator {
   // Set by the print callback below when the current run's fault trailer
   // goes by; read (and reset) by the catch block once the run rejects.
   private lastFault: string | undefined;
+  // Of every chunk of the session, as a function can fault long after its own chunk. The library's
+  // are left out, so that a fault there is placed at the program's call.
+  private lineStarts: LineStart[] = [];
 
   constructor(conductor: IRunnerPlugin) {
     super(conductor);
@@ -113,7 +116,13 @@ export class PyPvmlPynterEvaluator extends BasicEvaluator {
       });
       this.session = pynter.createSession();
     }
-    const binary = assemble(program, PYNTER_OPCODE_MAX, this.session.nextOffset());
+    const base = this.session.nextOffset();
+    const lineStarts: LineStart[] = [];
+    const binary = assemble(program, PYNTER_OPCODE_MAX, base, lineStarts);
+    if (this.preludeLoaded) {
+      // A chunk that did not fit was not loaded, and left its address to this one.
+      this.lineStarts = this.lineStarts.filter(([offset]) => offset < base).concat(lineStarts);
+    }
     // Before the run: after a fault the session goes on, with what the chunk had assigned.
     this.globalSlots = compiler.getGlobalSlots();
     this.lastFault = undefined;
@@ -129,8 +138,16 @@ export class PyPvmlPynterEvaluator extends BasicEvaluator {
       const result = await this.runChunk(chunk);
       this.conductor.sendResult(pynterValueToNative(result));
     } catch (e) {
-      const error = this.lastFault !== undefined ? new Error(`Pynter fault: ${this.lastFault}`) : e;
+      const error = this.lastFault !== undefined ? this.faultError(this.lastFault) : e;
       this.conductor.sendError(new EvaluatorError(error));
     }
+  }
+
+  private faultError(fault: string): Error {
+    const line = this.session
+      ?.faultOffsets()
+      .map(offset => lineAt(this.lineStarts, offset))
+      .find(found => found !== undefined);
+    return Object.assign(new Error(`Pynter fault: ${fault}`), { line });
   }
 }

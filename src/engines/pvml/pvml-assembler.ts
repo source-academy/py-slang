@@ -29,7 +29,20 @@ interface Hole {
 interface ImFunction {
   binary: Uint8Array;
   holes: Hole[];
+  /** Relative to the start of `binary`. */
+  lineStarts: LineStart[];
   finalOffset: number | null;
+}
+
+/** The source line, 0 for none, of the instructions from a byte offset on. */
+export type LineStart = [offset: number, line: number];
+
+/** The line of the instruction at or around `offset`. `lineStarts` is in ascending order. */
+export function lineAt(lineStarts: LineStart[], offset: number): number | undefined {
+  for (let i = lineStarts.length - 1; i >= 0; i--) {
+    if (lineStarts[i][0] <= offset) return lineStarts[i][1] || undefined;
+  }
+  return undefined;
 }
 
 function writeHeader(b: Buffer, entrypoint: number, constantCount: number) {
@@ -205,18 +218,34 @@ function serialiseFunction(f: PVMLIR, targetMaxOpcode?: number): ImFunction {
     );
   }
 
+  // The first entry is there even without lines, to end those of the function before.
+  const lineStarts: LineStart[] = [];
+  code.forEach((_, i) => {
+    const line = f.lines?.[i] ?? 0;
+    if (i === 0 || line !== lineStarts[lineStarts.length - 1][1]) {
+      lineStarts.push([4 + instrOffsets[i], line]);
+    }
+  });
+
   return {
     binary: b.asArray(),
     holes,
+    lineStarts,
     finalOffset: null,
   };
 }
 
 /**
  * `baseAddress` (a multiple of 4) is where the binary will lie in the buffer that its addresses
- * count from, for a Pynter session.
+ * count from, for a Pynter session. The lines of the instructions are added to `lineStarts`, at
+ * their addresses.
  */
-export function assemble(p: PVMLProgram, targetMaxOpcode?: number, baseAddress = 0): Uint8Array {
+export function assemble(
+  p: PVMLProgram,
+  targetMaxOpcode?: number,
+  baseAddress = 0,
+  lineStarts?: LineStart[],
+): Uint8Array {
   const entrypointIndex = p.entryPoint;
   const jsonFns = p.functions;
 
@@ -281,6 +310,9 @@ export function assemble(p: PVMLProgram, targetMaxOpcode?: number, baseAddress =
       throw new Error("Assembler bug: function offset changed");
     }
     bin.putA(fn.binary);
+    for (const [offset, line] of fn.lineStarts) {
+      lineStarts?.push([baseAddress + fn.finalOffset + offset, line]);
+    }
   }
 
   bin.cursor = 0;
