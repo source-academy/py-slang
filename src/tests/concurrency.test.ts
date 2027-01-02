@@ -281,6 +281,16 @@ print("not reached")
     });
   });
 
+  test("the globals are still known after an error in a thread", async () => {
+    const { outputs, errors } = await runImpatiently([
+      "x = 10\ndef fail():\n    return 1 / 0",
+      "concurrent_execute(fail, fail)",
+      "print(x)",
+    ]);
+    expect(errors).toEqual([expect.stringContaining("division by zero")]);
+    expect(outputs).toEqual(["10"]);
+  });
+
   test.each([
     ["concurrent_execute(1)", "TypeError"],
     ["concurrent_execute(lambda x: x)", "takes exactly 1 argument (0 given)"],

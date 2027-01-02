@@ -100,6 +100,21 @@ describe("PyCseEvaluator1 (chapter 1, no CSE snapshots)", () => {
     expect(outputs).toEqual(["10"]);
   });
 
+  test("the globals are still known after an error inside a function", async () => {
+    const { conductor, errors, outputs } = makeMockConductor();
+    const evaluator = new PyCseEvaluator1(conductor);
+
+    await evaluator.evaluateChunk("x = 10\ndef f(y):\n    return y / 0");
+    await evaluator.evaluateChunk("f(1)");
+    await evaluator.evaluateChunk("print(x)");
+    await evaluator.evaluateChunk("print(y)");
+
+    expect(errors).toHaveLength(2);
+    expect((errors[0] as { message: string }).message).toContain("division by zero");
+    expect((errors[1] as { message: string }).message).toContain("NameNotFoundError");
+    expect(outputs).toEqual(["10"]);
+  });
+
   test("a name unknown to the resolver is reported per-chunk, not fatal to the session", async () => {
     const { conductor, errors, outputs } = makeMockConductor();
     const evaluator = new PyCseEvaluator1(conductor);
