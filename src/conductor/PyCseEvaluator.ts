@@ -1,4 +1,9 @@
-import { isPredefinedEnvironment } from "../engines/cse/environment";
+import {
+  currentEnvironment,
+  type Frame,
+  isPredefinedEnvironment,
+} from "../engines/cse/environment";
+import { getProgramEnvironment } from "../engines/cse/utils";
 import { VARIANT_GROUPS } from "../stdlib/groups";
 import type { CseTraceEnd } from "@sourceacademy/common-cse-machine";
 import { CSE_DIRECTORY_ID } from "@sourceacademy/common-cse-machine";
@@ -175,16 +180,16 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     this.dataHandler.setCurrentSource(chunk);
     const ast = parse(script);
     const accepted = await this.beforeValidation?.(script, ast);
-    const errors = analyze(
-      ast,
-      script,
-      this.variant,
-      this.groups,
-      Object.keys(this.context.runtime.environments[0].head),
-    );
+    const errors = analyze(ast, script, this.variant, this.groups, Object.keys(this.globalFrame()));
     if (errors.length > 0) throw errors;
     accepted?.();
     return ast;
+  }
+
+  // An error inside a function leaves that function's environment as the current one.
+  private globalFrame(): Frame {
+    const environment = getProgramEnvironment(this.context) ?? currentEnvironment(this.context);
+    return environment.head;
   }
 
   private resetMachine(ast: StmtNS.FileInput): void {
