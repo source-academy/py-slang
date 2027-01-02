@@ -16,25 +16,28 @@ import { getDocumentation, getNames } from "./resolver";
 
 export default class AutoCompletePlugin extends BaseAutoCompleteRunnerPlugin {
   private readonly variant: number;
+  private readonly concurrent: boolean;
 
   constructor(
     _conduit: IConduit,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     channels: IChannel<any>[],
     variant: number,
+    concurrent = false,
   ) {
     super(_conduit, channels);
     this.variant = variant;
+    this.concurrent = concurrent;
   }
 
   get mode(): SyntaxHighlightData {
-    return pythonMode(this.variant);
+    return pythonMode(this.variant, this.concurrent);
   }
 
   autocomplete(code: string, row: number, column: number): AutoCompleteEntry[] {
     const tree = parser.parse(code);
 
-    const entries = getNames(tree, code, row, column, this.variant);
+    const entries = getNames(tree, code, row, column, this.variant, this.concurrent);
     return entries;
   }
 
@@ -50,7 +53,7 @@ export default class AutoCompletePlugin extends BaseAutoCompleteRunnerPlugin {
 
   override hover(code: string, position: AnalysisPosition): AnalysisHover | null {
     const found = undeclaredNameAt(code, position);
-    const docHTML = found && getDocumentation(found.name, this.variant);
+    const docHTML = found && getDocumentation(found.name, this.variant, this.concurrent);
     return docHTML ? { range: found.range, docHTML } : null;
   }
 
@@ -59,7 +62,11 @@ export default class AutoCompletePlugin extends BaseAutoCompleteRunnerPlugin {
   }
 }
 
-export function registerAutoCompletePlugin(conductor: IRunnerPlugin, variant: number): void {
-  conductor.registerPlugin(AutoCompletePlugin, variant);
+export function registerAutoCompletePlugin(
+  conductor: IRunnerPlugin,
+  variant: number,
+  concurrent = false,
+): void {
+  conductor.registerPlugin(AutoCompletePlugin, variant, concurrent);
   void conductor.hostLoadPlugin(WEB_PLUGIN_ID);
 }

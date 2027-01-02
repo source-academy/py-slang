@@ -16,6 +16,7 @@ const rollupBin = createRequire(import.meta.url).resolve("rollup/dist/bin/rollup
 const allTargets = [
   "PyCseEvaluator3",
   "PyCseEvaluator4",
+  "PyConcurrentEvaluator3",
   "PyWasmEvaluator1",
   "PyWasmEvaluator2",
   "PyWasmEvaluator3",

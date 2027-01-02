@@ -9,6 +9,7 @@ How to build and test is in the [README](../README.md); this page is for people 
 | Evaluators                                                                  | How they run a program                                                                                                                 |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `PyCseEvaluator1` to `4`                                                    | the CSE machine                                                                                                                        |
+| `PyConcurrentEvaluator3`                                                    | Python §3 Concurrent: threads on the CSE machine ([design](concurrency.md))                                                            |
 | `Py2JsEvaluator1` to `4`                                                    | compiled to JavaScript                                                                                                                 |
 | `PyPvmlEvaluator1` to `4`                                                   | compiled to PVML bytecode, run by an interpreter in TypeScript                                                                         |
 | `PyPvmlPynterEvaluator`                                                     | §3 as PVML, run on the WebAssembly port of [Pynter](https://github.com/source-academy/pynter), with the `misc` and `math` library only |
@@ -42,6 +43,7 @@ This serves the built bundle at `http://localhost:4001/PyCseEvaluator4.js`. Then
 ```shell
 yarn build:repl
 yarn repl <path to python file> [-v <1-4>]                            # cse (default): the tree-walking CSE machine
+yarn repl <path to python file> --concurrent -v 3                     # Python §3 Concurrent, on the CSE machine
 yarn repl <path to python file> --engine pvml [-v <1-4>]              # PVML bytecode on PVMLInterpreter, pure TypeScript
 yarn repl <path to python file> --engine pynter --pynter <path> -v 3  # PVML bytecode on a native Pynter binary
 yarn repl <path to python file> --engine py2js [-v <1-4>]             # compiles to JavaScript and runs it directly

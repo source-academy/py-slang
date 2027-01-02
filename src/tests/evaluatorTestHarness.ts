@@ -8,13 +8,14 @@ import {
   Py2JsEvaluator4,
 } from "../conductor/Py2JsEvaluator";
 import {
+  PyConcurrentEvaluator3,
   PyCseEvaluator1,
   PyCseEvaluator2,
   PyCseEvaluator3,
   PyCseEvaluator4,
 } from "../conductor/PyCseEvaluator";
 
-export type EvaluatorEngine = "py2js" | "pycse";
+export type EvaluatorEngine = "py2js" | "pycse" | "pyconcurrent";
 
 export interface CapturedEvaluatorError {
   name: string;
@@ -36,9 +37,10 @@ export interface EvaluatorTestHarness {
 type Evaluator = { evaluateChunk(chunk: string): Promise<void> };
 type EvaluatorConstructor = new (conductor: IRunnerPlugin) => Evaluator;
 
-const EVALUATORS: Record<EvaluatorEngine, readonly EvaluatorConstructor[]> = {
+const EVALUATORS: Record<EvaluatorEngine, readonly (EvaluatorConstructor | undefined)[]> = {
   py2js: [Py2JsEvaluator1, Py2JsEvaluator2, Py2JsEvaluator3, Py2JsEvaluator4],
   pycse: [PyCseEvaluator1, PyCseEvaluator2, PyCseEvaluator3, PyCseEvaluator4],
+  pyconcurrent: [undefined, undefined, PyConcurrentEvaluator3],
 };
 
 /**

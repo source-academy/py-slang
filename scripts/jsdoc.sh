@@ -74,6 +74,9 @@ run() {
   # STREAM
   run_jsdoc "STREAM" "README_STREAM.md" "STREAM" "$LIB/stream.js" &
 
+  # CONCURRENCY
+  run_jsdoc "CONCURRENCY" "README_CONCURRENCY.md" "CONCURRENCY" "$LIB/concurrency.js" &
+
   # MCE
   run_jsdoc "MCE" "README_MCE.md" "MCE" "$LIB/mce.js" &
   
@@ -89,6 +92,9 @@ run() {
 
   # Python §3
   run_jsdoc "Python §3" "README_3.md" "python_3" "$LIB/misc.js" "$LIB/math.js" "$LIB/linked_list.js" "$LIB/pairmutator.js" "$LIB/list.js" "$LIB/stream.js" &
+
+  # Python §3 Concurrent
+  run_jsdoc "Python §3 Concurrent" "README_3_concurrent.md" "python_3_concurrent" "$LIB/misc.js" "$LIB/math.js" "$LIB/linked_list.js" "$LIB/pairmutator.js" "$LIB/list.js" "$LIB/stream.js" "$LIB/concurrency.js" &
 
   # Python §4
   run_jsdoc "Python §4" "README_4.md" "python_4" "$LIB/misc.js" "$LIB/math.js" "$LIB/linked_list.js" "$LIB/pairmutator.js" "$LIB/list.js" "$LIB/stream.js" "$LIB/mce.js" &

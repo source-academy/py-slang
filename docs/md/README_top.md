@@ -15,6 +15,8 @@
 
 ## <a href="python_3/">Python §3</a>
 
+## <a href="python_3_concurrent/">Python §3 Concurrent</a>
+
 ## <a href="python_4/">Python §4</a>
 
 ## <a href="python_4_typed/">Python §4 Typed</a>
@@ -36,6 +38,8 @@ the Source Academy.
   
 #### <a href="python_3.pdf">Specification of Python §3</a>
   
+#### <a href="python_3_concurrent.pdf">Specification of Python §3 Concurrent</a>
+
 #### <a href="python_4.pdf">Specification of Python §4</a>
 
 #### <a href="python_4_typed.pdf">Specification of Python §4 Typed</a>

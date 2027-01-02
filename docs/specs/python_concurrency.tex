@@ -1,0 +1,62 @@
+\section{Concurrency}
+
+A program can run functions in \emph{threads}, which take turns, as in section 3.4 of the
+textbook. Each turn is a random number of steps of the evaluator, from 1 to 20. A thread can be
+paused between any two steps: in \lstinline{x = x * x}, another thread may change \lstinline{x}
+after it is read and before the new value is assigned. All threads see the same variables, pairs
+and lists.
+
+\subsection*{Functions}
+
+\begin{itemize}
+\item \lstinline{concurrent_execute(f1, f2, ...)}: \textit{primitive}, calls each of the functions,
+  which take no arguments, in a thread of its own. Returns the string
+  \lstinline{'all threads terminated'} when all the threads have finished. A thread may call
+  \lstinline{concurrent_execute} itself.
+\item \lstinline{without_interrupts(f)}: \textit{primitive}, returns the result of \lstinline{f()}.
+  No other thread runs in the meantime.
+\item \lstinline{test_and_set(cell)}: \textit{primitive}, makes the head of the pair
+  \lstinline{cell}, which must be a boolean, \lstinline{True} and returns the head that it had
+  before. No other thread runs between the test and the change. A program that defines
+  \lstinline{test_and_set} itself gets its own definition, which the other threads can interrupt.
+\item \lstinline{yield_current_thread()}: \textit{primitive}, ends the turn of the thread. Inside
+  \lstinline{without_interrupts} it does nothing. Returns \lstinline{None}.
+\item \lstinline{schedule_seed()}: \textit{primitive}, returns the integer from which the turns of
+  this run are drawn.
+\item \lstinline{set_schedule_seed(n)}: \textit{primitive}, draws the turns from the integer
+  \lstinline{n} instead. A program that calls it before it starts any threads takes the same turns
+  every time, and so gives the same result. Returns \lstinline{None}.
+\end{itemize}
+
+Each run takes turns of its own, so a program can give another result when it is run again:
+
+\begin{lstlisting}
+x = 10
+
+def t1():
+    global x
+    x = x * x
+
+def t2():
+    global x
+    x = x + 1
+
+concurrent_execute(t1, t2)
+print(x)
+\end{lstlisting}
+
+The program prints \lstinline{101}, \lstinline{121}, \lstinline{11}, \lstinline{110} or
+\lstinline{100}.
+
+Serializers and mutexes are not predeclared. The textbook defines them with
+\lstinline{test_and_set}.
+
+\subsection*{Errors and limits}
+
+\begin{itemize}
+\item An error in one thread ends the whole run.
+\item While there are threads, the run stops after 10 million steps with an error that says that a
+  deadlock is possible.
+\item \lstinline{concurrent_execute} cannot be called inside \lstinline{without_interrupts}.
+\item All threads wait while one of them waits for input or for the answer of a module.
+\end{itemize}

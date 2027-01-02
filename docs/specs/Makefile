@@ -1,12 +1,12 @@
 PDFLATEX = latexmk -pdf
 
-SPECSNUMS = 1 2 3 4 4_typed 2_stepper 4_estepper
+SPECSNUMS = 1 2 3 3_concurrent 4 4_typed 2_stepper 4_estepper
 
 SPECS = $(SPECSNUMS:%=python_%) python_styleguide python_editor_shortcuts
 
 PDFSPECS = $(SPECS:%=%.pdf)
 
-HELPERS = typing_front typing_middle_12 typing_middle_34 typing_back typing_tail_12 typing_tail_34 1_bnf 3_bnf restrictions restrictions_common restrictions_3 4_typed_bnf static_typing
+HELPERS = typing_front typing_middle_12 typing_middle_34 typing_back typing_tail_12 typing_tail_34 1_bnf 3_bnf restrictions restrictions_common restrictions_3 4_typed_bnf static_typing concurrency
 
 HELPERSTEX = $(HELPERS:%=python_%.tex)
 
