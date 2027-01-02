@@ -1,3 +1,4 @@
+import concurrency from "./concurrency";
 import dataVisualizer from "./dataVisualizer";
 import linkedList from "./linked-list";
 import list from "./list";
@@ -21,3 +22,5 @@ export const VARIANT_GROUPS: Record<number, Group[]> = Object.fromEntries(
     Number(chapter) >= 2 ? [...groups, dataVisualizer] : [...groups],
   ]),
 );
+
+export const CONCURRENT_GROUPS_3: Group[] = [...VARIANT_GROUPS[3], concurrency];

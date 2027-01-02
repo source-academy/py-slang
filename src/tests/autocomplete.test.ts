@@ -1,5 +1,6 @@
 import { parser } from "@lezer/python";
 import { CompletionItemKind, WEB_PLUGIN_ID } from "@sourceacademy/common-autocomplete";
+import { CSE_DIRECTORY_ID } from "@sourceacademy/common-cse-machine";
 import type { IRunnerPlugin } from "@sourceacademy/conductor/runner";
 import {
   Py2JsEvaluator1,
@@ -8,6 +9,7 @@ import {
   Py2JsEvaluator4,
 } from "../../src/conductor/Py2JsEvaluator";
 import {
+  PyConcurrentEvaluator3,
   PyCseEvaluator1,
   PyCseEvaluator2,
   PyCseEvaluator3,
@@ -37,8 +39,9 @@ import {
 } from "../../src/conductor/PyodideEvaluator";
 import AutoCompletePlugin from "../../src/conductor/plugins/autocomplete";
 import { FULL_PYTHON_VARIANT } from "../../src/conductor/plugins/autocomplete/keywords";
+import { builtinFunctionNames } from "../../src/conductor/plugins/autocomplete/highlight-rules";
 import pythonMode from "../../src/conductor/plugins/autocomplete/mode";
-import { getNames } from "../../src/conductor/plugins/autocomplete/resolver";
+import { getDocumentation, getNames } from "../../src/conductor/plugins/autocomplete/resolver";
 
 jest.mock("../../src/engines/pyodide/loadPyodide", () => ({
   loadPyodideGeneric: jest.fn(() => new Promise(() => undefined)),
@@ -81,8 +84,33 @@ describe("Python autocomplete plugin registration", () => {
 
     new Evaluator(conductor);
 
-    expect(registerPlugin).toHaveBeenCalledWith(AutoCompletePlugin, variant);
+    expect(registerPlugin).toHaveBeenCalledWith(AutoCompletePlugin, variant, false);
     expect(hostLoadPlugin).toHaveBeenCalledWith(WEB_PLUGIN_ID);
+  });
+});
+
+describe("Python §3 Concurrent", () => {
+  test("registers its own library names, and no CSE machine tab", () => {
+    const registerPlugin = jest.fn().mockReturnValue({});
+    const hostLoadPlugin = jest.fn().mockResolvedValue(undefined);
+    new PyConcurrentEvaluator3({ registerPlugin, hostLoadPlugin } as unknown as IRunnerPlugin);
+
+    expect(registerPlugin).toHaveBeenCalledWith(AutoCompletePlugin, 3, true);
+    expect(hostLoadPlugin).not.toHaveBeenCalledWith(CSE_DIRECTORY_ID);
+  });
+
+  test("completes, documents and highlights them only there", () => {
+    const code = "concurrent_e";
+    const names = (concurrent: boolean) =>
+      getNames(parser.parse(code), code, 1, code.length, 3, concurrent).map(entry => entry.name);
+
+    expect(names(true)).toContain("concurrent_execute");
+    expect(names(false)).not.toContain("concurrent_execute");
+    expect(getDocumentation("test_and_set", 3, true)).toContain("test_and_set");
+    expect(getDocumentation("test_and_set", 3)).toBeNull();
+    expect(builtinFunctionNames(3, true)).toContain("without_interrupts");
+    expect(builtinFunctionNames(3)).not.toContain("without_interrupts");
+    expect(pythonMode(3, true).id).toBe("ace/mode/python3concurrent");
   });
 });
 

@@ -1,6 +1,7 @@
 import { SyntaxNode, Tree, TreeCursor } from "@lezer/common";
 import { type AutoCompleteEntry, CompletionItemKind } from "@sourceacademy/common-autocomplete";
 
+import concurrencyJSON from "./builtins/concurrency.json";
 import linkedListJSON from "./builtins/linked_list.json";
 import listJSON from "./builtins/list.json";
 import mathJSON from "./builtins/math.json";
@@ -217,7 +218,7 @@ const convertPosToIndex = (doc: string, line: number, column: number): number =>
   return Math.min(pos + column, limit);
 };
 
-const getBuiltins = (variant: number) => {
+const getBuiltins = (variant: number, concurrent: boolean) => {
   const symbols = [...miscJSON, ...mathJSON];
   if (variant >= 2) {
     symbols.push(...linkedListJSON);
@@ -234,6 +235,9 @@ const getBuiltins = (variant: number) => {
     symbols.push(...pairmutatorJSON);
     symbols.push(...streamJSON);
   }
+  if (concurrent) {
+    symbols.push(...concurrencyJSON);
+  }
   // TODO(#684): add when MCE documentation is pushed into main
   // if (variant >= 4) {
   //   symbols.push(...mceJSON);
@@ -245,8 +249,12 @@ const toDocHTML = ({ title, description }: { title: string; description: string 
   "<h4>" + title + "</h4><p>" + description + "</p>";
 
 /** The documentation of the library name of the variant, as autocomplete shows it. */
-export const getDocumentation = (name: string, variant: number): string | null => {
-  const builtin = getBuiltins(variant).find(v => v.name === name);
+export const getDocumentation = (
+  name: string,
+  variant: number,
+  concurrent = false,
+): string | null => {
+  const builtin = getBuiltins(variant, concurrent).find(v => v.name === name);
   return builtin ? toDocHTML(builtin) : null;
 };
 
@@ -258,6 +266,7 @@ export const getDocumentation = (name: string, variant: number): string | null =
  * @param line The 1-based line number of the cursor position
  * @param column The 1-based column number of the cursor position
  * @param variant The variant of the language
+ * @param concurrent Whether the language is the concurrent one of the variant
  * @returns a list of autocomplete entries, each containing the name, type (variable or function), and documentation (for built-ins)
  */
 export const getNames = (
@@ -266,6 +275,7 @@ export const getNames = (
   line: number,
   column: number,
   variant: number,
+  concurrent = false,
 ): AutoCompleteEntry[] => {
   const pos = convertPosToIndex(doc, line - 1, column); // Convert position to 0-based index
   const node = tree.resolve(pos, -1); // Get the syntax node ending at the cursor position
@@ -306,7 +316,7 @@ export const getNames = (
     .forEach(s => entries.push(s));
 
   // TODO(#684): Add docstrings for user-defined functions to autocomplete suggestions?
-  getBuiltins(variant)
+  getBuiltins(variant, concurrent)
     .map(v => ({
       name: v.name,
       meta: isCompletionItemKind(v.meta) ? v.meta : CompletionItemKind.Variable,

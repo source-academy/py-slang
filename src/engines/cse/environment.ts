@@ -177,6 +177,10 @@ export const currentEnvironment = (context: Context): Environment => {
   return context.runtime.environments[0];
 };
 
+// A student's function can have the name too, but its environment has a closure.
+export const isProgramEnvironment = (environment: Environment): boolean =>
+  environment.name === "programEnvironment" && !environment.closure;
+
 export const getGlobalEnvironment = (context: Context): Environment | null => {
   const envs = context.runtime.environments;
   return envs.length > 0 ? envs[envs.length - 1] : null;

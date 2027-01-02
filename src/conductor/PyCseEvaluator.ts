@@ -1,5 +1,5 @@
 import { isPredefinedEnvironment } from "../engines/cse/environment";
-import { VARIANT_GROUPS } from "../stdlib/groups";
+import { CONCURRENT_GROUPS_3, VARIANT_GROUPS } from "../stdlib/groups";
 import type { CseTraceEnd } from "@sourceacademy/common-cse-machine";
 import { CSE_DIRECTORY_ID } from "@sourceacademy/common-cse-machine";
 import { DATA_VISUALIZER_DIRECTORY_ID } from "@sourceacademy/common-data-visualizer";
@@ -12,6 +12,7 @@ import { markBreakpoints } from "../breakpoints";
 import { Context } from "../engines/cse/context";
 import { Control } from "../engines/cse/control";
 import { evaluate } from "../engines/cse/interpreter";
+import { Scheduler } from "../engines/cse/scheduler";
 import { Stash } from "../engines/cse/stash";
 import {
   createOutputStream,
@@ -55,11 +56,13 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     variant: number,
     groups: Group[],
     private readonly beforeValidation?: BeforeValidation,
+    scheduler: Scheduler | null = null,
   ) {
     super(conductor);
+    this.context.scheduler = scheduler;
     this.variant = variant;
     this.groups = groups;
-    registerAutoCompletePlugin(conductor, variant);
+    registerAutoCompletePlugin(conductor, variant, scheduler !== null);
     registerEditorCommandsPlugin(conductor, variant);
     this.preludeText = groups.map(g => g.prelude ?? "").join("\n");
     this.dataHandler = new GenericDataHandler(variant);
@@ -74,10 +77,15 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
     this.ensurePreludesLoaded = once(() => this.loadPrelude());
   }
 
+  // A snapshot shows one control, stash and environment, and each thread has its own.
+  private get showsMachine(): boolean {
+    return this.variant >= 3 && this.context.scheduler === null;
+  }
+
   private registerCsePlugin(): CseMachinePlugin {
     // Local and published Conductor plugin types may differ.
     const plugin = this.conductor.registerPlugin(CseMachinePlugin);
-    if (this.variant >= 3) {
+    if (this.showsMachine) {
       void this.conductor.hostLoadPlugin(CSE_DIRECTORY_ID);
     }
     return plugin;
@@ -198,7 +206,7 @@ export abstract class PyCseEvaluatorBase extends BasicEvaluator {
   private async evaluateProgram(script: string, ast: StmtNS.FileInput): Promise<void> {
     this.resetMachine(ast);
     await this.dataVisualizerPlugin?.resetRun();
-    if (this.variant >= 3) {
+    if (this.showsMachine) {
       await this.sendSnapshots(script, ast);
     } else {
       const { control, stash } = this.context;
@@ -285,6 +293,12 @@ export class PyCseEvaluator2 extends PyCseEvaluatorBase {
 export class PyCseEvaluator3 extends PyCseEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
     super(conductor, 3, VARIANT_GROUPS[3]);
+  }
+}
+
+export class PyConcurrentEvaluator3 extends PyCseEvaluatorBase {
+  constructor(conductor: IRunnerPlugin) {
+    super(conductor, 3, CONCURRENT_GROUPS_3, undefined, new Scheduler());
   }
 }
 

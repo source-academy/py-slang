@@ -29,6 +29,7 @@
  */
 
 import type { AceRules } from "@sourceacademy/common-autocomplete";
+import concurrencyJSON from "./builtins/concurrency.json";
 import linkedListJSON from "./builtins/linked_list.json";
 import listJSON from "./builtins/list.json";
 import pairmutatorJSON from "./builtins/pairmutator.json";
@@ -38,11 +39,12 @@ import misc from "../../../stdlib/misc";
 import { getIllegalKeywords, getKeywords } from "./keywords";
 
 /** The functions of the library at `variant`, which the editor colors as `support.function` and the documentation has an entry for. */
-export function builtinFunctionNames(variant: number): string[] {
+export function builtinFunctionNames(variant: number, concurrent = false): string[] {
   const stdlibBuiltins = new Map([...math.builtins, ...misc.builtins]);
   const libraryEntries = [
     ...(variant >= 2 ? linkedListJSON : []),
     ...(variant >= 3 ? [...listJSON, ...pairmutatorJSON, ...streamJSON] : []),
+    ...(concurrent ? concurrencyJSON : []),
   ];
   return [
     ...new Set([
@@ -53,7 +55,7 @@ export function builtinFunctionNames(variant: number): string[] {
   ];
 }
 
-export default (variant: number) => {
+export default (variant: number, concurrent = false) => {
   const keywords = getKeywords(variant).join("|");
   const illegalKeywords = getIllegalKeywords(variant).join("|");
   const stdlibBuiltins = new Map([...math.builtins, ...misc.builtins]);
@@ -67,7 +69,7 @@ export default (variant: number) => {
     ...[...stdlibBuiltins.keys()].filter(x => stdlibBuiltins.get(x)?.type !== "builtin"),
   ].join("|");
 
-  const builtinFunctions = builtinFunctionNames(variant).join("|");
+  const builtinFunctions = builtinFunctionNames(variant, concurrent).join("|");
 
   //var futureReserved = "";
   const keywordMapper = {

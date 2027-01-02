@@ -6,6 +6,7 @@ import { RuntimeSourceError } from "../../errors";
 import { NativeStorage } from "../../types";
 import { Control } from "./control";
 import { Environment } from "./environment";
+import type { Scheduler } from "./scheduler";
 import { BuiltinValue, Stash, Value } from "./stash";
 import { InputStreamContext, WritableContext } from "./streams";
 import { Timeouts } from "./timeouts";
@@ -34,6 +35,8 @@ export class Context {
         stderr: WritableContext<ConductorError>;
         stdin: InputStreamContext;
       };
+  /** Runs the threads of Python §3 Concurrent; the other languages have none. */
+  public scheduler: Scheduler | null = null;
   public readonly timeouts = new Timeouts();
   public errors: RuntimeSourceError[] = [];
   public prelude: string | null = null;

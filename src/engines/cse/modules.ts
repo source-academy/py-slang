@@ -119,8 +119,11 @@ function syncTwin(
   eligible: () => boolean,
 ): NonNullable<SyncCallable["sync"]> {
   return (...args) => {
-    // A run that is being traced shows every step, and a synchronous call has none to show.
-    if (!context.runtime.isRunning || context.runtime.traced || !eligible()) return undefined;
+    // A run that is being traced shows every step, and a synchronous call has none to show. Threads
+    // cannot interrupt a synchronous call either.
+    if (!context.runtime.isRunning || context.runtime.traced || context.scheduler || !eligible()) {
+      return undefined;
+    }
     const pythonArgs: Value[] = [];
     for (const arg of args) {
       const converted = moduleToPythonSync(arg);
@@ -134,6 +137,40 @@ function syncTwin(
       );
     }
     return result;
+  };
+}
+
+// A call by a module that the machine steps through, on the control of the code that called the
+// module.
+function scheduledCall(
+  context: Context,
+  code: string,
+  command: ExprNS.Call | undefined,
+  callee: Value,
+) {
+  return async function* (...args: TypedValue<DataType>[]): ModuleFunctionGenerator {
+    // No machine is stepping a module call: the module calls back after the program has
+    // finished (a game's update function, say), so the function gets a machine of its own,
+    // queued with the evaluator's other work, which reports an error it raises.
+    if (!context.runtime.isRunning) {
+      const pythonArgs = await Promise.all(
+        args.map(arg => moduleToPython(context, code, command, arg)),
+      );
+      let result: Value = { type: "none" };
+      const call = async () => {
+        result = await callOnOwnMachine(context, callee, pythonArgs, code);
+      };
+      if (context.timeouts.host) await context.timeouts.host.runCallback(call);
+      else await call();
+      return pythonToModule(context, code, command, result);
+    }
+    context.control.push(appInstr(args.length, command as ExprNS.Call));
+    context.stash.push(callee);
+    for (const arg of args) {
+      context.stash.push(await moduleToPython(context, code, command, arg));
+    }
+    yield;
+    return pythonToModule(context, code, command, context.stash.pop()!);
   };
 }
 
@@ -199,6 +236,15 @@ export async function pythonToModule(
       if ("id" in value.func && typeof value.func.id === "number" && value.func.id !== null) {
         return { type: DataType.CLOSURE, value: value.func.id as ClosureIdentifier<DataType> };
       }
+      // Some functions of the concurrent language return before the machine has done their work.
+      if (context.scheduler) {
+        return context.evaluator.closure_make<DataType[], DataType>(
+          { returnType: DataType.ANY, args: Array(value.minArgs).fill(DataType.ANY) },
+          scheduledCall(context, code, command, value),
+          undefined,
+          true,
+        );
+      }
       async function* builtinFunc(...args: TypedValue<DataType>[]): ModuleFunctionGenerator {
         const result = await (value as BuiltinValue).func(
           await Promise.all(args.map(arg => moduleToPython(context, code, command, arg))),
@@ -227,33 +273,9 @@ export async function pythonToModule(
     case "bigint":
       return { type: DataType.NUMBER, value: Number(value.value) };
     case "closure":
-      const value2 = value;
-      async function* closureFunc(...args: TypedValue<DataType>[]): ModuleFunctionGenerator {
-        // No machine is stepping a module call: the module calls back after the program has
-        // finished (a game's update function, say), so the function gets a machine of its own,
-        // queued with the evaluator's other work, which reports an error it raises.
-        if (!context.runtime.isRunning) {
-          const pythonArgs = await Promise.all(
-            args.map(arg => moduleToPython(context, code, command, arg)),
-          );
-          let result: Value = { type: "none" };
-          const call = async () => {
-            result = await callOnOwnMachine(context, value2, pythonArgs, code);
-          };
-          if (context.timeouts.host) await context.timeouts.host.runCallback(call);
-          else await call();
-          return pythonToModule(context, code, command, result);
-        }
-        context.control.push(appInstr(args.length, command as ExprNS.Call));
-        context.stash.push(value2);
-        for (const arg of args) {
-          context.stash.push(await moduleToPython(context, code, command, arg));
-        }
-        yield;
-        return pythonToModule(context, code, command, context.stash.pop()!);
-      }
-      (closureFunc as SyncCallable).sync = syncTwin(context, code, value2, () =>
-        runsWithoutModuleCalls(value2.closure),
+      const closureFunc = scheduledCall(context, code, command, value);
+      (closureFunc as SyncCallable).sync = syncTwin(context, code, value, () =>
+        runsWithoutModuleCalls(value.closure),
       );
       const arity =
         (value.closure.node.parameters.findIndex(p => p.isStarred) + 1 ||
