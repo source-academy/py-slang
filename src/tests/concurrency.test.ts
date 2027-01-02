@@ -9,6 +9,7 @@ import type { Value } from "../engines/cse/stash";
 import { parse } from "../parser";
 import { runCode } from "../runner";
 import { CONCURRENT_GROUPS_3 } from "../stdlib/groups";
+import type { ModuleDataHandler } from "../modules/dataHandlerTypes";
 import { makeEvaluatorTestHarness, resetEvaluatorTestModules } from "./evaluatorTestHarness";
 
 // The programs of SICPy section 3.4.2, as printed.
@@ -100,14 +101,13 @@ a3 = make_account_and_serializer(100)
 const run = (code: string) => runCode(code, 3, { concurrent: true });
 const withSeed = (seed: number, code: string) => run(`set_schedule_seed(${seed})\n${code}`);
 
-/** The different outputs of a program over the schedules of the seeds from 0. */
 async function outcomes(code: string, seeds = 150): Promise<string[]> {
   const found = new Set<string>();
   for (let seed = 0; seed < seeds; seed++) found.add((await withSeed(seed, code)).trim());
   return [...found].sort((a, b) => Number(a) - Number(b));
 }
 
-/** Python §3 Concurrent that gives up after fewer steps, so that a deadlock is found soon. */
+// With the limit of the language, a deadlock takes about 10 seconds to be found.
 class ImpatientEvaluator extends PyCseEvaluatorBase {
   constructor(conductor: IRunnerPlugin) {
     super(conductor, 3, CONCURRENT_GROUPS_3, undefined, new Scheduler(20_000));
@@ -424,5 +424,34 @@ print(n)
 `);
     expect(h.errors).toEqual([]);
     expect(h.outputs.join("").trim()).toBe("[2, 2]");
+  });
+
+  test("a module cannot run a function without interruption by calling it synchronously", async () => {
+    const h = makeEvaluatorTestHarness("pyconcurrent", 3);
+    const call = await h.dataHandler.closure_make(
+      { returnType: DataType.VOID, args: [DataType.CLOSURE] },
+      async function* (f: TypedValue<DataType.CLOSURE>) {
+        const handler = h.dataHandler as unknown as ModuleDataHandler;
+        if (handler.closure_call_sync?.(f, []) === undefined) {
+          yield* h.dataHandler.closure_call(f, [], DataType.ANY);
+        }
+        return { type: DataType.VOID, value: undefined };
+      },
+    );
+    h.installModule("host", [{ symbol: "call", value: call }]);
+    await h.evaluate(`
+from host import call
+flag = 0
+def wait():
+    while flag == 0:
+        pass
+    return 1
+def set_flag():
+    global flag
+    flag = 1
+print(concurrent_execute(lambda: call(wait), set_flag))
+`);
+    expect(h.errors).toEqual([]);
+    expect(h.outputs.join("").trim()).toBe("all threads terminated");
   });
 });

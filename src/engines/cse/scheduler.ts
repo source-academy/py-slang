@@ -12,14 +12,13 @@ const MAX_TURN = 20;
 const MAX_STEPS_OF_THREADS = 10_000_000;
 const MAX_SEED = 1_000_000;
 
-/** The registers of the machine for one thread. The frames in `environments` are shared. */
+// The threads share the frames in `environments`, but not the array.
 interface Thread {
   control: Control;
   stash: Stash;
   environments: Environment[];
   parent: Thread | null;
   unfinishedChildren: number;
-  /** How many calls of without_interrupts are active. */
   atomicDepth: number;
 }
 

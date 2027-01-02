@@ -119,8 +119,11 @@ function syncTwin(
   eligible: () => boolean,
 ): NonNullable<SyncCallable["sync"]> {
   return (...args) => {
-    // A run that is being traced shows every step, and a synchronous call has none to show.
-    if (!context.runtime.isRunning || context.runtime.traced || !eligible()) return undefined;
+    // A run that is being traced shows every step, and a synchronous call has none to show. Threads
+    // cannot interrupt a synchronous call either.
+    if (!context.runtime.isRunning || context.runtime.traced || context.scheduler || !eligible()) {
+      return undefined;
+    }
     const pythonArgs: Value[] = [];
     for (const arg of args) {
       const converted = moduleToPythonSync(arg);
