@@ -454,4 +454,29 @@ print(concurrent_execute(lambda: call(wait), set_flag))
     expect(h.errors).toEqual([]);
     expect(h.outputs.join("").trim()).toBe("all threads terminated");
   });
+
+  test("a module can call the functions of the concurrent language", async () => {
+    const h = makeEvaluatorTestHarness("pyconcurrent", 3);
+    const apply = await h.dataHandler.closure_make(
+      { returnType: DataType.ANY, args: [DataType.CLOSURE, DataType.CLOSURE] },
+      async function* (f: TypedValue<DataType.CLOSURE>, x: TypedValue<DataType.CLOSURE>) {
+        return yield* h.dataHandler.closure_call(f, [x], DataType.ANY);
+      },
+    );
+    h.installModule("host", [{ symbol: "apply", value: apply }]);
+    await h.evaluate(`
+from host import apply
+done = False
+def work():
+    global done
+    done = True
+    return 42
+print(apply(without_interrupts, work), done)
+done = False
+print(apply(concurrent_execute, work), done)
+print(apply(is_function, work))
+`);
+    expect(h.errors).toEqual([]);
+    expect(h.outputs.join("\n")).toBe("42.0 True\nall threads terminated True\nTrue");
+  });
 });
