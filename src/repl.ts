@@ -3,6 +3,7 @@
  *
  * Usage:
  *   yarn build:repl && yarn repl <file.py> [-v <1-4>]
+ *   yarn repl <file.py> --concurrent -v 3
  *   yarn repl <file.py> --engine pynter --pynter <path-to-pynter-runner-binary> -v 3
  *   yarn repl <file.py> --engine pvml [-v <1-4>]
  *   yarn repl <file.py> --engine py2js [-v <1-4>]
@@ -70,6 +71,7 @@ interface ReplOptions {
   engine: Engine;
   pynter?: string;
   trace?: boolean;
+  concurrent?: boolean;
 }
 
 async function runEStepperCli(code: string, variant: number, trace: boolean): Promise<string> {
@@ -169,6 +171,11 @@ async function runFile(filename: string, opts: ReplOptions): Promise<void> {
     process.exit(1);
   }
 
+  if (opts.concurrent && (opts.engine !== "cse" || variant !== 3)) {
+    process.stderr.write("--concurrent needs the CSE evaluator and SICPy §3: pass -v 3.\n");
+    process.exit(1);
+  }
+
   try {
     const output =
       opts.engine === "pynter"
@@ -183,7 +190,7 @@ async function runFile(filename: string, opts: ReplOptions): Promise<void> {
                 ? await runEStepperCli(code, variant, opts.trace ?? false)
                 : opts.engine === "full-estepper"
                   ? runFullEStepperCli(code, opts.trace ?? false)
-                  : await runCode(code, variant);
+                  : await runCode(code, variant, { concurrent: opts.concurrent });
     process.stdout.write(output);
   } catch (e) {
     // Show what the program printed before it failed, then the error.
@@ -217,6 +224,7 @@ const program = new Command()
     "--trace",
     "With --engine estepper or full-estepper: print every step's explanation before the output",
   )
+  .option("--concurrent", "Run Python §3 Concurrent, which has threads (requires -v 3)")
   .action(async (file: string, opts: ReplOptions) => {
     if (!ENGINES.includes(opts.engine)) {
       process.stderr.write(

@@ -10,6 +10,7 @@ import {
   BreakInstr,
   ContinueInstr,
   ContinueMarkerInstr,
+  EndAtomicInstr,
   EndOfFunctionBodyInstr,
   EnvInstr,
   ForInstr,
@@ -136,4 +137,9 @@ export const whileInstr = (
   srcNode,
   test,
   body,
+});
+
+export const endAtomicInstr = (srcNode: Node): EndAtomicInstr => ({
+  instrType: InstrType.END_ATOMIC,
+  srcNode,
 });

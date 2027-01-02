@@ -47,6 +47,7 @@ export enum InstrType {
   END_OF_FUNCTION_BODY = "EndOfFunctionBody",
   LIST_ACCESS = "ListAccess",
   MODULE_FUNCTION_CALL = "ModuleFunctionCall",
+  END_ATOMIC = "EndAtomic",
 }
 
 interface BaseInstr {
@@ -145,6 +146,10 @@ export interface ModuleFunctionCallInstr extends BaseInstr {
   srcNode: ExprNS.Call;
 }
 
+export interface EndAtomicInstr extends BaseInstr {
+  instrType: InstrType.END_ATOMIC;
+}
+
 export type Instr =
   | WhileInstr
   | ForInstr
@@ -163,7 +168,8 @@ export type Instr =
   | BreakInstr
   | ContinueInstr
   | ContinueMarkerInstr
-  | ModuleFunctionCallInstr;
+  | ModuleFunctionCallInstr
+  | EndAtomicInstr;
 
 /**
  * Reworks a `typeTranslator`/PVML `getPVMLType()` output into the friendlier,

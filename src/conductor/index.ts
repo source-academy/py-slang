@@ -1,4 +1,5 @@
 export {
+  PyConcurrentEvaluator3,
   PyCseEvaluator1,
   PyCseEvaluator2,
   PyCseEvaluator3,

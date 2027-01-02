@@ -42,6 +42,7 @@ import {
   BranchInstr,
   BreakInstr,
   ContinueInstr,
+  EndAtomicInstr,
   EndOfFunctionBodyInstr,
   EnvInstr,
   ForInstr,
@@ -413,6 +414,12 @@ async function* stepMachine(
   if (globalEnvironment) {
     pyDefineVariable(context, "__program__", { type: "string", value: code }, globalEnvironment);
   }
+  const { scheduler } = context;
+  if (scheduler) {
+    context.control = control;
+    context.stash = stash;
+    scheduler.start(context);
+  }
   while (command) {
     // Step limit reached, stop further evaluation
     if (!isPrelude && steps === stepLimit) {
@@ -492,6 +499,10 @@ async function* stepMachine(
       checkStackOverFlow(code, command, context, control, recursionLimit);
     }
 
+    if (scheduler) {
+      scheduler.advance(context, isNode(command) ? command : command.srcNode);
+      ({ control, stash } = context);
+    }
     command = control.peek();
 
     steps += 1;
@@ -1672,6 +1683,10 @@ const cmdEvaluators: CmdEvaluators = {
     _isPrelude: boolean,
   ) {
     stash.push({ type: "none" });
+  },
+
+  [InstrType.END_ATOMIC]: function (_code: string, _command: EndAtomicInstr, context: Context) {
+    context.scheduler?.endAtomic();
   },
 
   [InstrType.MODULE_FUNCTION_CALL]: async function (

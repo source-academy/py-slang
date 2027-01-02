@@ -16,6 +16,7 @@ export enum GroupName {
   MCE = "mce",
   DATA_VISUALIZER = "data-visualizer",
   EV3 = "ev3",
+  CONCURRENCY = "concurrency",
 }
 
 /**
